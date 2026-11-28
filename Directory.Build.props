@@ -2,9 +2,9 @@
 
   <PropertyGroup>
     <!-- the single version source of this repository: its package and assemblies; a release tag must equal v<VersionPrefix>[-suffix], the suffix passed as -p:VersionSuffix. -->
-    <VersionPrefix>0.2.5</VersionPrefix>
+    <VersionPrefix>0.2.6</VersionPrefix>
     <!-- the RDCore.SDK.Protocols package the SDK depends on, a version of its own that is tagged first; a build may name another one, a local pack say. -->
-    <RDCoreSdkProtocolsVersion Condition="'$(RDCoreSdkProtocolsVersion)' == ''">0.2.1-alpha</RDCoreSdkProtocolsVersion>
+    <RDCoreSdkProtocolsVersion Condition="'$(RDCoreSdkProtocolsVersion)' == ''">0.2.3-alpha</RDCoreSdkProtocolsVersion>
   </PropertyGroup>
 
   <!-- what the package of this repository says about itself on nuget.org. -->
@@ -39,7 +39,8 @@
   </ItemGroup>
 
   <!-- restore audits every package, the transitive ones included, against nuget.org's advisories of every severity: an advisory is NU1901 (low) to NU1904
-       (critical), naming the package, its version and the advisory. The fix is a version bump of the package, or a pin of the transitive one above it. -->
+       (critical), naming the package, its version and the advisory. The fix is a version bump of the package; for a
+       transitive package, it is a PackageReference of its own at a version above the advisory. -->
   <PropertyGroup>
     <NuGetAudit>true</NuGetAudit>
     <NuGetAuditMode>all</NuGetAuditMode>

@@ -1,6 +1,5 @@
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.SDK.Model.AST;
-using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Platform.Protocol;
@@ -39,6 +38,29 @@ public sealed record class ModuleAnalysisContext(Uri Document, ModuleParseResult
     /// <param name="code">The code.</param>
     public bool IsEnabled(RDCoreDiagnosticCode code) => !code.CanBeDisabled || !DisabledCodes.Contains(code);
 
+    private readonly string? _moduleName;
+
+    /// <summary>
+    /// The name of the module, as code refers to it (<see cref="RDCoreDocument.NameOf"/>): what its <c>Attribute VB_Name</c> says
+    /// (<strong>MS-VBAL §4.2</strong>), else its file's name; a block's module is its block's name.
+    /// </summary>
+    /// <remarks>
+    /// The language server says it (<see cref="DiagnoseDocumentPayload.ModuleName"/>). When it does not, it is the name the block's address ends in for a
+    /// block's module (<see cref="RDCoreDocument.BlockUri"/>), and otherwise what the parse's <c>Attribute VB_Name</c> says, else the document's file name
+    /// without its extension.
+    /// </remarks>
+    public string ModuleName
+    {
+        get => _moduleName ?? NameOf(Document, ParseResult);
+        init => _moduleName = value;
+    }
+
+    private static string NameOf(Uri document, ModuleParseResult parse)
+        => RDCoreDocument.FileOf(document) != document
+            ? Uri.UnescapeDataString(document.Segments[^1])
+            : parse.SyntaxTree?.GetDeclaredName()
+                ?? Workspace.ModuleName.FromFileName(document.IsAbsoluteUri ? document.LocalPath : document.OriginalString);
+
     private readonly ModuleType? _moduleKind;
 
     /// <summary>
@@ -47,10 +69,9 @@ public sealed record class ModuleAnalysisContext(Uri Document, ModuleParseResult
     /// </summary>
     /// <remarks>
     /// The language server says it (<see cref="DiagnoseDocumentPayload.ModuleKind"/>). When it does not, the module is a document module when the
-    /// environment host says so (<see cref="ModuleSemanticsDto.Document"/>), a class module when the host says so (<see cref="ModuleSemanticsDto.Class"/>) or
-    /// when its parse has a designer, a <c>VERSION</c> header (<see cref="ModuleHeader.IsClassModule"/>) or the file is an RDForms form's code
-    /// (<see cref="ProjectModuleKinds.IsRDFormsModule"/>), and a standard module otherwise, as a document module or a class block is when none of these
-    /// says it.
+    /// environment host says so (<see cref="ModuleSemanticsDto.Document"/>), a class module when the host says so (<see cref="ModuleSemanticsDto.Class"/>),
+    /// and otherwise the kind its parse and its file say (<see cref="ModuleKinds.Of(ModuleParseResult, string?)"/>): a class module for a designer, a
+    /// <c>VERSION</c> header or an RDForms form's code, and a standard module otherwise, as a document module or a class block is when none of these says it.
     /// </remarks>
     public ModuleType ModuleKind
     {
@@ -60,12 +81,8 @@ public sealed record class ModuleAnalysisContext(Uri Document, ModuleParseResult
 
     private static ModuleType KindOf(Uri document, ModuleParseResult parse, ModuleSemanticsDto? semantics)
         => semantics?.Document is not null ? ModuleType.DocumentModule
-            : semantics?.Class is not null
-                || parse.Designer is not null
-                || ProjectModuleKinds.IsRDFormsModule(document.IsAbsoluteUri ? document.LocalPath : document.OriginalString)
-                || parse.Trivia.OfType<ModuleHeaderTriviaNode>().Any(header => ModuleHeader.IsClassModule(header.Source) == true)
-                ? ModuleType.ClassModule
-                : ModuleType.StdModule;
+            : semantics?.Class is not null ? ModuleType.ClassModule
+            : ModuleKinds.Of(parse, document.IsAbsoluteUri ? document.LocalPath : document.OriginalString);
 }
 
 /// <summary>
@@ -94,6 +111,13 @@ public sealed record class AnalyzerFinding(RDCoreDiagnosticCode Code, SourceRang
     /// line of a module that one change is to move - says where each of them is, and what it is, instead of being reported at each.
     /// </summary>
     public IReadOnlyList<RelatedFinding> Related { get; init; } = [];
+
+    /// <summary>
+    /// The document the finding is in, when the analyzer is given more than one (<see cref="IProjectModulesAnalyzer"/>): one of the modules of the project,
+    /// which <see cref="Range"/> is a range of. <see langword="null"/> for the document a module analyzer is given and for the project file of a project
+    /// analyzer, the only documents their findings can be in.
+    /// </summary>
+    public Uri? Document { get; init; }
 }
 
 /// <summary>
