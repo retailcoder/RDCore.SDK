@@ -127,6 +127,29 @@ public record class ExtensionInfo
     public Dictionary<string, Dictionary<string, string>> SettingDescriptions { get; init; } = [];
 
     /// <summary>
+    /// The libraries the extension provides to RD-VBA (<see cref="Libraries.ProvidesLibraryAttribute{TFactory}"/>), in the order its assembly declares them;
+    /// none for an extension that provides none.
+    /// </summary>
+    /// <remarks>
+    /// The language server, the environment host and the debug adapter offer their symbols after the platform's own libraries, so a core library of the same
+    /// name is the one a project binds to; the environment host runs their calls (<see cref="Libraries.IExtensionLibraryFactory"/>).
+    /// </remarks>
+    public Libraries.ExtensionLibrary[] Libraries { get; init; } = [];
+
+    /// <summary>
+    /// The services of the platform the extension asks the language server for (<see cref="UsesPlatformServiceAttribute{TService}"/>), by their names
+    /// (<see cref="PlatformService.NameOf{TService}"/>); none for an extension that uses none.
+    /// </summary>
+    public string[] PlatformServices { get; init; } = [];
+
+    /// <summary>
+    /// Whether the extension declares that it uses <typeparamref name="TService"/> (<see cref="PlatformServices"/>).
+    /// </summary>
+    /// <typeparam name="TService">The service.</typeparam>
+    public bool Uses<TService>() where TService : PlatformService
+        => PlatformServices.Contains(PlatformService.NameOf<TService>(), StringComparer.Ordinal);
+
+    /// <summary>
     /// The annotations the extension provides (<see cref="ExtensionAnnotationsAttribute"/>), without their descriptions, which are in
     /// <see cref="AnnotationDescriptions"/>; none for an extension that provides none.
     /// </summary>
@@ -142,6 +165,12 @@ public record class ExtensionInfo
     /// language of the platform, by its two-letter name (<see cref="Server.Configuration.SettingsSchema.Languages"/>).
     /// </summary>
     public Dictionary<string, Dictionary<string, string>> AnnotationDescriptions { get; init; } = [];
+
+    /// <summary>
+    /// The verbs the extension contributes to <c>rdc</c>, as its assembly declares them (<see cref="Commands.ProvidesCliVerbAttribute{TVerb}"/>);
+    /// none for an extension that contributes none.
+    /// </summary>
+    public Commands.ExtensionVerb[] Verbs { get; init; } = [];
 
     /// <summary>
     /// The annotations the extension provides, with their descriptions, as a catalogue takes them

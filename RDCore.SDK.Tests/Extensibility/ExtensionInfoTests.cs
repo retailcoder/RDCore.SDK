@@ -1,6 +1,7 @@
 using System.Text.Json;
 using RDCore.SDK.Extensibility;
 using RDCore.SDK.Extensibility.Annotations;
+using RDCore.SDK.Extensibility.Commands;
 using RDCore.SDK.Platform;
 
 namespace RDCore.Tests.Extensibility;
@@ -27,6 +28,8 @@ public sealed class ExtensionInfoTests
         IsCoreExtension = true,
         SdkVersion = PlatformVersion.Parse("0.2.1-alpha"),
         RuntimeIdentifier = "linux-x64",
+        Libraries = [new("RDTest", "Symbols/RDTest.json", "Ext.Runtime.dll", "Ext.Runtime.RDTestFactory") { SdkVersion = PlatformVersion.Parse("0.2.8") }],
+        PlatformServices = ["RunProcedures"],
         Annotations =
         [
             new AnnotationDeclaration
@@ -41,6 +44,16 @@ public sealed class ExtensionInfoTests
             ["en"] = new() { ["Fixture"] = "Marks a fixture.", ["Fixture_Label"] = "The label." },
             ["fr"] = new() { ["Fixture"] = "Marque un montage." },
         },
+        Verbs =
+        [
+            new ExtensionVerb
+            {
+                Name = "test",
+                Aliases = ["t"],
+                Summaries = new() { ["en"] = "Runs the tests.", ["fr"] = "Exécute les tests." },
+                Workspace = CliVerbWorkspace.FirstArgument,
+            },
+        ],
     };
 
     // IsCoreExtension is the platform's to say, and is never written. The annotation's JSON is the declaration's own (AnnotationDeclarationTests).
@@ -50,9 +63,13 @@ public sealed class ExtensionInfoTests
         "Description":"An extension.","FileHash":"aGFzaA==","FileHashes":{"Ext.exe":"aGFzaA==","lib/Ext.dll":"bGli"},
         "Capabilities":[{"Name":"Diagnostics","IsSupported":true}],"DiagnosticPrefix":"EXT",
         "SdkVersion":"0.2.1-alpha","RuntimeIdentifier":"linux-x64","Settings":[],"SettingDescriptions":{},
+        "Libraries":[{"Name":"RDTest","Description":"Symbols/RDTest.json","Assembly":"Ext.Runtime.dll",
+        "Factory":"Ext.Runtime.RDTestFactory","SdkVersion":"0.2.8"}],
+        "PlatformServices":["RunProcedures"],
         "Annotations":[{"Name":"Fixture","Aliases":[],"Targets":"Member","ModuleKinds":"All","Repeats":false,
         "Parameters":[{"Name":"Label","Takes":"Text","IsOptional":false,"Repeats":false}],"IsDeprecated":false,"ReplacedBy":null,"IsEntryPoint":false}],
-        "AnnotationDescriptions":{"en":{"Fixture":"Marks a fixture.","Fixture_Label":"The label."},"fr":{"Fixture":"Marque un montage."}}}
+        "AnnotationDescriptions":{"en":{"Fixture":"Marks a fixture.","Fixture_Label":"The label."},"fr":{"Fixture":"Marque un montage."}},
+        "Verbs":[{"Name":"test","Aliases":["t"],"Summaries":{"en":"Runs the tests.","fr":"Ex\u00E9cute les tests."},"Workspace":"FirstArgument"}]}
         """.ReplaceLineEndings(string.Empty);
 
     [TestMethod]
@@ -66,10 +83,15 @@ public sealed class ExtensionInfoTests
 
         Assert.AreEqual(Golden, JsonSerializer.Serialize(read));
         Assert.IsFalse(read.IsCoreExtension);
+        Assert.AreEqual(CliVerbWorkspace.FirstArgument, Assert.ContainsSingle(read.Verbs).Workspace);
+        Assert.IsTrue(read.Verbs[0].IsCalled("t"));
         Assert.AreEqual("0.2.1-alpha", read.SdkVersion?.Text);
         Assert.AreEqual("linux-x64", read.RuntimeIdentifier);
         Assert.AreEqual("bGli", read.FileHashes?["lib/Ext.dll"]);
         Assert.AreEqual("Label", Assert.ContainsSingle(Assert.ContainsSingle(read.Annotations).Parameters).Name);
         Assert.AreEqual("Marque un montage.", read.AnnotationDescriptions["fr"]["Fixture"]);
+        Assert.AreEqual(Manifest.Libraries[0], Assert.ContainsSingle(read.Libraries));
+        Assert.IsTrue(read.Uses<RunProcedures>());
+        Assert.IsFalse(read.Uses<StaticSemantics>());
     }
 }
