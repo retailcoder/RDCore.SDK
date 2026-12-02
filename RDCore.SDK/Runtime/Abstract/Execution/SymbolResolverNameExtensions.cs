@@ -7,6 +7,7 @@ using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Runtime.StdLib;
+using System.Collections.Immutable;
 
 namespace RDCore.SDK.Runtime.Abstract.Execution;
 
@@ -74,17 +75,22 @@ public static class SymbolResolverNameExtensions
     }
 
     // MS-VBAL §5.6.10: the match of the name Left that an index expression of 2 arguments discards - a function or a subroutine with no parameter, or a
-    // property whose Property Get has none, of a declared type other than a specific class, Object or Variant. A subroutine has no declared type.
+    // property whose Property Get has none, of a declared type other than a specific class, Object or Variant. A subroutine has no declared type. The
+    // instance a member of a class is called on (its implicit Me parameter) is no parameter of the declaration.
     private static bool IsDiscardedLeft(SimpleNameExpressionNode name, Symbol? match)
         => name.IndexArgumentCount == 2
             && string.Equals(name.IdentifierName, Tokens.Left, StringComparison.OrdinalIgnoreCase)
             && match switch
             {
-                VBProcedureMemberSymbol { Parameters.IsDefaultOrEmpty: true } => true,
-                VBReturningMemberSymbol { Parameters.IsDefaultOrEmpty: true } member
-                    => member.ResolvedType is not (VBClassType or VBObjectType or VBVariantType),
+                VBProcedureMemberSymbol procedure => TakesNoArgument(procedure.Parameters),
+                VBReturningMemberSymbol member
+                    => TakesNoArgument(member.Parameters) && member.ResolvedType is not (VBClassType or VBObjectType or VBVariantType),
                 _ => false,
             };
+
+    private static bool TakesNoArgument(ImmutableArray<VBParameterSymbol> parameters)
+        => parameters.IsDefaultOrEmpty
+            || parameters.All(parameter => parameter.Name == Tokens.Me && parameter.ParameterKind == ParameterKind.ImplicitByRef);
 
     /// <summary>
     /// Resolves a member written as <paramref name="member"/> of <paramref name="owner"/>, as <see cref="ISymbolResolver.ResolveMember"/> would.

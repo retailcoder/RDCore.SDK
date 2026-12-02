@@ -55,6 +55,16 @@ public sealed class LeftNameExceptionTests
         Assert.AreSame(LibraryLeft, resolver.ResolveValue(Left(2), ScopeKind.Local, From).Symbol);
     }
 
+    // a member of a class has the instance it is called on as its implicit Me parameter, which no argument is given for.
+    [TestMethod]
+    public void AFormsLeftWithItsImplicitMe_CalledWithTwoArguments_IsDiscarded()
+    {
+        var me = new VBParameterSymbol(Root, Form, Tokens.Me, R, R, ParameterKind.ImplicitByRef, VBObjectType.TypeInfo);
+        var resolver = ResolverWith(FormLeft(VBSingleType.TypeInfo) with { Parameters = [me] });
+
+        Assert.AreSame(LibraryLeft, resolver.ResolveValue(Left(2), ScopeKind.Local, From).Symbol);
+    }
+
     [TestMethod]
     public void LeftWrittenWithItsTypeCharacter_CalledWithTwoArguments_IsTheLibrarysLeftOfThatCharacter()
     {
