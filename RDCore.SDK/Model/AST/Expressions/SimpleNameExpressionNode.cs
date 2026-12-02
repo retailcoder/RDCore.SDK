@@ -38,7 +38,8 @@ public sealed record class SimpleNameExpressionNode(SyntaxNodeId Identity, Sourc
     /// </summary>
     /// <remarks>
     /// Set where the index expression is made, by the parser. <strong>MS-VBAL §5.6.10</strong> binds the name <c>Left</c> by it:
-    /// <c>Left(s, 2)</c> passes over a <c>Left</c> that takes no argument (<see cref="Runtime.Abstract.Execution.SymbolResolverNameExtensions.ResolveValue"/>).
+    /// <c>Left(s, 2)</c> passes over a <c>Left</c> that takes no argument
+    /// (<see cref="Runtime.Abstract.Execution.SymbolResolverNameExtensions.ResolveValue"/>).
     /// </remarks>
     public int? IndexArgumentCount { get; init; }
 }
