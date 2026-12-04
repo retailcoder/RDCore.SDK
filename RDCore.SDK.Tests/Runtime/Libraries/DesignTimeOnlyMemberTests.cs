@@ -66,7 +66,7 @@ public sealed class DesignTimeOnlyMemberTests
     [TestMethod]
     public void AnExport_KeepsTheFact_FromTheDescriptionItReplaces()
     {
-        var kept = Exported("Sorted", "ListCount").KeepingDesignTimeOnly(LibraryJson.Read(Library), out var lost);
+        var kept = Exported("Sorted", "ListCount").KeepingWhatTypeLibrariesCannotState(LibraryJson.Read(Library), out var lost);
 
         Assert.IsTrue(Member(kept, "Sorted").IsDesignTimeOnly);
         Assert.IsFalse(Member(kept, "ListCount").IsDesignTimeOnly);
@@ -76,7 +76,7 @@ public sealed class DesignTimeOnlyMemberTests
     [TestMethod]
     public void AnExport_NamesTheMembers_ItNoLongerDeclares()
     {
-        var kept = Exported("ListCount").KeepingDesignTimeOnly(LibraryJson.Read(Library), out var lost);
+        var kept = Exported("ListCount").KeepingWhatTypeLibrariesCannotState(LibraryJson.Read(Library), out var lost);
 
         Assert.IsFalse(Member(kept, "ListCount").IsDesignTimeOnly);
         CollectionAssert.AreEqual(new[] { "ListBox.Sorted" }, lost.ToArray());
@@ -92,7 +92,7 @@ public sealed class DesignTimeOnlyMemberTests
             Classes = [listBox with { Members = [.. listBox.Members, new MemberDescription { Name = "Columns", Kind = MemberKind.PropertyGet, Type = "Integer" }] }],
         };
 
-        var kept = exported.KeepingDesignTimeOnly(LibraryJson.Read(Library), out _);
+        var kept = exported.KeepingWhatTypeLibrariesCannotState(LibraryJson.Read(Library), out _);
 
         Assert.IsTrue(Member(kept, "Sorted").IsDesignTimeOnly);
         Assert.IsFalse(Member(kept, "Columns").IsDesignTimeOnly);
@@ -103,17 +103,7 @@ public sealed class DesignTimeOnlyMemberTests
     {
         var exported = Exported("Sorted", "ListCount");
 
-        Assert.AreSame(exported, exported.KeepingDesignTimeOnly(null, out var lost));
+        Assert.AreSame(exported, exported.KeepingWhatTypeLibrariesCannotState(null, out var lost));
         Assert.IsEmpty(lost);
-    }
-
-    [TestMethod]
-    public void ThePropertysSymbol_CarriesIt()
-    {
-        var symbols = new LibrarySymbolReader(Root).Read([LibraryJson.Read(Library)]);
-        var listBox = symbols.OfType<VBClassModuleSymbol>().Single(symbol => symbol.Name == "ListBox");
-
-        Assert.IsTrue(listBox.Members.Single(member => member.Name == "Sorted").GetProperty(SymbolProperties.DesignTimeOnly));
-        Assert.IsFalse(listBox.Members.Single(member => member.Name == "ListCount").GetProperty(SymbolProperties.DesignTimeOnly));
     }
 }

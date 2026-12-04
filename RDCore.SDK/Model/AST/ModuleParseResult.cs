@@ -41,7 +41,8 @@ public record class ModuleParseResult
 
     /// <summary>
     /// What the module's designer declares, when the module is a form module: the form's class and its controls, read from the module's designer block and
-    /// its companion <c>.frx</c> file (<see cref="FormDesigner.Read"/>); <c>null</c> for any other module, and for a form whose designer data cannot be read.
+    /// its companion <c>.frx</c> file (<see cref="FormDesigner.Read(string?, ReadOnlyMemory{byte})"/>); <c>null</c> for any other module, and for a form whose
+    /// designer data cannot be read.
     /// </summary>
     /// <remarks>
     /// The parser, which reads text alone, never sets it: the language server, which has the companion file, does, on the parse it caches. It travels with the
@@ -70,6 +71,14 @@ public record class ModuleParseResult
     /// (<see cref="Semantics.Refactoring.DeclarationEdits.SectionEnd"/>).
     /// </remarks>
     public Source.SourceRange? BlockRange { get; init; }
+
+    /// <summary>
+    /// The lines of the file's blocks, each from the comment lines above its header that are its own to the end of its <c>End Class</c> or
+    /// <c>End Module</c>, when this is the parse of a file's own module (<see cref="Workspace.RDCoreDocument.ParseOf"/>): lines the module does not have,
+    /// though nothing of it is written on them. Empty for the parse of a file, and for a block's module, whose lines are those inside
+    /// <see cref="BlockRange"/>.
+    /// </summary>
+    public ImmutableArray<Source.SourceRange> BlockLines { get; init; } = [];
 
     public bool IsSuccess => SyntaxTree is not null && SyntaxErrors.Length == 0;
 }

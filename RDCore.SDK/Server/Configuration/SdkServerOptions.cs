@@ -86,22 +86,26 @@ public record class SdkAppCommandLineArgs
     /// </summary>
     /// <remarks>
     /// 👉 For a run nobody watches - a CI job, a script piped into <c>rdc.exe</c> - which has to fail loudly rather than wait for an answer. A server app ignores it.
+    /// It is a switch, given without a value: <c>--unattended --workspace C:\Work</c> is two options, and the second is not the first's value.
     /// </remarks>
     [Option("unattended")]
-    public bool? Unattended { get; set; }
+    public bool Unattended { get; set; }
     /// <summary>
-    /// A <em>command-line switch</em> that overrides the <see cref="SdkServerOptions.TraceLevel"/> setting.
+    /// A <em>command-line switch</em> that overrides the <see cref="SdkServerOptions.UnsafeDevMode"/> setting.
     /// </summary>
     /// <remarks>
-    /// 👉 This switch has <strong>no alias</strong> and does not appear in <em>help documentation</em>.
+    /// 👉 This switch has <strong>no alias</strong> and does not appear in <em>help documentation</em>. Given without a value, like every switch.
     /// </remarks>
     [Option("unsafe-dev-mode", Hidden = true)]
-    public bool? UnsafeDevMode { get; set; }
+    public bool UnsafeDevMode { get; set; }
     /// <summary>
-    /// A <em>command-line argument</em> that overrides the <see cref="SdkServerOptions.Verbose"/> setting.
+    /// A <em>command-line switch</em> that overrides the <see cref="SdkServerOptions.Verbose"/> setting, given without a value.
     /// </summary>
+    /// <remarks>
+    /// 👉 A switch that is not given leaves the setting as the configuration has it; it cannot turn a setting off.
+    /// </remarks>
     [Option('v', "verbose")]
-    public bool? Verbose { get; set; }
+    public bool Verbose { get; set; }
     /// <summary>
     /// A <em>command-line argument</em> that overrides the <see cref="SdkWorkspaceOptions.WorkspaceUri"/> setting.
     /// </summary>
@@ -164,11 +168,11 @@ public record class SdkAppCommandLineArgs
     {
         if (ClientProcessId is int clientProcessId) yield return new("Configuration:Server:ClientProcessId", clientProcessId.ToString());
         if (TraceLevel is LogLevel traceLevel) yield return new("Configuration:Server:TraceLevel", traceLevel.ToString());
-        if (Verbose is bool verbose) yield return new("Configuration:Server:Verbose", verbose.ToString());
+        if (Verbose) yield return new("Configuration:Server:Verbose", bool.TrueString);
         if (ConnectTimeoutSeconds is int connectTimeout) yield return new("Configuration:Server:ConnectTimeoutSeconds", connectTimeout.ToString());
         if (HealthCheckIntervalSeconds is int healthCheckInterval) yield return new("Configuration:Server:HealthCheckIntervalSeconds", healthCheckInterval.ToString());
         if (ShutdownTimeoutSeconds is int shutdownTimeout) yield return new("Configuration:Server:ShutdownTimeoutSeconds", shutdownTimeout.ToString());
-        if (UnsafeDevMode is bool unsafeDevMode) yield return new("Configuration:Server:UnsafeDevMode", unsafeDevMode.ToString());
+        if (UnsafeDevMode) yield return new("Configuration:Server:UnsafeDevMode", bool.TrueString);
         if (WorkspaceUri is string workspaceUri) yield return new("Configuration:Workspace:WorkspaceUri", workspaceUri);
         if (DefaultLocation is string defaultLocation) yield return new("Configuration:Workspace:DefaultLocation", defaultLocation);
         if (Language is string language) yield return new("Configuration:Workspace:Language", language);
@@ -298,8 +302,9 @@ public record class SdkEnvironmentOptions
     /// </summary>
     public int Lcid { get; set; }
     /// <summary>
-    /// The ANSI code page for <c>Byte()</c> ↔ <c>String</c> and non-Unicode <c>Chr</c> / <c>Asc</c>, and the one a module file without a byte order mark that
-    /// is not UTF-8 is read and written in (<see cref="RDCore.SDK.Workspace.ModuleFileText"/>).
+    /// The ANSI code page of the text of a file, of non-Unicode <c>Chr</c> / <c>Asc</c> and of <c>StrConv</c>, and the one a module file without a byte
+    /// order mark that is not UTF-8 is read and written in (<see cref="RDCore.SDK.Workspace.ModuleFileText"/>). It is a code page an encoding has
+    /// (<see cref="RDCore.SDK.Runtime.CodePageEncoding"/>): an environment configured with another is refused.
     /// </summary>
     public int AnsiCodePage { get; set; } = 1252;
     /// <summary>
@@ -612,8 +617,10 @@ public record class SdkWorkspaceOptions
     /// <remarks>
     /// The language is what the platform's components agree on about the dialect, so a client says it of the servers it starts - and of the
     /// server it connects to, in the <c>initializationOptions</c> of its <c>initialize</c> request
-    /// (<see cref="Platform.Protocol.RDCoreInitializationOptions"/>). It decides what is built from the workspace: where the variable an
-    /// undeclared name declares lives (<see cref="Workspace.SupportedLanguage.ImplicitDeclarationScope"/>), and which statements exist.
+    /// (<see cref="Platform.Protocol.RDCoreInitializationOptions"/>). A client names it there only when it is set; when it is not, the project file's
+    /// language is taken (a project imported from a <c>.vbp</c> is Visual Basic 6.0), and this default only when the project names none.
+    /// It decides what is built from the workspace: where the variable an undeclared name declares lives
+    /// (<see cref="Workspace.SupportedLanguage.ImplicitDeclarationScope"/>), and which statements exist.
     /// The standard library is not one of them: it is <c>VBA</c> whatever the language (<see cref="Runtime.StdLib.StandardLibrary.LibraryName"/>).
     /// </remarks>
     public string Language { get; set; } = Workspace.SupportedLanguages.RDVBA.Id;

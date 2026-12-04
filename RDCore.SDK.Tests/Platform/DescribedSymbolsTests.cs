@@ -28,7 +28,6 @@ public sealed class DescribedSymbolsTests
         [new VBClassModuleSymbol(Root, Root, "Class1"), DescribedSymbolKind.Class, DescribedScope.Module],
         [new VBLocalVariableSymbol(Root, Procedure, "count", ScopeKind.Local, Range, Range), DescribedSymbolKind.Variable, DescribedScope.Procedure],
         [new VBParameterSymbol(Root, Procedure, "value", Range, Range, ParameterKind.ImplicitByRef, VBLongType.TypeInfo), DescribedSymbolKind.Parameter, DescribedScope.Procedure],
-        [new UnboundVBParameterSymbol(Root, Procedure, "value", ParameterKind.ImplicitByRef, VBLongType.TypeInfo), DescribedSymbolKind.Parameter, DescribedScope.Procedure],
         [new VBModuleFieldVariableMemberSymbol(Root, Module, "total", ScopeKind.Module, VBLongType.TypeInfo, Range, Range, AccessModifier.Private), DescribedSymbolKind.Variable, DescribedScope.Module],
         [new VBFunctionMemberSymbol(Root, Module, "Compute", ScopeKind.Module, SymbolKindExt.Function, VBLongType.TypeInfo, Range, Range, AccessModifier.Public), DescribedSymbolKind.Procedure, DescribedScope.Module],
         [new VBEnumConstMemberSymbol(Root, Module, "First", ScopeKind.Module, SymbolKindExt.EnumMember, Range, Range), DescribedSymbolKind.EnumMember, DescribedScope.Module],
@@ -66,7 +65,8 @@ public sealed class DescribedSymbolsTests
         var symbol = SymbolUri.Member(Procedure, "count");
         var fact = new DeclarationFactDto(
             symbol, "count", DeclarationKind.Variable, AccessModifier.Implicit, IsImplicit: true, new SourceLocation(Module, Range), new DeclarationReferences(2, 1, 0),
-            Role: DeclarationRole.InterfaceImplementation, Hides: new HiddenDeclaration(SymbolUri.Member(Module, "count"), "Module1.count"),
+            Role: DeclarationRole.InterfaceImplementation,
+            Hides: new HiddenDeclaration(SymbolUri.Member(Module, "count"), "Module1.count", DescribedSymbolKind.Variable),
             AutoInstantiates: SymbolUri.Module(Root, "Class1"));
 
         var described = Description(symbol).WithFacts(fact);
@@ -121,6 +121,20 @@ public sealed class DescribedSymbolsTests
 
         Assert.IsNull(described.DeclaredType);
         Assert.IsNull(described.TypeKind);
+    }
+
+    // a symbol descriptor names an array by its elements' type; a description and an outline entry say it the same way, and that it is an array.
+    [TestMethod]
+    public void AnArray_IsDescribedAndOutlinedByItsElementsType_AsAnArray()
+    {
+        var rows = new VBModuleFieldVariableMemberSymbol(Root, Module, "rows", ScopeKind.Module, new VBResizableArrayType(VBLongType.TypeInfo), Range, Range,
+            AccessModifier.Private);
+
+        var described = DescribedSymbols.Describe(rows, "Private rows() As Long");
+        var outlined = DescribedSymbols.OutlineOf(Module, [rows], symbol => "Private rows() As Long").Single();
+
+        Assert.AreEqual(("Long", DeclaredTypeKind.Intrinsic, true), (described.DeclaredType, described.TypeKind, described.IsArray));
+        Assert.AreEqual(("Long", DeclaredTypeKind.Intrinsic, true), (outlined.DeclaredType, outlined.TypeKind, outlined.IsArray));
     }
 
     [TestMethod]

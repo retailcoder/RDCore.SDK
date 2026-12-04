@@ -293,11 +293,14 @@ public abstract class AppHost<TApp>() : IDisposable
     /// Runs the <c>RDCore.SDK</c> client/server application.
     /// </summary>
     /// <remarks>
-    /// <strong><c>RDCore.SDK</c> plugins should <c>await</c> this method inside a <c>try...catch</c> block</strong> in the application's entry point (<c>Program.cs</c>) 
-    /// to block execution until the internal <c>Omnisharp</c> LSPserver exits.
+    /// It returns once the application has exited. A server's entry point returns <see cref="RunMainAsync(string[])"/>, which runs it, arms the
+    /// <see cref="ProcessWatchdog"/> and disposes of the host.
     /// </remarks>
-    /// <exception cref="OperationCanceledException">Signals a <strong>normal exit</strong>; host application process should exit with code 0.</exception>
-    /// <exception cref="Exception">Any other exception type is unexpected and if it is fatal, the host application process should exit with a non-zero error code.</exception>
+    /// <param name="args">The process's command-line arguments.</param>
+    /// <returns>
+    /// The exit code: the application's (<see cref="ExitCode"/>), at least 1 when it faulted, or -1 when it could not be configured or started. A cancellation
+    /// is its normal exit.
+    /// </returns>
     public async Task<int> RunAsync(string[] args)
     {
         // UTF-8 for console output: correct for a terminal and for a redirected pipe alike
@@ -382,6 +385,51 @@ public abstract class AppHost<TApp>() : IDisposable
     }
 
     /// <summary>
+    /// Runs the application as the whole of a process's <c>Main</c>, and disposes of this host: what a server's entry point returns.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// An exception <see cref="RunAsync"/> lets through is written to the standard error, and the exit code is -1: a server's standard output is its
+    /// client's.
+    /// </para>
+    /// <para>
+    /// Once the application has run, <see cref="ProcessWatchdog"/> is armed with the exit code before this host is disposed: if a background thread that
+    /// does not stop (a logger's, a connection's) keeps the process alive 10 seconds later, the watchdog ends it with that code. An exception the disposal
+    /// throws is written to the standard error, and the exit code stays the run's.
+    /// </para>
+    /// </remarks>
+    /// <param name="args">The process's command-line arguments.</param>
+    /// <returns>The exit code of the process: <see cref="RunAsync"/>'s, or -1 when it throws.</returns>
+    public Task<int> RunMainAsync(string[] args) => RunMainAsync(args, code => ProcessWatchdog.Arm(code));
+
+    // armWatchdog is ProcessWatchdog.Arm outside the tests, which have to stay alive past it.
+    internal async Task<int> RunMainAsync(string[] args, Action<int> armWatchdog)
+    {
+        int code;
+        try
+        {
+            code = await RunAsync(args);
+        }
+        catch (Exception exception)
+        {
+            await Console.Error.WriteLineAsync(exception.ToString());
+            code = -1;
+        }
+
+        armWatchdog(code);
+        try
+        {
+            Dispose();
+        }
+        catch (Exception exception)
+        {
+            await Console.Error.WriteLineAsync(exception.ToString());
+        }
+
+        return code;
+    }
+
+    /// <summary>
     /// Override to supply application-specific <c>IConfiguration</c> configuration.
     /// </summary>
     /// <param name="configuration">An <see cref="IConfigurationBuilder"/> to configure application settings.</param>
@@ -438,7 +486,8 @@ public abstract class AppHost<TApp>() : IDisposable
             .AddTransient<ILanguageServerProtocolTransportLayer, RDCorePlatformDefaultTransportLayer>()
             .AddSingleton<IChildConnectionFactory, ChildConnectionFactory>()
             .AddSingleton<IFileSystem, FileSystem>()
-            .AddSingleton<IProjectFileLoader, ProjectFileLoader>()
+            .AddSingleton<IProjectFileLoader>(provider => new ProjectFileLoader(provider.GetRequiredService<IFileSystem>(),
+                provider.GetRequiredService<RDCore.SDK.Runtime.Libraries.ILibrarySource>(), provider.GetRequiredService<IRuntimeEnvironmentProfile>().AnsiCodePage))
             .AddSingleton<IProjectFileWriter, ProjectFileWriter>()
             .AddSingleton<IPlatformEnvironment, PlatformEnvironment>()
             // the calls the execution policy decides are recorded where the platform's Audit settings say, from every component alike.

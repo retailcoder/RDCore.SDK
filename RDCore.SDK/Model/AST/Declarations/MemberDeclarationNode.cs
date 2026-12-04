@@ -8,7 +8,7 @@ namespace RDCore.SDK.Model.AST.Declarations;
 /// An AST node representing a member of a module.
 /// </summary>
 /// <param name="Identity">A unique identifier for this specific syntax node.</param>
-/// <param name="SourceLocation">The source location of this module; the <c>SourceRange</c> is invalid.</param>
+/// <param name="SourceLocation">Where the node is written: its document <c>Uri</c> and <c>Range</c>.</param>
 /// <param name="Children">An immutable array containing all AST nodes of this module.</param>
 /// <param name="Name">The declared identifier name of the member.</param>
 /// <param name="MemberKind">Specifies the kind of member.</param>
@@ -38,7 +38,12 @@ public record class MemberDeclarationNode(SyntaxNodeId Identity, SourceLocation 
     /// </para>
     /// <para>
     /// An alternative has no body: the statements written in its branch after its header are in <see cref="SyntaxNode.Children"/>, in source order, with the
-    /// rest of the body, and are compiled when its branch is (<see cref="WithEachHeader"/>).
+    /// rest of the body, and are compiled when its branch is (<see cref="WithEachHeader"/>). Nor has it an <c>End</c> of its own: its <see cref="EndRange"/>
+    /// is <see langword="null"/>, the statement that closes the procedure being this node's.
+    /// </para>
+    /// <para>
+    /// <see cref="SyntaxNodeWalk.ChildNodes"/> does not walk the alternatives, which declare the same procedure; <see cref="SyntaxNodeWalk.WrittenChildNodes"/>
+    /// walks each where it is written, for what reads the names written in the source.
     /// </para>
     /// </remarks>
     public ImmutableArray<MemberDeclarationNode> HeaderAlternatives { get; init; } = [];
@@ -61,7 +66,8 @@ public record class MemberDeclarationNode(SyntaxNodeId Identity, SourceLocation 
 
     /// <summary>
     /// Where the statement that closes the procedure is written: its <c>End Sub</c>, <c>End Function</c> or <c>End Property</c>; <see langword="null"/>
-    /// for a member that is not a procedure, for a procedure written without one, or when it is not known.
+    /// for a member that is not a procedure, for a procedure written without one, for a <see cref="HeaderAlternatives">header alternative</see>, or when it
+    /// is not known.
     /// </summary>
     /// <remarks>
     /// The range of the member runs through the <c>Attribute</c> lines written after this statement, which belong to the procedure: this is where its body
@@ -99,7 +105,7 @@ public record class MemberDeclarationNode(SyntaxNodeId Identity, SourceLocation 
 /// 
 /// </summary>
 /// <param name="Identity">A unique identifier for this specific syntax node.</param>
-/// <param name="SourceLocation">The source location of this module; the <c>SourceRange</c> is invalid.</param>
+/// <param name="SourceLocation">Where the node is written: its document <c>Uri</c> and <c>Range</c>.</param>
 /// <param name="Children">An immutable array containing all AST nodes of this module.</param>
 /// <param name="Name">The declared identifier name of the member.</param>
 /// <param name="Library">The external library.</param>

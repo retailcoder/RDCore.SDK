@@ -1,3 +1,4 @@
+using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Directives;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Source;
@@ -342,11 +343,12 @@ public static class ModuleNodeExtensions
 
     /// <summary>
     /// The interface names named by this module's own <c>Implements</c> directives
-    /// (<strong>MS-VBAL §5.2.4.2</strong>), exactly as written — unresolved, in source order. A
-    /// project-qualified name (<c>Implements Project.IFoo</c>) yields just <c>IFoo</c>: RDCore only
-    /// ever composes one project's modules at a time, so the qualifier can only ever mean this same
-    /// project. A half-typed <c>Implements</c> with no name at all is skipped.
+    /// (<strong>MS-VBAL §5.2.4.2</strong>), exactly as written: unresolved, in source order. The name is a
+    /// <c>defined-type-expression</c>, so a qualified one (<c>Implements Lib.IFoo</c>) keeps its qualifier and yields <c>Lib.IFoo</c>:
+    /// <see cref="VBProjectSymbol.ResolveWrittenType"/> binds it the way it binds <c>As Lib.IFoo</c>. A half-typed
+    /// <c>Implements</c> with no name at all is skipped.
     /// </summary>
+    /// <param name="module">The module whose directives are read.</param>
     public static ImmutableArray<string> GetImplementedInterfaceNames(this ModuleNode module)
         => [.. ImplementsDirectivesOf(module).Select(directive => directive.Name)];
 
@@ -362,18 +364,21 @@ public static class ModuleNodeExtensions
     {
         foreach (var directive in module.Children.OfType<ImplementsDirectiveNode>())
         {
-            var name = directive.NameExpression switch
+            if (WrittenNameOf(directive.NameExpression) is { } name)
             {
-                SimpleNameExpressionNode simple => simple.IdentifierName,
-                MemberAccessExpressionNode { Member: { } member } => member.IdentifierName,
-                _ => null,
-            };
-            if (name is not null)
-            {
-                yield return (name, directive.Location);
+                yield return (name, directive.SourceLocation);
             }
         }
     }
+
+    // the name as written, qualifier included: Lib.IFoo.
+    private static string? WrittenNameOf(SyntaxNode? expression) => expression switch
+    {
+        SimpleNameExpressionNode simple => simple.IdentifierName,
+        MemberAccessExpressionNode { Owner: { } owner, Member: { } member }
+            => WrittenNameOf(owner) is { } qualifier ? $"{qualifier}.{member.IdentifierName}" : null,
+        _ => null,
+    };
 
     // AttributeDirectiveNode.Value is the raw parse-tree text; a VB_Name value is a string literal.
     private static string? Unquote(string value)

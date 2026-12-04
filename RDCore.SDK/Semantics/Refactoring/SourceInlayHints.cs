@@ -121,11 +121,11 @@ public static class SourceInlayHints
 
         var directives = module.Children.OfType<TypeDefDirectiveNode>().ToList();
         var hints = new List<SourceInlayHint>();
-        foreach (var node in NodesOf(module))
+        foreach (var node in module.WrittenDescendants())
         {
             switch (node)
             {
-                case IndexExpressionNode index when sites.Arguments && index.Location.Range.Touches(range):
+                case IndexExpressionNode index when sites.Arguments && index.SourceLocation.Range.Touches(range):
                     AddArguments(hints, index.Callee, index.Arguments, signatureOf);
                     break;
                 case CallStatementNode call when sites.Arguments && call.SourceLocation.Range.Touches(range):
@@ -175,26 +175,6 @@ public static class SourceInlayHints
             .OrderBy(hint => hint.Position)];
     }
 
-    // the nodes of the module, and the headers a procedure has in the other branches of a #If block, with their parameters.
-    private static IEnumerable<SyntaxNode> NodesOf(ModuleNode module)
-    {
-        foreach (var node in module.Descendants())
-        {
-            yield return node;
-            if (node is MemberDeclarationNode { HeaderAlternatives.IsDefaultOrEmpty: false } member)
-            {
-                foreach (var alternative in member.HeaderAlternatives)
-                {
-                    yield return alternative with { EndRange = null };
-                    foreach (var child in alternative.HeaderChildren)
-                    {
-                        yield return child;
-                    }
-                }
-            }
-        }
-    }
-
     private static void AddArguments(List<SourceInlayHint> hints, ExpressionNode callee, IReadOnlyList<ExpressionNode> arguments, Func<ExpressionNode, SignatureDescription?> signatureOf)
     {
         if (arguments.Count == 0 || signatureOf(callee) is not { Parameters.Count: > 0 } signature)
@@ -222,13 +202,13 @@ public static class SourceInlayHints
             }
 
             var parameter = signature.Parameters[position];
-            if (argument.Location.Range.IsEmpty
+            if (argument.SourceLocation.Range.IsEmpty
                 || argument is SimpleNameExpressionNode { IdentifierName: var name } && string.Equals(name, parameter.Name, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            hints.Add(new SourceInlayHint(argument.Location.Range.Start, $"[{parameter.Name}:]", InlayHintSite.Arguments));
+            hints.Add(new SourceInlayHint(argument.SourceLocation.Range.Start, $"[{parameter.Name}:]", InlayHintSite.Arguments));
         }
     }
 

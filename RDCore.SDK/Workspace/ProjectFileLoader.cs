@@ -1,3 +1,4 @@
+using RDCore.SDK.Runtime.Libraries;
 using System.IO.Abstractions;
 using System.Text;
 using System.Text.Json;
@@ -26,6 +27,11 @@ public interface IProjectFileLoader
     /// <see cref="ProjectFile.Uri"/> with the workspace root everything else is relative to. A reference to the standard library, which a project file written
     /// before lists, is not read: every project has it (<see cref="RDCoreProject.References"/>).
     /// </summary>
+    /// <remarks>
+    /// A project file that names no project is the project of a name all the same: its folder's when that is an identifier, and
+    /// <see cref="RDCoreProject.DefaultName"/> otherwise, as <see cref="LoadOrSynthesizeAsync"/> names a project the folder makes up. The file is not changed
+    /// for it (<see cref="ProjectFile.IsDirty"/>).
+    /// </remarks>
     /// <param name="workspaceRoot">The absolute path of the workspace root directory.</param>
     /// <param name="token">A token that cancels the read.</param>
     /// <exception cref="FileNotFoundException">No <c>.rdproj</c> exists under the workspace root.</exception>
@@ -53,10 +59,12 @@ public interface IProjectFileLoader
     /// otherwise, as the VBE names a new one.
     /// </para>
     /// <para>
-    /// A folder that holds exactly one Visual Basic 6 project (a <c>.vbp</c>) directly under it, and no project group (a <c>.vbg</c>), is that project's: its
-    /// <see cref="RDCoreProject.SourceProject"/> is the <c>.vbp</c>'s file name, as an import of it writes, so the project's file says it is written in
+    /// A folder that holds exactly one Visual Basic 6 project (a <c>.vbp</c>) directly under it, and no project group (a <c>.vbg</c>), is that project, as
+    /// VB6 opens it and as an import of it makes it (<see cref="VbpProjectImporter.Import"/>): the files the <c>.vbp</c> lists are the project's modules,
+    /// wherever they are (<c>..\Shared\Util.bas</c>), a file in the folder that it does not list is not, and its references and conditional compilation
+    /// constants are the project's. Its <see cref="RDCoreProject.SourceProject"/> is the <c>.vbp</c>'s file name, so the project's file says it is written in
     /// <see cref="SupportedLanguages.VB6"/> (<see cref="SupportedLanguages.OfProject"/>) and keeps saying so once it is first written. A folder with several
-    /// <c>.vbp</c> files, or with a <c>.vbg</c>, names no source project, and no language.
+    /// <c>.vbp</c> files, or with a <c>.vbg</c>, names no source project, and no language, and is the project of its files, as any folder is.
     /// </para>
     /// </remarks>
     /// <param name="workspaceRoot">The absolute path of the workspace root directory.</param>
@@ -93,7 +101,12 @@ public interface IProjectFileLoader
 }
 
 /// <inheritdoc cref="IProjectFileLoader"/>
-public sealed class ProjectFileLoader(IFileSystem fileSystem) : IProjectFileLoader
+/// <param name="fileSystem">The file system the project is read from.</param>
+/// <param name="libraries">
+/// The descriptions of the libraries a <c>.vbp</c> references, which its import resolves them against.
+/// </param>
+/// <param name="ansiCodePage">The ANSI code page a <c>.vbp</c> without a byte order mark is written in: the environment's (<c>Environment.AnsiCodePage</c>).</param>
+public sealed class ProjectFileLoader(IFileSystem fileSystem, ILibrarySource libraries, int ansiCodePage) : IProjectFileLoader
 {
     /// <inheritdoc/>
     public bool TryLocate(string workspaceRoot, out string projectFilePath)
@@ -114,8 +127,10 @@ public sealed class ProjectFileLoader(IFileSystem fileSystem) : IProjectFileLoad
         await using var stream = new MemoryStream(bytes, writable: false);
         try
         {
-            // read as any client of the platform reads it: what the file leaves out is empty, and the standard library is no reference of it.
-            return await ProjectFile.ReadAsync(stream, workspaceRoot, token);
+            // read as any client of the platform reads it: what the file leaves out is empty, and the standard library is no reference of it. A project it
+            // names none of is named after its folder.
+            var file = await ProjectFile.ReadAsync(stream, workspaceRoot, token);
+            return file.ProjectInfo.Name.Length > 0 ? file : file with { ProjectInfo = file.ProjectInfo with { Name = FolderNameOf(workspaceRoot) } };
         }
         catch (JsonException exception)
         {
@@ -155,6 +170,14 @@ public sealed class ProjectFileLoader(IFileSystem fileSystem) : IProjectFileLoad
             return await LoadAsync(workspaceRoot, token);
         }
 
+        if (VbpOf(workspaceRoot) is { } vbp)
+        {
+            // what the folder's one .vbp lists, as VB6 and `rdc import` read it; the .vbp lists a file outside its folder as the project's, wherever it is.
+            var text = ModuleFileText.Decode(await fileSystem.File.ReadAllBytesAsync(vbp, token), ansiCodePage).Text;
+            var import = VbpProjectImporter.Import(text, fileSystem.Path.GetFileName(vbp), libraries, workspaceRoot);
+            return import.Into(null, workspaceRoot) with { IsSynthesized = true };
+        }
+
         var modules = new List<RDCoreModule>();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var folders = new List<string>();
@@ -162,17 +185,16 @@ public sealed class ProjectFileLoader(IFileSystem fileSystem) : IProjectFileLoad
 
         var project = new RDCoreProject
         {
-            Name = ProjectNameOf(fileSystem.Path.GetFileName(fileSystem.Path.TrimEndingDirectorySeparator(workspaceRoot))),
+            Name = FolderNameOf(workspaceRoot),
             Modules = [.. modules],
             Folders = [.. folders.Order(StringComparer.Ordinal)],
-            SourceProject = SourceProjectOf(workspaceRoot),
         };
 
         return new ProjectFile(workspaceRoot, project) { IsSynthesized = true };
     }
 
-    // the one Visual Basic 6 project directly under the folder, by its file name; none when there are several, or a project group says which go together.
-    private string? SourceProjectOf(string workspaceRoot)
+    // the one Visual Basic 6 project directly under the folder; none when there are several, or a project group says which go together.
+    private string? VbpOf(string workspaceRoot)
     {
         string[] files;
         try
@@ -185,7 +207,7 @@ public sealed class ProjectFileLoader(IFileSystem fileSystem) : IProjectFileLoad
         }
 
         var projects = files.Where(file => HasExtension(file, ".vbp")).ToArray();
-        return projects is [var project] && !files.Any(file => HasExtension(file, ".vbg")) ? fileSystem.Path.GetFileName(project) : null;
+        return projects is [var project] && !files.Any(file => HasExtension(file, ".vbg")) ? project : null;
     }
 
     private bool HasExtension(string path, string extension) => string.Equals(fileSystem.Path.GetExtension(path), extension, StringComparison.OrdinalIgnoreCase);
@@ -247,6 +269,10 @@ public sealed class ProjectFileLoader(IFileSystem fileSystem) : IProjectFileLoad
     }
 
     private string RelativeUriOf(string root, string path) => fileSystem.Path.GetRelativePath(root, path).Replace('\\', '/');
+
+    // the name of the project of a folder that names none: the folder's.
+    private string FolderNameOf(string workspaceRoot)
+        => ProjectNameOf(fileSystem.Path.GetFileName(fileSystem.Path.TrimEndingDirectorySeparator(workspaceRoot)));
 
     // an identifier (MS-VBAL §3.3.5): a letter, then letters, digits and underscores; not VBA, which names the standard library.
     private static string ProjectNameOf(string? folderName)

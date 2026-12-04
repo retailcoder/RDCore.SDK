@@ -19,10 +19,6 @@ public record class SymbolProperty<T>(string Name)
 public static class SymbolProperties
 {
     /// <summary>
-    /// The programmatic name of a <see cref="VBModuleSymbol"/>, as determined by the <c>VB_Name</c> attribute.
-    /// </summary>
-    public static readonly SymbolProperty<string> Name = new(nameof(Name));
-    /// <summary>
     /// The value of the <c>VB_PredeclaredId</c> attribute of a <see cref="VBClassModuleSymbol"/>.
     /// </summary>
     public static readonly SymbolProperty<bool> PredeclaredId = new(nameof(PredeclaredId));
@@ -118,10 +114,6 @@ public static class SymbolProperties
     /// <param name="symbol">The symbol.</param>
     /// <returns><see langword="false"/> for a symbol of the enclosing project, and for one of a source project it references.</returns>
     public static bool IsOfALibraryProject(Symbol symbol) => symbol.GetProperty(Library) is not null && !symbol.GetProperty(OfSourceProject);
-    /// <summary>
-    /// The value of the <c>VB_Exposed</c> attribute of a <see cref="VBClassModuleSymbol"/>
-    /// </summary>
-    public static readonly SymbolProperty<bool> Exposed = new(nameof(Exposed));
     /// <summary>
     /// The value of the <c>VB_Creatable</c> attribute of a <see cref="VBClassModuleSymbol"/> — whether
     /// <c>New</c> can instantiate it. <see cref="Symbol.GetProperty{T}"/> returns C#'s
@@ -238,6 +230,16 @@ public static class SymbolProperties
     /// </remarks>
     public static readonly SymbolProperty<Model.Symbols.ValueDestination> ValueDestination = new(nameof(ValueDestination));
     /// <summary>
+    /// Whether a parameter of a library's member is given, as a string, the name of a procedure: one the member calls by that name (Excel's
+    /// <c>Application.Run</c> in <c>Macro</c>, Word's in <c>MacroName</c>, <c>CallByName</c> in <c>ProcName</c>), or one it reads or sets the options of
+    /// (<c>CodeModule.ProcBodyLine</c> in <c>ProcName</c>). A rename of the procedure renames it in a string given to the parameter.
+    /// </summary>
+    /// <remarks>
+    /// Set by whatever contributed the symbol: the library's reader, off <see cref="RDCore.SDK.Runtime.Libraries.ParameterDescription.IsProcedureName"/>, and
+    /// the standard library's. Absent on every parameter a workspace declares.
+    /// </remarks>
+    public static readonly SymbolProperty<bool> ProcedureName = new(nameof(ProcedureName));
+    /// <summary>
     /// The value of a member of an enumeration that something other than the workspace's source declares: the library that stated it, or the standard library.
     /// </summary>
     /// <remarks>
@@ -255,14 +257,6 @@ public static class SymbolProperties
     /// (<see cref="RDCore.SDK.Runtime.Libraries.MemberDescription.IsAddition"/>). Hover and completion can show it as such. <see langword="false"/> when unset.
     /// </summary>
     public static readonly SymbolProperty<bool> LibraryAddition = new(nameof(LibraryAddition));
-    /// <summary>
-    /// Whether the <c>Property Get</c> of a library class is that of a property a form's designer sets and a program can only read
-    /// (<see cref="RDCore.SDK.Runtime.Libraries.MemberDescription.IsDesignTimeOnly"/>): assigned while the program runs, late-bound, it raises run-time error
-    /// 382, "'<em>name</em>' property cannot be set at run time", where another property the library declares with a <c>Property Get</c> alone raises run-time
-    /// error 383,
-    /// "'<em>name</em>' property is read-only". <see langword="false"/> when unset.
-    /// </summary>
-    public static readonly SymbolProperty<bool> DesignTimeOnly = new(nameof(DesignTimeOnly));
     /// <summary>
     /// The members of its class that a hidden default member of a library's class stands for (<see cref="RDCore.SDK.Semantics.DefaultMemberNames"/>,
     /// <see cref="RDCore.SDK.Runtime.Libraries.MemberDescription.WrittenAs"/>): what the code names when it writes an access of it out in full. Unset for any

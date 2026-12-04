@@ -130,6 +130,69 @@ public sealed class VBProjectSymbolTests
     }
 
     [TestMethod]
+    [DataRow(true, DisplayName = "A Public Type is found by its module")]
+    [DataRow(false, DisplayName = "An Enum is not found by its module, as in Excel")]
+    public void AModulesType_IsFoundByItsModule_WhenItIsAUserDefinedTypeAndNotWhenItIsAnEnum(bool userDefinedType)
+    {
+        var module = new VBStandardModuleSymbol(Root, Root, "Module2");
+        Symbol type = userDefinedType
+            ? new VBUserDefinedTypeMemberSymbol(Root, module.Uri, "T", ScopeKind.Module, R, R, AccessModifier.Public)
+            : new VBEnumMemberSymbol(Root, module.Uri, "T", ScopeKind.Module, SymbolKindExt.Enum, VBUnknownType.TypeInfo, R, R, AccessModifier.Public);
+        var caller = new Uri("file://rdcore-test#Caller.Run");
+        var resolver = Substitute.For<ISymbolResolver>();
+        resolver.ResolveQualifier("Module2", ScopeKind.Global, caller).Returns(SymbolResolutionResult.Resolved(module));
+        resolver.ResolveType("T", ScopeKind.Global, module.Uri).Returns(SymbolResolutionResult.Resolved(type));
+        var visibility = Substitute.For<IProjectVisibility>();
+        visibility.IsVisibleFrom(type, module, Root).Returns(true);
+
+        var result = VBProjectSymbol.ResolveQualifiedType(resolver, "Module2", "T", caller, visibility, Root);
+
+        Assert.AreEqual(userDefinedType, result.IsResolved);
+        Assert.AreEqual(userDefinedType ? type : null, result.Symbol);
+    }
+
+    [TestMethod]
+    [DataRow(true, DisplayName = "A Public Type is found by its project and its module")]
+    [DataRow(false, DisplayName = "An Enum is not found by its project and its module, as in Excel")]
+    public void AModulesType_IsFoundByItsProjectAndItsModule_WhenItIsAUserDefinedTypeAndNotWhenItIsAnEnum(bool userDefinedType)
+    {
+        var project = new VBProjectSymbol(Root, "MyProject");
+        var module = new VBStandardModuleSymbol(Root, Root, "Module2");
+        Symbol type = userDefinedType
+            ? new VBUserDefinedTypeMemberSymbol(Root, module.Uri, "T", ScopeKind.Module, R, R, AccessModifier.Public)
+            : new VBEnumMemberSymbol(Root, module.Uri, "T", ScopeKind.Module, SymbolKindExt.Enum, VBUnknownType.TypeInfo, R, R, AccessModifier.Public);
+        var caller = new Uri("file://rdcore-test#Caller.Run");
+        var resolver = Substitute.For<ISymbolResolver>();
+        resolver.ResolveQualifier("MyProject", ScopeKind.Global, caller).Returns(SymbolResolutionResult.Resolved(project));
+        resolver.ResolveQualifier("Module2", ScopeKind.Global, caller).Returns(SymbolResolutionResult.Resolved(module));
+        resolver.ResolveType("T", ScopeKind.Global, module.Uri).Returns(SymbolResolutionResult.Resolved(type));
+        var visibility = Substitute.For<IProjectVisibility>();
+        visibility.IsVisibleFrom(type, module, Root).Returns(true);
+
+        var result = VBProjectSymbol.ResolveQualifiedType(resolver, "MyProject.Module2", "T", caller, visibility, Root);
+
+        Assert.AreEqual(userDefinedType, result.IsResolved);
+        Assert.AreEqual(userDefinedType ? type : null, result.Symbol);
+    }
+
+    [TestMethod]
+    public void AModuleThatTheQualifyingProjectDoesNotHave_StaysUnbound()
+    {
+        var project = new VBProjectSymbol(Root, "MyProject");
+        var module = (VBStandardModuleSymbol)new VBStandardModuleSymbol(Root, Root, "Module2").With(SymbolProperties.Library, "Other");
+        var type = new VBUserDefinedTypeMemberSymbol(Root, module.Uri, "T", ScopeKind.Module, R, R, AccessModifier.Public);
+        var caller = new Uri("file://rdcore-test#Caller.Run");
+        var resolver = Substitute.For<ISymbolResolver>();
+        resolver.ResolveQualifier("MyProject", ScopeKind.Global, caller).Returns(SymbolResolutionResult.Resolved(project));
+        resolver.ResolveQualifier("Module2", ScopeKind.Global, caller).Returns(SymbolResolutionResult.Resolved(module));
+        resolver.ResolveType("T", ScopeKind.Global, module.Uri).Returns(SymbolResolutionResult.Resolved(type));
+
+        var result = VBProjectSymbol.ResolveQualifiedType(resolver, "MyProject.Module2", "T", caller);
+
+        Assert.IsTrue(result.IsUnbound);
+    }
+
+    [TestMethod]
     public void TheBaseClassOfAModule_IsTheClassOfItsLibrary_ByTheLibrarysName()
     {
         var library = new VBProjectSymbol(Root, "VB");

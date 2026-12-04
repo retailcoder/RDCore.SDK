@@ -9,23 +9,6 @@ using System.Text.Json.Serialization;
 namespace RDCore.SDK.Model.Values.Abstract;
 
 /// <summary>
-/// Represents any run-time typed value that can be represented with a managed (.net) value.
-/// </summary>
-/// <remarks>
-/// Mandates an implementation of <c>IEquatable&lt;T&gt;</c> for the specified <c>VBTypedValue</c>
-/// </remarks>
-/// <typeparam name="VBTValue">The <c>VBType</c> type of the value.</typeparam>
-/// <typeparam name="TValue">The underlying managed type of the value.</typeparam>
-public interface IVBTypedValue<VBTValue, TValue> : IEquatable<IVBTypedValue<VBTValue, TValue>>
-    where VBTValue : VBTypedValue
-{
-    /// <summary>
-    /// Gets the underlying managed value corresponding to this typed value.
-    /// </summary>
-    TValue Value { get; }
-}
-
-/// <summary>
 /// Represents any typed value.
 /// </summary>
 /// <remarks>
@@ -112,6 +95,28 @@ public abstract record class VBTypedValue(VBType TypeInfo)
         => Handle is IndeterminateBindingHandle indeterminate ? this with { Handle = indeterminate.Assumed } : this;
 
     /// <summary>
+    /// The value this value holds through any <c>Variant</c> that holds it: the value of the innermost <c>Variant</c> for a
+    /// <see cref="Intrinsic.VBVariantValue"/>, which may hold a <c>Variant</c> in turn; this value itself for a value of any other type.
+    /// </summary>
+    /// <remarks>
+    /// What a comparison or a description of a value is about: a <c>Variant</c> that holds <c>3</c> and the <c>Integer</c> <c>3</c> have the same
+    /// <see cref="Unwrapped"/> value. The value is unwrapped as it is, known or not (<see cref="IsIndeterminate"/>).
+    /// </remarks>
+    public VBTypedValue Unwrapped
+    {
+        get
+        {
+            var value = this;
+            while (value is Intrinsic.VBVariantValue variant)
+            {
+                value = variant.TypedValue;
+            }
+
+            return value;
+        }
+    }
+
+    /// <summary>
     /// The bound managed value, or <c>null</c> when the binding cannot yield one.
     /// </summary>
     /// <remarks>
@@ -128,6 +133,7 @@ public abstract record class VBTypedValue(VBType TypeInfo)
     /// Two typed values are equal when they have the exact same value type, either both are known or neither is (<see cref="IsIndeterminate"/>),
     /// and they hold equal managed values.
     /// </summary>
+    /// <param name="other">The value to compare with this one; <see langword="null"/> is equal to no value.</param>
     public virtual bool Equals(VBTypedValue? other)
         => other is not null
         && EqualityContract == other.EqualityContract

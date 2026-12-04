@@ -1,4 +1,5 @@
 ﻿using MediatR;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -132,7 +133,11 @@ public abstract class RDCoreClientApp : IRDCoreClientApp
     /// <remarks>
     /// If <see cref="CoreServerComponent.Extension"/>, <see cref="ExtensionInfo"/> should not be <c>null</c>.
     /// </remarks>
-    public abstract CoreServerComponent PlatformComponent { get; }
+    /// <value>
+    /// <see cref="CoreServerComponent.ClientApp"/>, the standalone client that connects to the language server. A proxy to another component overrides
+    /// it with that component's.
+    /// </value>
+    public virtual CoreServerComponent PlatformComponent => CoreServerComponent.ClientApp;
     /// <summary>
     /// The extension manifest for this <see cref="CoreServerComponent.Extension"/> component.
     /// </summary>
@@ -375,9 +380,14 @@ public abstract class RDCoreClientApp : IRDCoreClientApp
         _hostServices?.GetService<IHostApplicationLifetime>()?.StopApplication();
     }
 
-    protected abstract ClientCapabilities ConfigureClientCapabilities(ClientCapabilities capabilities);
-
-    protected abstract void Dispose(bool disposing);
+    /// <summary>
+    /// Override to release what a derived app owns, once; the connection to the child server is already disposed. Called from <see cref="Dispose()"/>
+    /// the first time only. The base implementation does nothing.
+    /// </summary>
+    /// <param name="disposing"><see langword="true"/>: called from <see cref="Dispose()"/>.</param>
+    protected virtual void Dispose(bool disposing)
+    {
+    }
 
     public void Dispose()
     {
@@ -395,6 +405,12 @@ public abstract class RDCoreClientApp : IRDCoreClientApp
         GC.SuppressFinalize(this);
     }
 
+    /// <summary>
+    /// The capabilities this client says it has, in the <c>initialize</c> request (<see cref="CreateInitializationParams"/>): work done progress as
+    /// <see cref="SupportsWorkDoneProgress"/> says, <c>workspace/configuration</c> and <c>workspace/didChangeConfiguration</c>, and edits as
+    /// <c>documentChanges</c>. An app that applies the server's edits (<c>workspace/applyEdit</c>) overrides it to say so.
+    /// </summary>
+    /// <returns>The capabilities to send.</returns>
     protected virtual ClientCapabilities GetClientCapabilities() => new()
     {
         // said either way: the language client says it supports progress unless it is told otherwise, and a server would create tokens for nothing.
@@ -424,12 +440,25 @@ public abstract class RDCoreClientApp : IRDCoreClientApp
 
     /// <summary>
     /// What this client says of itself in the <c>initializationOptions</c> of the <c>initialize</c> request: the language the workspace is
-    /// written in, which only the client knows, and which the server needs to know before it builds anything; whether it runs unattended, as it says in
-    /// the platform handshake that follows (<see cref="RDCoreInitializationOptions.Unattended"/>); and whether it answers what the server asks before
-    /// that (<see cref="AnswersDuringInitialize"/>).
+    /// written in, which the server needs to know before it builds anything, when the user gave one (a setting, an argument or an environment variable),
+    /// and none otherwise, so that the server takes the language of the project file (a project imported from a <c>.vbp</c> is Visual Basic 6.0) or its
+    /// own setting; whether it runs unattended, as it says in the platform handshake that follows (<see cref="RDCoreInitializationOptions.Unattended"/>);
+    /// and whether it answers what the server asks before that (<see cref="AnswersDuringInitialize"/>).
     /// </summary>
     protected virtual RDCoreInitializationOptions CreateInitializationOptions()
-        => InitializationOptionsOf(_options.Value.Workspace.Language, Thread.CurrentThread.CurrentUICulture, GetExpectedCapabilities(), AnswersDuringInitialize);
+        => InitializationOptionsOf(
+            GivenLanguage(_hostServices?.GetService<IConfiguration>(), _options.Value.Workspace),
+            Thread.CurrentThread.CurrentUICulture,
+            GetExpectedCapabilities(),
+            AnswersDuringInitialize);
+
+    // the key of the language in the configuration (SdkWorkspaceOptions.Language).
+    private const string LanguageKey = $"{SettingsSchema.Root}:Workspace:{nameof(SdkWorkspaceOptions.Language)}";
+
+    // the language the user gave (a setting, an argument, an environment variable), and none when nobody did: the default is not named, so that the server
+    // takes the project file's.
+    internal static string? GivenLanguage(IConfiguration? configuration, SdkWorkspaceOptions workspace)
+        => string.IsNullOrEmpty(configuration?[LanguageKey]) ? null : workspace.Language;
 
     /// <summary>
     /// Whether this client answers what the language server asks its user before <c>initialize</c> is answered (<c>window/showMessageRequest</c>), with a

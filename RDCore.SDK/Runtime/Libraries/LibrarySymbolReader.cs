@@ -11,6 +11,7 @@ using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace RDCore.SDK.Runtime.Libraries;
@@ -481,12 +482,6 @@ public sealed class LibrarySymbolReader(Uri workspaceRoot, bool is64Bit = true)
             member = member.With(SymbolProperties.UserMemId, description.DispId.Value);
         }
 
-        // a property the designer sets and the program only reads: an assignment to it at run time raises 382, where a read-only property's raises 383.
-        if (description.IsDesignTimeOnly)
-        {
-            member = member.With(SymbolProperties.DesignTimeOnly, true);
-        }
-
         // the members a hidden default member stands for, which a code fix names when it writes an access of it out in full.
         if (description.WrittenAs is { } writtenAs)
         {
@@ -580,14 +575,56 @@ public sealed class LibrarySymbolReader(Uri workspaceRoot, bool is64Bit = true)
     public static string ExternalTargetOf(LibraryDescription library, ModuleDescription owner, MemberDescription member)
         => ExternalTargetOf(library.Name, owner.Name, member);
 
-    private static string ExternalTargetOf(string library, string owner, MemberDescription member)
-        => $"{library}.{owner}.{member.Name}/{member.Kind switch
+    /// <summary>
+    /// Reads the key a member of a library carries as <see cref="SymbolProperties.ExternalTarget"/>, in the format
+    /// <see cref="ExternalTargetOf(LibraryDescription, ClassDescription, MemberDescription)"/> writes it.
+    /// </summary>
+    /// <remarks>
+    /// The key is read from its end: a name of a member or of its owner has no <c>.</c>, and the library's name is all that comes before them.
+    /// </remarks>
+    /// <param name="key">The key; <see langword="null"/> for a member that carries none.</param>
+    /// <param name="target">The member the key names; <see langword="null"/> when the method returns <see langword="false"/>.</param>
+    /// <returns><see langword="false"/> for a key that is not in that format, such as one of the standard library's or of a type library's.</returns>
+    public static bool TryParseExternalTarget(string? key, [NotNullWhen(true)] out ExternalLibraryTarget? target)
+    {
+        target = null;
+        var slash = key?.LastIndexOf('/') ?? -1;
+        if (key is null || slash < 1 || KindOf(key[(slash + 1)..]) is not { } kind)
         {
-            MemberKind.PropertyGet => "get",
-            MemberKind.PropertyLet => "let",
-            MemberKind.PropertySet => "set",
-            _ => "method",
-        }}";
+            return false;
+        }
+
+        var memberDot = key.LastIndexOf('.', slash - 1);
+        var ownerDot = memberDot < 1 ? -1 : key.LastIndexOf('.', memberDot - 1);
+        if (ownerDot < 1 || memberDot - ownerDot < 2 || slash - memberDot < 2)
+        {
+            return false;
+        }
+
+        target = new ExternalLibraryTarget(key[..ownerDot], key[(ownerDot + 1)..memberDot], key[(memberDot + 1)..slash], kind);
+        return true;
+    }
+
+    private static string ExternalTargetOf(string library, string owner, MemberDescription member)
+        => $"{library}.{owner}.{member.Name}/{TextOf(member.Kind)}";
+
+    // the kind as the key writes it, and back: one switch each way, so that the writer and the reader cannot disagree.
+    private static string TextOf(MemberKind kind) => kind switch
+    {
+        MemberKind.PropertyGet => "get",
+        MemberKind.PropertyLet => "let",
+        MemberKind.PropertySet => "set",
+        _ => "method",
+    };
+
+    private static MemberKind? KindOf(string text) => text switch
+    {
+        "method" => MemberKind.Method,
+        "get" => MemberKind.PropertyGet,
+        "let" => MemberKind.PropertyLet,
+        "set" => MemberKind.PropertySet,
+        _ => null,
+    };
 
     private ImmutableArray<VBParameterSymbol> ReadParameters(
         LibraryDescription library, ImmutableArray<ParameterDescription> descriptions, Uri memberUri, bool withMe, TypeNames types)
@@ -611,10 +648,13 @@ public sealed class LibrarySymbolReader(Uri workspaceRoot, bool is64Bit = true)
                 continue;
             }
 
-            builder.Add(new VBParameterSymbol(
+            var parameter = new VBParameterSymbol(
                 workspaceRoot, memberUri, description.Name, SourceRange.Empty, SourceRange.Empty,
                 description.IsByVal ? ParameterKind.ExplicitByVal : ParameterKind.ExplicitByRef,
-                types.Resolve(description.Type, library), description.IsOptional, DefaultValueOf(description, memberUri)));
+                types.Resolve(description.Type, library), description.IsOptional, DefaultValueOf(description, memberUri));
+
+            // a parameter given the name of a procedure that the member calls by it: a rename of the procedure renames it in a string given to the parameter.
+            builder.Add(description.IsProcedureName ? (VBParameterSymbol)parameter.With(SymbolProperties.ProcedureName, true) : parameter);
         }
 
         return builder.ToImmutable();

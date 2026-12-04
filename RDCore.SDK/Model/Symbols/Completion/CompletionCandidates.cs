@@ -6,6 +6,7 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Shared;
 using LspRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 using WorkspaceSymbol = RDCore.SDK.Model.Symbols.Abstract.WorkspaceSymbol;
 
@@ -78,7 +79,7 @@ public sealed record class CompletionCandidate(string Label, CompletionItemKind 
     /// slot a client shows after the label, apart from the <c>detail</c> that holds the type or the signature. Any other item has no <c>labelDetails</c>.
     /// </para>
     /// </remarks>
-    /// <param name="match">How the label matches the word typed (<see cref="CompletionCandidates.MatchOf"/>).</param>
+    /// <param name="match">How the label matches the word typed (<see cref="CompletionCandidates.MatchOf(string, string)"/>).</param>
     public CompletionItem ToCompletionItem(CompletionMatch match = CompletionMatch.Prefix)
     {
         var item = new CompletionItem
@@ -128,7 +129,8 @@ public sealed record class CompletionCandidate(string Label, CompletionItemKind 
 public sealed record class CompletionGroup(IReadOnlyList<CompletionCandidate> Candidates, bool IsSelectedWhenNothingIsTyped = true, bool RanksAfterTheOthers = false);
 
 /// <summary>
-/// How a label matches the word being typed, which decides whether it is offered and where it ranks (<see cref="CompletionCandidates.MatchOf"/>).
+/// How a label matches the word being typed, which decides whether it is offered and where it ranks
+/// (<see cref="CompletionCandidates.MatchOf(string, string)"/>).
 /// </summary>
 public enum CompletionMatch
 {
@@ -427,7 +429,7 @@ public static class CompletionCandidates
 
     /// <summary>
     /// The completion list for the word being typed (<strong>LSP 3.17</strong> §Completion Request): the candidates <paramref name="word"/> matches
-    /// (<see cref="MatchOf"/>), each label once, the best of them preselected.
+    /// (<see cref="MatchOf(string, string)"/>), each label once, the best of them preselected.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -444,7 +446,7 @@ public static class CompletionCandidates
     /// </para>
     /// <para>
     /// The list is incomplete (<c>isIncomplete</c>): it is the list of this word, and a client asks again as the word grows. Every label a longer word
-    /// matches is in it, so a client that narrows it by <see cref="MatchOf"/> itself narrows it to the same list.
+    /// matches is in it, so a client that narrows it by <see cref="MatchOf(string, string)"/> itself narrows it to the same list.
     /// </para>
     /// </remarks>
     /// <param name="word">What is typed of the name; an empty word matches every candidate.</param>
@@ -626,14 +628,15 @@ public static class CompletionCandidates
         => range.Start.CompareTo(position) <= 0 && position.CompareTo(range.End) <= 0;
 
     /// <summary>
-    /// The names that can be written as a simple name expression where <paramref name="origin"/> is: what the procedure, the module, the project, the libraries
-    /// and the language declare, nearest first. A class module's names are followed by the members of the library's class it names as its own: a document
-    /// module's host class (<see cref="VBClassModuleSymbol.HostClass"/>), and the base class a designed root's class is built on
+    /// The names that can be written as a simple name expression where <paramref name="origin"/> is: what the procedure, the module, the project, the projects
+    /// it references, the libraries and the language declare, nearest first. A class module's names are followed by the members of the library's class it
+    /// names as its own: a document module's host class (<see cref="VBClassModuleSymbol.HostClass"/>), and the base class a designed root's class is built on
     /// (<see cref="VBClassModuleSymbol.BaseClass"/>). The keywords are not names; which of them can be written where is <see cref="CompletionRules"/>' to say.
     /// </summary>
     /// <param name="tree">The scope tree of the composed workspace.</param>
+    /// <param name="resolver">What a name binds to from <paramref name="origin"/>: which names of the projects it references it sees.</param>
     /// <param name="origin">Where the lookup originates (<see cref="OriginAt(ScopeTree, Uri, SourcePosition, Uri)"/>).</param>
-    public static IReadOnlyList<CompletionCandidate> Names(ScopeTree tree, Uri origin)
+    public static IReadOnlyList<CompletionCandidate> Names(ScopeTree tree, ISymbolResolver resolver, Uri origin)
     {
         var candidates = new Candidates();
         var scopes = tree.ScopeFor(origin).SelfAndAncestors().ToList();
@@ -654,8 +657,24 @@ public static class CompletionCandidates
             }
         }
 
+        foreach (var symbol in ReferencedProjectsNames(tree, scopes, symbol => IsValueName(symbol, LexicalScopeKind.Project),
+            name => resolver.ResolveValue(name, ScopeKind.Global, origin)))
+        {
+            candidates.Add(Describe(symbol), GlobalRank);
+        }
+
         return candidates.ToList();
     }
+
+    // MS-VBAL §4.1, §5.6.10: a project that the origin's project references gives it its public names, which the tree keeps in that project's own scope,
+    // beside the origin's and not above it. Which of them the origin sees (a project it references, a member that is not Friend, a module that is not
+    // private) is the resolver's to say: a name is offered where it binds to that very declaration from the origin.
+    private static IEnumerable<Symbol> ReferencedProjectsNames(ScopeTree tree, IReadOnlyCollection<LexicalScope> scopes, Func<Symbol, bool> offered,
+        Func<string, SymbolResolutionResult> resolve)
+        => tree.Projects.Where(project => !scopes.Contains(project))
+            .SelectMany(project => project.Declarations)
+            .Where(symbol => offered(symbol)
+                && resolve(symbol.Name) is { IsResolved: true, Symbol: { } bound } && bound.Uri.AbsoluteUri == symbol.Uri.AbsoluteUri);
 
     // the members of the library classes a class module names as its own (its host class, its base class), found among the classes the scopes declare by
     // their library's name and their own; events are left out, as an event names no value.
@@ -689,18 +708,26 @@ public static class CompletionCandidates
     /// projects and the libraries. Nothing that is no type is offered - not a procedural module, not a local, not a keyword but <c>New</c>.
     /// </summary>
     /// <param name="tree">The scope tree of the composed workspace.</param>
+    /// <param name="resolver">What a name binds to from <paramref name="origin"/>: which names of the projects it references it sees.</param>
     /// <param name="origin">Where the lookup originates (<see cref="OriginAt(ScopeTree, Uri, SourcePosition, Uri)"/>).</param>
     /// <param name="creatable">Whether only the classes that <c>New</c> can create are offered.</param>
-    public static IReadOnlyList<CompletionCandidate> Types(ScopeTree tree, Uri origin, bool creatable)
+    public static IReadOnlyList<CompletionCandidate> Types(ScopeTree tree, ISymbolResolver resolver, Uri origin, bool creatable)
     {
         var candidates = new Candidates();
-        foreach (var scope in tree.ScopeFor(origin).SelfAndAncestors())
+        var scopes = tree.ScopeFor(origin).SelfAndAncestors().ToList();
+        foreach (var scope in scopes)
         {
             var rank = RankOf(scope.Kind);
             foreach (var symbol in scope.Declarations.Where(symbol => IsTypeName(symbol, creatable) || IsQualifier(symbol)))
             {
                 candidates.Add(Describe(symbol), rank);
             }
+        }
+
+        foreach (var symbol in ReferencedProjectsNames(tree, scopes, symbol => IsTypeName(symbol, creatable),
+            name => resolver.ResolveType(name, ScopeKind.Global, origin)))
+        {
+            candidates.Add(Describe(symbol), GlobalRank);
         }
 
         if (!creatable)
@@ -723,9 +750,11 @@ public static class CompletionCandidates
     /// of a <c>TypeOf ... Is</c> (<strong>§5.6.9.8.1</strong>): the class modules of the project, and the classes of the libraries.
     /// </summary>
     /// <param name="tree">The scope tree of the composed workspace.</param>
+    /// <param name="resolver">What a name binds to from <paramref name="origin"/>: which names of the projects it references it sees.</param>
     /// <param name="origin">Where the lookup originates (<see cref="OriginAt(ScopeTree, Uri, SourcePosition, Uri)"/>).</param>
-    public static IReadOnlyList<CompletionCandidate> Classes(ScopeTree tree, Uri origin)
-        => [.. Types(tree, origin, creatable: false).Where(candidate => candidate.Kind is CompletionItemKind.Class or CompletionItemKind.Interface or CompletionItemKind.Folder)];
+    public static IReadOnlyList<CompletionCandidate> Classes(ScopeTree tree, ISymbolResolver resolver, Uri origin)
+        => [.. Types(tree, resolver, origin, creatable: false)
+            .Where(candidate => candidate.Kind is CompletionItemKind.Class or CompletionItemKind.Interface or CompletionItemKind.Folder)];
 
     /// <summary>
     /// The events the class module that <paramref name="origin"/> is in declares: what a <c>RaiseEvent</c> raises (<strong>MS-VBAL §5.4.2.20</strong>).
@@ -912,7 +941,7 @@ public static class CompletionCandidates
     public static Symbol? NamespaceOf(ISymbolResolver resolver, Uri origin, string qualifier, bool typeContext)
     {
         var parts = qualifier.Split('.');
-        if (parts.Any(part => !IsIdentifier(part)))
+        if (parts.Any(part => !VBIdentifier.IsIdentifier(part)))
         {
             return null;
         }
@@ -959,7 +988,7 @@ public static class CompletionCandidates
     private static bool IsValueName(Symbol symbol, LexicalScopeKind scope)
         => IsWritable(symbol)
             && !IsHidden(symbol)
-            && symbol is not (VBClassModuleSymbol or VBUserDefinedTypeMemberSymbol or UnboundVBUserDefinedTypeMemberSymbol or PrecompilerConstantSymbol)
+            && symbol is not (VBClassModuleSymbol or VBUserDefinedTypeMemberSymbol or PrecompilerConstantSymbol)
             && symbol.Kind is not (SymbolKindExt.Class or SymbolKindExt.Interface or SymbolKindExt.UserDefinedType or SymbolKindExt.Event or SymbolKindExt.LineLabel
                 or SymbolKindExt.Attribute or SymbolKindExt.Directive or SymbolKindExt.Operator or SymbolKindExt.Ignored)
             // a module's Private members are its own, and the tree places them in its scope alone; what the global scope has of a library is its public face.
@@ -979,7 +1008,7 @@ public static class CompletionCandidates
             return isClass && (!symbol.TryGetProperty(SymbolProperties.Creatable, out var canCreate) || canCreate);
         }
 
-        return isClass || symbol is VBUserDefinedTypeMemberSymbol or UnboundVBUserDefinedTypeMemberSymbol or VBEnumMemberSymbol or UnboundVBEnumMemberSymbol
+        return isClass || symbol is VBUserDefinedTypeMemberSymbol or VBEnumMemberSymbol
             || symbol.Kind is SymbolKindExt.UserDefinedType or SymbolKindExt.Enum;
     }
 
@@ -997,9 +1026,7 @@ public static class CompletionCandidates
     // a name that can be written: as it is, or in brackets (MS-VBAL §3.3.5.3 <foreign-name>), which hold any character of a line but a `]`. The platform names
     // some of its symbols in ways the language cannot (an operator, a synthetic member), and the synthetic names and the hidden names of a library start with
     // an underscore: none of them is offered.
-    private static bool IsWritable(Symbol symbol) => IsIdentifier(symbol.Name) || IsForeignName(symbol.Name);
-
-    private static bool IsIdentifier(string name) => name.Length > 0 && char.IsLetter(name[0]) && name.All(character => char.IsLetterOrDigit(character) || character == '_');
+    private static bool IsWritable(Symbol symbol) => VBIdentifier.IsIdentifier(symbol.Name) || IsForeignName(symbol.Name);
 
     private static bool IsForeignName(string name)
         => name.Length > 0 && name[0] != '_' && name.Any(char.IsLetterOrDigit) && name.AsSpan().IndexOfAny("]\r\n") < 0;
@@ -1012,7 +1039,7 @@ public static class CompletionCandidates
 
     // the candidate a symbol is: its name as it is written, in brackets when it is no identifier; its kind, and what is said of it.
     private static CompletionCandidate Describe(Symbol symbol)
-        => new(IsIdentifier(symbol.Name) ? symbol.Name : $"[{symbol.Name}]", KindOf(symbol), DetailOf(symbol), DocumentationOf(symbol), symbol);
+        => new(VBIdentifier.IsIdentifier(symbol.Name) ? symbol.Name : $"[{symbol.Name}]", KindOf(symbol), DetailOf(symbol), DocumentationOf(symbol), symbol);
 
     // what is said of a symbol: its doc string, after the mark of what RD-VBA adds to a library that its type library does not declare.
     private static string? DocumentationOf(Symbol symbol)
@@ -1033,7 +1060,7 @@ public static class CompletionCandidates
         VBClassModuleSymbol => CompletionItemKind.Class,
         VBModuleSymbol => CompletionItemKind.Module,
         VBPredeclaredInstanceSymbol => CompletionItemKind.Variable,
-        VBParameterSymbol or UnboundVBParameterSymbol => CompletionItemKind.Variable,
+        VBParameterSymbol => CompletionItemKind.Variable,
         _ => symbol.Kind switch
         {
             SymbolKindExt.Module => CompletionItemKind.Module,
@@ -1064,7 +1091,7 @@ public static class CompletionCandidates
         var type = symbol is ITypedSymbol typed && typed.ResolvedType is not VBUnknownType ? typed.ResolvedType : null;
         return type is null || symbol is VBModuleSymbol or VBProjectSymbol || symbol.Kind is SymbolKindExt.Enum or SymbolKindExt.UserDefinedType or SymbolKindExt.Class
             ? null
-            : $"{symbol.Name} As {type.Name}";
+            : $"{symbol.Name}{AsClauses.Of(symbol)}";
     }
 
     // one candidate per name, the first one added - which is the one nearest to where the list was asked for - ranked by where it was found.

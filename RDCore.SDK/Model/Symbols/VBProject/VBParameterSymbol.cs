@@ -28,11 +28,15 @@ public record VBParameterSymbol(Uri WorkspaceRoot, Uri ParentUri, string Name, S
     : VBLocalVariableSymbol(WorkspaceRoot, ParentUri, Name, ScopeKind.Local, Range, SelectionRange, ResolvedType: ResolvedType)
 { }
 
-public record UnboundVBParameterSymbol(Uri WorkspaceRoot, Uri ParentUri, string Name, ParameterKind ParameterKind, VBType ResolvedType, bool IsOptional = false)
-    : UnboundTypedSymbol(WorkspaceRoot, ParentUri, Name, ScopeKind.Local, SymbolKindExt.Variable, ResolvedType)
-{
-}
-
+/// <summary>
+/// A <c>ParamArray</c> parameter: <strong>MS-VBAL §5.3.1.5</strong> declares it a resizable array of <c>Variant</c>, which every argument from where it is on
+/// is collected into, bounds 0 to the count less one.
+/// </summary>
+/// <remarks>
+/// Being resizable, it is let-assigned another array as a resizable array variable is (<strong>MS-VBAL §5.5.1.2.7</strong>): <c>Args = Array(1)</c> runs.
+/// It keeps the dimensions the call gave it: <c>ReDim</c>, <c>ReDim Preserve</c> and <c>Erase</c> of it are "Invalid ParamArray use" (MS-VBA, observed in
+/// Excel), as is passing it to a <c>ByRef</c> parameter. Writing an element is allowed.
+/// </remarks>
 /// <param name="WorkspaceRoot">The workspace root for this symbol. For an external project or library, this should be different than the user's project workspace.</param>
 /// <param name="ParentUri">The <c>Uri</c> of the parent symbol.</param>
 /// <param name="Name">The identifier name of the symbol.</param>
@@ -43,5 +47,5 @@ public record UnboundVBParameterSymbol(Uri WorkspaceRoot, Uri ParentUri, string 
 /// no parameter mechanism, and its elements are "byref" positional parameters of declared type <c>Variant</c>; a mechanism written on one is a syntax error.
 /// </param>
 public record ParamArrayParameterSymbol(Uri WorkspaceRoot, Uri ParentUri, string Name, SourceRange Range, SourceRange SelectionRange, ParameterKind ParameterKind)
-    : VBParameterSymbol(WorkspaceRoot, ParentUri, Name, Range, SelectionRange, ParameterKind, VBFixedSizeArrayType.TypeInfo, IsOptional: false)
+    : VBParameterSymbol(WorkspaceRoot, ParentUri, Name, Range, SelectionRange, ParameterKind, VBResizableArrayType.TypeInfo, IsOptional: false)
 { }

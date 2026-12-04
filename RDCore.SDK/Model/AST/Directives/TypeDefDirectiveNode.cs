@@ -10,11 +10,11 @@ namespace RDCore.SDK.Model.AST.Directives;
 /// A <c>DirectiveNode</c> representing a <c>Def&lt;Type&gt;</c> module directive.
 /// </summary>
 /// <param name="Identity">A unique identifier for this specific syntax node.</param>
-/// <param name="Location">The <c>Location</c> of the directive.</param>
+/// <param name="SourceLocation">Where the node is written: its document <c>Uri</c> and <c>Range</c>.</param>
 /// <param name="Token">The <c>DefType</c> token as written (any casing) mapping to a specific <c>VBType</c> (per the semantics defined in MS-VBAL 5.2.2 Implicit Definition Directives).</param>
 /// <param name="Mappings">The prefixing scheme defined by this directive.</param>
-public record class TypeDefDirectiveNode(SyntaxNodeId Identity, SourceLocation Location, string Token, ImmutableArray<DefTypePrefixMapping> Mappings)
-    : DirectiveNode(Identity, Location, [])
+public record class TypeDefDirectiveNode(SyntaxNodeId Identity, SourceLocation SourceLocation, string Token, ImmutableArray<DefTypePrefixMapping> Mappings)
+    : DirectiveNode(Identity, SourceLocation, [])
 {
     private static readonly ImmutableDictionary<string, string> _typeNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
@@ -59,27 +59,4 @@ public record class TypeDefDirectiveNode(SyntaxNodeId Identity, SourceLocation L
     /// <param name="identifierName">The name of an entity that is declared without a type.</param>
     public static TypeDefDirectiveNode? Covering(IEnumerable<TypeDefDirectiveNode> directives, string identifierName)
         => directives.FirstOrDefault(directive => directive.Covers(identifierName));
-
-    /// <summary>
-    /// The type this directive gives to the names it covers, with <see cref="VBUnknownType"/> for a token that is no <c>Def&lt;Type&gt;</c>.
-    /// </summary>
-    /// <param name="is64bit">Whether <c>DefLngPtr</c> is a 64-bit pointer.</param>
-    public VBType GetVBType(bool is64bit) => TypeName switch
-    {
-        VBTypeNames.VBBoolean => VBBooleanType.TypeInfo,
-        VBTypeNames.VBByte => VBByteType.TypeInfo,
-        VBTypeNames.VBCurrency => VBCurrencyType.TypeInfo,
-        VBTypeNames.VBDate => VBDateType.TypeInfo,
-        VBTypeNames.VBDouble => VBDoubleType.TypeInfo,
-        VBTypeNames.VBInteger => VBIntegerType.TypeInfo,
-        VBTypeNames.VBLong => VBLongType.TypeInfo,
-        VBTypeNames.VBLongLong => VBLongLongType.TypeInfo,
-        VBTypeNames.VBLongPtr => is64bit ? VBLongPtrType_x64.TypeInfo : VBLongPtrType_x86.TypeInfo,
-        VBTypeNames.VBObject => VBObjectType.TypeInfo,
-        VBTypeNames.VBSingle => VBSingleType.TypeInfo,
-        VBTypeNames.VBString => VBStringType.TypeInfo,
-        VBTypeNames.VBVariant => VBVariantType.TypeInfo,
-
-        _ => VBUnknownType.TypeInfo // illegal
-    };
 }

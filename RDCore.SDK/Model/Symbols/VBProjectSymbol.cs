@@ -37,12 +37,16 @@ public sealed record class VBProjectSymbol(Uri WorkspaceRoot, string Name)
     /// <paramref name="name"/> is looked up among that project's types as the code at <paramref name="handle"/> sees them
     /// (<see cref="ISymbolResolver.ResolveProjectType(VBProjectSymbol, string, Uri)"/>), and not in the scope of <paramref name="handle"/>, so nothing
     /// declared in the enclosing module can hide the project's module or type it names. When the qualifier
-    /// is a module, <paramref name="name"/> is a <c>Type</c> or an <c>Enum</c> of that module (<strong>MS-VBAL §5.6.12</strong>): any of the module's own
-    /// from within the module, and from outside it one that <paramref name="visibility"/> says <paramref name="originProject"/> sees. A qualifier that
-    /// resolves to neither a project nor a module stays unbound.
+    /// is a module, <paramref name="name"/> is a <c>Type</c> of that module (<strong>MS-VBAL §5.6.12</strong>): any of the module's own
+    /// from within the module, and from outside it one that <paramref name="visibility"/> says <paramref name="originProject"/> sees. An <c>Enum</c> is
+    /// found by its project only: MS-VBA reports "User-defined type not defined" for an <c>Enum</c> qualified by the module that declares it, as
+    /// observed in Excel, and the name stays unbound. A qualifier of a project and a module, <c>Project.Module</c>, is the module of that project. A
+    /// qualifier that resolves to neither a project nor a module stays unbound.
     /// </remarks>
     /// <param name="resolver">The resolver names are bound by.</param>
-    /// <param name="qualifier">The qualifier, a project's or a module's name; <see langword="null"/> for a bare name.</param>
+    /// <param name="qualifier">
+    /// The qualifier, a project's or a module's name, or a project's and its module's name, <c>Project.Module</c>; <see langword="null"/> for a bare name.
+    /// </param>
     /// <param name="name">The name of the type.</param>
     /// <param name="handle">The address of the symbol whose scope a bare name, and the qualifier, are bound from.</param>
     /// <param name="visibility">
@@ -59,12 +63,48 @@ public sealed record class VBProjectSymbol(Uri WorkspaceRoot, string Name)
             return resolver.ResolveType(name, ScopeKind.Global, handle);
         }
 
+        if (qualifier.IndexOf('.') is >= 0 and var dot)
+        {
+            return resolver.ResolveQualifier(qualifier[..dot], ScopeKind.Global, handle).Symbol is VBProjectSymbol owner
+                && resolver.ResolveQualifier(qualifier[(dot + 1)..], ScopeKind.Global, handle).Symbol is VBModuleSymbol declaring
+                && string.Equals(owner.GetProperty(SymbolProperties.Library) ?? string.Empty, declaring.GetProperty(SymbolProperties.Library) ?? string.Empty,
+                    StringComparison.Ordinal)
+                    ? ResolveTypeOfModule(resolver, declaring, name, handle, visibility, originProject)
+                    : SymbolResolutionResult.Unbound;
+        }
+
         return resolver.ResolveQualifier(qualifier, ScopeKind.Global, handle).Symbol switch
         {
             VBProjectSymbol project => resolver.ResolveProjectType(project, name, handle),
             VBModuleSymbol module => ResolveTypeOfModule(resolver, module, name, handle, visibility, originProject),
             _ => SymbolResolutionResult.Unbound,
         };
+    }
+
+    /// <summary>
+    /// Splits a type name as written, such as the one an <c>Implements</c> directive names (<strong>MS-VBAL §5.2.4.2</strong>), into its qualifier and its
+    /// own name: <c>Lib.IFoo</c> is <c>Lib</c> and <c>IFoo</c>, and a bare name has no qualifier.
+    /// </summary>
+    /// <param name="written">The name, as written.</param>
+    public static (string? Qualifier, string Name) SplitWrittenName(string written)
+    {
+        ArgumentNullException.ThrowIfNull(written);
+
+        var dot = written.LastIndexOf('.');
+        return dot < 0 ? (null, written) : (written[..dot], written[(dot + 1)..]);
+    }
+
+    /// <summary>
+    /// Resolves a type name as written (<see cref="SplitWrittenName"/>) the way <see cref="ResolveQualifiedType"/> binds <c>As Project.ClassName</c>.
+    /// </summary>
+    /// <param name="resolver">The resolver names are bound by.</param>
+    /// <param name="written">The name, with its qualifier if it has one.</param>
+    /// <param name="handle">The address of the symbol whose scope a bare name, and the qualifier, are bound from.</param>
+    /// <returns>The type, or <see cref="SymbolResolutionResult.Unbound"/>.</returns>
+    public static SymbolResolutionResult ResolveWrittenType(ISymbolResolver resolver, string written, Uri handle)
+    {
+        var (qualifier, name) = SplitWrittenName(written);
+        return ResolveQualifiedType(resolver, qualifier, name, handle);
     }
 
     /// <summary>
@@ -124,13 +164,16 @@ public sealed record class VBProjectSymbol(Uri WorkspaceRoot, string Name)
     }
 
     // MS-VBAL §5.6.12: "<l-expression> is classified as a procedural module or a type referencing a class defined in a class module", and the module has an
-    // accessible UDT or Enum definition of the name. The type is the module's own: a type that the module's scope reaches by being the project's is not the
-    // module's, and what the code outside the module sees of it is the visibility's to say.
+    // accessible UDT or Enum definition of the name. MS-VBA finds a UDT only: it reports "User-defined type not defined" for `Module2.Cols`,
+    // `Project.Module2.Cols` and the Enum of a class named by its class, and finds the same Enum by its project (observed in Excel).
+    // The type is the module's own: a type that the module's scope reaches by being the project's is not the module's, and what the code outside the
+    // module sees of it is the visibility's to say.
     private static SymbolResolutionResult ResolveTypeOfModule(
         ISymbolResolver resolver, VBModuleSymbol module, string name, Uri handle, IProjectVisibility? visibility, Uri? originProject)
     {
         var found = resolver.ResolveType(name, ScopeKind.Global, module.Uri);
-        if (found.Symbol is not { } type || !string.Equals(type.ParentUri.AbsoluteUri, module.Uri.AbsoluteUri, StringComparison.OrdinalIgnoreCase))
+        if (found.Symbol is not VBUserDefinedTypeMemberSymbol type
+            || !string.Equals(type.ParentUri.AbsoluteUri, module.Uri.AbsoluteUri, StringComparison.OrdinalIgnoreCase))
         {
             return SymbolResolutionResult.Unbound;
         }

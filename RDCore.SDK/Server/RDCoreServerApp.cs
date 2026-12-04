@@ -276,9 +276,13 @@ public abstract class RDCoreServerApp(
     }
 
     /// <summary>
-    /// Disposes of any unmanaged resources held at instance level.
+    /// Override to release what a derived app owns, once; the transport, the pipe and the server are already disposed. Called from <see cref="Dispose()"/>
+    /// the first time only. The base implementation does nothing.
     /// </summary>
-    protected abstract void Dispose(bool disposing);
+    /// <param name="disposing"><see langword="true"/>: called from <see cref="Dispose()"/>.</param>
+    protected virtual void Dispose(bool disposing)
+    {
+    }
 
     /// <summary>
     /// Disposes of any unmanaged resources held at instance level.
@@ -356,6 +360,13 @@ public abstract class RDCoreServerApp(
             {
                 services.AddSingleton(new Extensibility.Commands.ExtensionCliVerbs(verbs));
             }
+
+            // what an extension sends the language server, for its handlers and verbs to be made with.
+            if (PlatformComponent is CoreServerComponent.Extension)
+            {
+                services.AddScoped<Extensibility.IPlatformRequests, Extensibility.LanguageServerPlatformRequests>();
+            }
+
             services.AddSingleton(_incomingChanges);
             if (DocumentSelector is { } selector)
             {
@@ -392,6 +403,13 @@ public abstract class RDCoreServerApp(
             // app-specific service registrations:
             ConfigureServices(services);
         });
+
+        // a server whose services hold a catalog of assistant tools serves them, to a client that advertises them, and declares them as it is initialized.
+        if (serverOptions.Services.Any(service => service.ServiceType == typeof(Assistant.AssistantToolCatalog))
+            || ExternalServices?.GetService<Assistant.AssistantToolCatalog>() is not null)
+        {
+            serverOptions.WithHandler<Assistant.ToolsListHandler>().WithHandler<Assistant.ToolsCallHandler>();
+        }
 
         LogIfEnabled(LogLevel.Information, TraceMessages.LanguageServerConfigurationCompleted);
     }
