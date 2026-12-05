@@ -97,7 +97,8 @@ public static class DescribedSymbols
     /// </summary>
     /// <remarks>
     /// The accessors of a property are one entry, whose range spans them all, whose selection range and declaration are its <c>Property Get</c>'s when it has
-    /// one, and whose <see cref="OutlinedDeclaration.Accessors"/> names each of them. The constants of an enumeration and the members of a user-defined type are
+    /// one, else its <c>Property Let</c>'s, else its <c>Property Set</c>'s, whatever order they are declared in, and whose
+    /// <see cref="OutlinedDeclaration.Accessors"/> names each of them. The constants of an enumeration and the members of a user-defined type are
     /// the children of its entry. A symbol declared in more than one conditional-compilation branch is at its primary declaration
     /// (<see cref="WorkspaceSymbol.PrimaryRange"/>). The locals and parameters of a procedure are not in the outline.
     /// </remarks>
@@ -132,7 +133,10 @@ public static class DescribedSymbols
 
     private static OutlineEntry EntryOf(IReadOnlyList<WorkspaceSymbol> declarations, ILookup<string, Symbol> children, Func<Symbol, string> declarationOf)
     {
-        var main = declarations.FirstOrDefault(declaration => declaration is VBPropertyGetMemberSymbol) ?? declarations[0];
+        // the entry is the property's read, its Get; with none, the Let that assigns a value, then the Set: by kind, never by declaration order.
+        var main = declarations.FirstOrDefault(declaration => declaration is VBPropertyGetMemberSymbol)
+            ?? declarations.FirstOrDefault(declaration => declaration is VBPropertyLetMemberSymbol)
+            ?? declarations[0];
         var type = main is ITypedSymbol typed ? typed.ResolvedType : null;
         var (typeKind, isArray) = DeclaredTypeKinds.Of(type);
         var accessors = declarations.Aggregate(PropertyAccessors.None, (all, declaration) => all | declaration switch

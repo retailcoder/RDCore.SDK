@@ -42,6 +42,19 @@ namespace RDCore.SDK.Model.AST;
 public static class Annotations
 {
     /// <summary>
+    /// The name of the legacy Rubberduck annotation <c>'@Ignore</c>, without the <c>@</c>: deprecated, and kept as a suppression of the codes it lists
+    /// (<strong>RD-VBAL §2.6.4</strong>). It suppresses them in the whole file when the file is one module, in a block's module when it is written directly
+    /// above the block's header, and nowhere else (<see cref="GetSuppressionAnnotations"/>).
+    /// </summary>
+    public const string IgnoreAnnotation = "Ignore";
+
+    /// <summary>
+    /// The name of the legacy Rubberduck annotation <c>'@IgnoreModule</c>, without the <c>@</c>: deprecated, and kept as a suppression of the codes it
+    /// lists in the module it is written in (<strong>RD-VBAL §2.6.4</strong>, <see cref="GetSuppressionAnnotations"/>).
+    /// </summary>
+    public const string IgnoreModuleAnnotation = "IgnoreModule";
+
+    /// <summary>
     /// The annotations of the module: those written in its declarations section that bind to it, in the order they are written.
     /// </summary>
     /// <param name="parse">The module's parse.</param>
@@ -91,6 +104,31 @@ public static class Annotations
         var start = module.SourceLocation;
         return [.. parse.Trivia.OfType<AnnotationTriviaNode>()
             .Where(annotation => annotation.SourceLocation.Uri == start.Uri && annotation.SourceLocation.Range.Start < start.Range.Start)];
+    }
+
+    /// <summary>
+    /// The annotations that suppress the diagnostics of the module (<strong>RD-VBAL §2.6.4</strong>), in the order they are written: <c>'@IgnoreModule</c>
+    /// wherever it is written in the module, and <c>'@Ignore</c> where the file's layout lets it suppress.
+    /// </summary>
+    /// <param name="parse">
+    /// The module's parse: the parse of the file when it has no blocks, else the parse of one of its modules, a block's or the file's own module outside
+    /// every block (<see cref="Workspace.RDCoreDocument.ParseOf"/>).
+    /// </param>
+    /// <param name="fileHasBlocks">Whether the module's file has blocks (<see cref="ModuleParseResult.BlockModules"/> is not empty).</param>
+    /// <returns>
+    /// Every <c>'@IgnoreModule</c> of the parse. Every <c>'@Ignore</c> of the parse when the file has no blocks, where the file is the one module; when it has
+    /// blocks, only those on the comment lines directly above a block's header (<see cref="GetHeaderAnnotations"/>), which are the block module's, and
+    /// none of the <c>'@Ignore</c> written elsewhere, which suppress nothing: none for the file's own module. Names match in any case
+    /// (<see cref="IsNamed"/>).
+    /// </returns>
+    /// <remarks>
+    /// Which diagnostics each of these suppresses, by its arguments, is for the caller: this says only which annotations suppress in the module at all.
+    /// </remarks>
+    public static ImmutableArray<AnnotationTriviaNode> GetSuppressionAnnotations(this ModuleParseResult parse, bool fileHasBlocks)
+    {
+        var header = fileHasBlocks ? parse.GetHeaderAnnotations() : [];
+        return [.. parse.Trivia.OfType<AnnotationTriviaNode>().Where(annotation
+            => annotation.IsNamed(IgnoreModuleAnnotation) || (annotation.IsNamed(IgnoreAnnotation) && (!fileHasBlocks || header.Contains(annotation))))];
     }
 
     /// <summary>
@@ -238,7 +276,8 @@ public static class Annotations
             return [];
         }
 
-        var procedures = module.Children.OfType<MemberDeclarationNode>().Where(IsProcedure).Select(procedure => procedure.SourceLocation).ToArray();
+        var procedures = module.Children.OfType<MemberDeclarationNode>().Where(member => member.MemberKind.IsProcedure())
+            .Select(procedure => procedure.SourceLocation).ToArray();
         return [.. parse.Trivia.OfType<AnnotationTriviaNode>().Where(annotation => !procedures.Any(procedure => procedure.Uri == annotation.SourceLocation.Uri
             && procedure.Range.Start <= annotation.SourceLocation.Range.Start))];
     }
@@ -290,7 +329,4 @@ public static class Annotations
 
         return above;
     }
-
-    private static bool IsProcedure(MemberDeclarationNode member)
-        => member.MemberKind is MemberKind.Procedure or MemberKind.Function or MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet;
 }

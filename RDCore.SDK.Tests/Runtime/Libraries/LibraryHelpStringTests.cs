@@ -48,7 +48,7 @@ public sealed class LibraryHelpStringTests
         }
         """;
 
-    private static Symbol[] Symbols() => [.. new LibrarySymbolReader(Root).Read([LibraryJson.Read(Library)])];
+    private static Symbol[] Symbols() => [.. new LibrarySymbolReader(Root, true).Read([LibraryJson.Read(Library)])];
 
     private static string? HelpStringOf(Symbol symbol) => symbol.GetProperty(SymbolProperties.DocString);
 
@@ -92,7 +92,7 @@ public sealed class LibraryHelpStringTests
         var tree = ScopeTreeBuilder.Build(symbols, AccessModifierVisibility.Instance);
         var lab = symbols.OfType<VBProjectSymbol>().Single(project => project.Name == "Lab");
 
-        var types = CompletionCandidates.TypesOf(tree, lab, creatable: false);
+        var types = CompletionCandidates.TypesOf(tree, lab, lab.Uri, creatable: false);
 
         Assert.AreEqual("Holds a liquid.", types.Single(candidate => candidate.Label == "Beaker").Documentation);
     }

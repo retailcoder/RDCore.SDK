@@ -1,6 +1,7 @@
 ﻿using RDCore.SDK.Model;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Semantics;
 using System.Collections.Immutable;
 
 namespace RDCore.SDK.Model.Symbols;
@@ -135,7 +136,7 @@ public static class ScopeTreeBuilder
         // as separate entries in `all`.
         foreach (var (uri, symbol) in procedures)
         {
-            procedureDeclarations[uri].AddRange(ParametersOf(symbol));
+            procedureDeclarations[uri].AddRange(symbol is VBTypeMemberSymbol member ? MemberParameters.Of(member) : []);
             procedureDeclarations[uri].AddRange(LocalsOf(symbol));
         }
 
@@ -225,22 +226,10 @@ public static class ScopeTreeBuilder
         _ => false,
     };
 
-    private static ImmutableArray<VBParameterSymbol> ParametersOf(Symbol symbol) => symbol switch
-    {
-        VBReturningMemberSymbol member => member.Parameters,
-        VBProcedureMemberSymbol member => member.Parameters,
-        VBEventMemberSymbol member => member.Parameters,
-        _ => [],
-    };
-
     // a local that is declared only where a #If branch is dead (SymbolProperties.UnlessLive) is the environment host's to declare, once it knows which branch
     // is: a scope built without knowing it reads the declaration of the branch as the name's.
-    private static IEnumerable<BoundTypedSymbol> LocalsOf(Symbol symbol) => (symbol switch
-    {
-        VBReturningMemberSymbol member => member.Locals,
-        VBProcedureMemberSymbol member => member.Locals,
-        _ => [],
-    }).Where(IsDeclaredInEveryBranch);
+    private static IEnumerable<BoundTypedSymbol> LocalsOf(Symbol symbol)
+        => (symbol is VBTypeMemberSymbol member ? MemberLocals.Of(member) : []).Where(IsDeclaredInEveryBranch);
 
     private static bool IsDeclaredInEveryBranch(Symbol symbol) => symbol.GetProperty(SymbolProperties.UnlessLive).IsDefaultOrEmpty;
 }

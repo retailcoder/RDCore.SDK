@@ -66,8 +66,11 @@ namespace RDCore.SDK.Runtime.Libraries;
 /// The workspace the symbols are addressed under. Library symbols are not <em>of</em> the workspace, but every <see cref="Symbol"/> is addressed relative to
 /// one, so they share its root.
 /// </param>
-/// <param name="is64Bit">The pointer width of the environment: <c>LongPtr</c> is a different type in each.</param>
-public sealed class LibrarySymbolReader(Uri workspaceRoot, bool is64Bit = true)
+/// <param name="is64Bit">
+/// The pointer width of the environment, which selects the type of <c>LongPtr</c>: <c>LongLong</c> when <see langword="true"/>, <c>Long</c> when
+/// <see langword="false"/>. There is no default: the caller gives the width of the environment the symbols are read for.
+/// </param>
+public sealed class LibrarySymbolReader(Uri workspaceRoot, bool is64Bit)
 {
     /// <summary>
     /// Reads the symbols of libraries.
@@ -634,8 +637,7 @@ public sealed class LibrarySymbolReader(Uri workspaceRoot, bool is64Bit = true)
         // an instance member's implicit parameter 0, bound to the object the call is dispatched on.
         if (withMe)
         {
-            builder.Add(new VBParameterSymbol(
-                workspaceRoot, memberUri, "Me", SourceRange.Empty, SourceRange.Empty, ParameterKind.ImplicitByRef, VBObjectType.TypeInfo));
+            builder.Add(VBParameterSymbol.ImplicitMe(workspaceRoot, memberUri, SourceRange.Empty));
         }
 
         foreach (var description in descriptions)
@@ -707,8 +709,7 @@ public sealed class LibrarySymbolReader(Uri workspaceRoot, bool is64Bit = true)
             var text = name.Trim();
             if (text.EndsWith("()", StringComparison.Ordinal))
             {
-                var element = Resolve(text[..^2], from);
-                return element is VBByteType ? VBResizableByteArrayType.TypeInfo : new VBResizableArrayType(element);
+                return VBResizableArrayType.Of(Resolve(text[..^2], from));
             }
 
             if (text.Equals("LongPtr", StringComparison.OrdinalIgnoreCase))
