@@ -4,6 +4,7 @@ namespace RDCore.SDK.Server.Assistant;
 
 /// <summary>
 /// How much a call of a tool answers at most: the cap of each kind of list, and of the text. A result cut at a cap says so, and says how many there are.
+/// Also the bounds of a run an assistant starts: how long it may run.
 /// </summary>
 /// <remarks>
 /// A list beyond its cap is answered with its first items, its total, and <c>truncated: true</c>; its text ends with a line that says how many are shown
@@ -35,6 +36,21 @@ public static class ToolResultLimits
     /// The most fixes a call answers.
     /// </summary>
     public const int Fixes = 200;
+
+    /// <summary>
+    /// The most lines of a run's output a call answers: the first ones. The others are counted.
+    /// </summary>
+    public const int OutputLines = 500;
+
+    /// <summary>
+    /// How long a run an assistant starts may run, in seconds, when the call does not say. Time the program waits on the person does not count.
+    /// </summary>
+    public const int RunTimeLimitSeconds = 30;
+
+    /// <summary>
+    /// The longest a call may let a run run, in seconds. A longer time limit is taken as this one.
+    /// </summary>
+    public const int MaxRunTimeLimitSeconds = 300;
 
     /// <summary>
     /// The most characters the text of a result has (<see cref="CapText"/>): 32,768.
@@ -78,8 +94,9 @@ public static class ToolResultLimits
         => list.Truncated ? string.Format(culture, AssistantMessages.ResourceManager.GetString(nameof(AssistantMessages.ListTruncated), culture)!, list.Items.Count, list.Total) : null;
 
     /// <summary>
-    /// A text cut at <see cref="TextLength"/> characters, at the end of its last whole line, with a line that says where it is cut; the text itself when it
-    /// is not longer.
+    /// A text longer than <see cref="TextLength"/> characters, cut at the end of its last whole line that leaves room for a line that says where it is cut:
+    /// the two together are at most <see cref="TextLength"/> characters. A text that is not longer is answered as it is, so a cut text cut again is left as
+    /// it is.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="culture">The language of the client's user interface.</param>
@@ -92,11 +109,15 @@ public static class ToolResultLimits
             return text;
         }
 
-        var cut = text.LastIndexOf('\n', TextLength - 1);
-        var kept = cut > 0 ? text[..cut].TrimEnd('\r') : text[..TextLength];
-        var line = string.Format(culture, AssistantMessages.ResourceManager.GetString(nameof(AssistantMessages.TextTruncated), culture)!, kept.Length, text.Length);
-        return kept + "\n" + line;
+        // the room the note leaves: its longest form, with the most characters a cut text can keep.
+        var room = TextLength - 1 - Truncated(TextLength, text.Length, culture).Length;
+        var cut = text.LastIndexOf('\n', room);
+        var kept = cut > 0 ? text[..cut].TrimEnd('\r') : text[..room];
+        return kept + "\n" + Truncated(kept.Length, text.Length, culture);
     }
+
+    private static string Truncated(int kept, int total, CultureInfo culture)
+        => string.Format(culture, AssistantMessages.ResourceManager.GetString(nameof(AssistantMessages.TextTruncated), culture)!, kept, total);
 }
 
 /// <summary>
