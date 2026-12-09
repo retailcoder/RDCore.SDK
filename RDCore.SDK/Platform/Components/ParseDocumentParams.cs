@@ -49,6 +49,7 @@ public record class ParseDocumentParams : IRequest, IRequest<PlatformJsonEnvelop
     /// Anchor offset is <c>L0C0</c> (a full-document parse) unless specified otherwise.
     /// </remarks>
     public SourcePosition AnchorOffset { get; init; } = SourcePosition.Zero;
+
     /// <summary>
     /// The language the client says the document is written in: the <c>languageId</c> it opened the document with (<strong>LSP 3.17</strong>
     /// §TextDocumentItem), or <see langword="null"/> when none is known.
