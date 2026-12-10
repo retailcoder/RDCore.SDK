@@ -4,8 +4,11 @@ using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
+using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
+using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Shared;
 using NSubstitute;
 
 namespace RDCore.Tests.Model.Types;
@@ -224,6 +227,18 @@ public sealed class VBUserDefinedTypeLayoutTests
         Assert.AreEqual(16, VBUserDefinedTypeLayout.Of(new VBUserDefinedTypeValue(outer, defaults)).Size, "the nested record's own elements");
     }
 
+    [TestMethod]
+    public void ARecordGivenItsBinding_IsBoundToIt_ItsFieldsStartingAsTheDefaultsSay()
+    {
+        var holder = Udt("Holder", ("Tag", VBByteType.TypeInfo), ("Items", new VBFixedSizeArrayType(VBLongType.TypeInfo)));
+        var binding = new ValueBindingHandle(new VBRuntimeReference(MemoryAddress.Zero));
+
+        var record = new VBUserDefinedTypeValue(binding, holder, Defaults(upper: 2));
+
+        Assert.AreSame(binding, record.Handle);
+        Assert.AreEqual(16, VBUserDefinedTypeLayout.Of(record).Size, "Tag, then 3 Longs at 4");
+    }
+
     // the defaults of a session that gives each fixed-size array the bounds 0 To upper, or no elements when upper is null.
     private static IVariableDefaults Defaults(int? upper)
     {
@@ -272,5 +287,25 @@ public sealed class VBUserDefinedTypeLayoutTests
         Assert.AreSame(once, VBUserDefinedTypeLayout.Of(new VBUserDefinedTypeValue(outer, Defaults(upper: 2))));
         Assert.AreEqual(20, once.Size, "H of 16, then After at 16, padded to 4");
         Assert.AreEqual(28, VBUserDefinedTypeLayout.Of(new VBUserDefinedTypeValue(outer, Defaults(upper: 4))).Size, "H of 24, then After at 24");
+    }
+
+    [TestMethod]
+    public void AFixedSizeArrayOfRecordsThatHoldArrays_IsAsWideAsItsElementsAre_AndTheFieldAfterItIsAfterThem()
+    {
+        var row = Udt("Row", ("Cells", new VBFixedSizeArrayType(VBLongType.TypeInfo)));
+        var table = Udt("Table", ("Rows", new VBFixedSizeArrayType(row)));
+        var outer = Udt("Outer", ("T", table), ("After", VBByteType.TypeInfo));
+        var defaults = Substitute.For<IVariableDefaults>();
+        defaults.DefaultValueOf(Arg.Any<Symbol>()).Returns(call => ((ITypedSymbol)call.Arg<Symbol>()).ResolvedType switch
+        {
+            VBFixedSizeArrayType array => new VBFixedSizeArrayValue([(0, 2)], array.ItemType,
+                array.ItemType is VBUserDefinedType element ? () => new VBUserDefinedTypeValue(element, defaults) : null),
+            VBUserDefinedType nested => new VBUserDefinedTypeValue(nested, defaults),
+            var type => type.DefaultValue,
+        });
+        var layout = VBUserDefinedTypeLayout.Of(new VBUserDefinedTypeValue(outer, defaults));
+
+        Assert.AreEqual(36, layout.Fields[0].Width, "T: 3 Rows of 3 Longs");
+        Assert.AreEqual(36, layout.OffsetOf("After"), "After follows T, and does not start where T does");
     }
 }
