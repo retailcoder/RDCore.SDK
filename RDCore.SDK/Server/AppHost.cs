@@ -37,6 +37,9 @@ public abstract class AppHost<TApp>() : IDisposable
     private IHost? _host;
     private Task? _hostTask;
     private TApp? _app;
+
+    // the workspace this host made for itself when it was given none; deleted when the host is disposed of.
+    private ScratchWorkspace? _scratch;
     // set when BuildAndRunAsync's own catch swallows a fault (e.g. a startup failure before the
     // server state ever leaves Starting) - without it, RunAsync's own ExitCode is state-derived and
     // a hard fault mid-Starting is indistinguishable from "client exited before ever initializing",
@@ -475,7 +478,17 @@ public abstract class AppHost<TApp>() : IDisposable
             .AddSingleton<RuntimeEnvironmentProfile>(sp =>
             {
                 var appOptions = sp.GetRequiredService<IOptions<SdkAppOptions>>().Value;
-                return RuntimeEnvironmentProfile.From(appOptions.Environment, appOptions.Workspace.SupportedLanguage);
+                var profile = RuntimeEnvironmentProfile.From(appOptions.Environment, appOptions.Workspace.SupportedLanguage, out var issues);
+                // a rule of the execution policy the settings give that is ignored: once for the process, where the profile is first asked for.
+                if (issues.Count > 0 && sp.GetService<ILogger<ExecutionPolicy>>() is { } logger)
+                {
+                    foreach (var issue in issues)
+                    {
+                        logger.LogWarning("⚠️ {Issue}", issue);
+                    }
+                }
+
+                return profile;
             })
             .AddSingleton<TApp>()
             // stateful: owns the lifecycle state and the process/shutdown token sources. The server app,
@@ -614,6 +627,16 @@ public abstract class AppHost<TApp>() : IDisposable
         => Enum.TryParse<LogLevel>(configuration["Configuration:Server:TraceLevel"], out var level) ? level : LogLevel.Information;
 
     /// <summary>
+    /// The workspace a host starts on: the one it was given, or, when it was given none, a scratch workspace of its own (<see cref="ScratchWorkspace"/>), made
+    /// once, which the host deletes when it is disposed of, however its application ended (<see cref="RunMainAsync(string[])"/>). An IDE that opens no folder
+    /// starts a language server, or a debug adapter, with no workspace.
+    /// </summary>
+    /// <param name="workspace">The workspace the host was given (<c>--workspace</c>): <see langword="null"/> or empty when it was given none.</param>
+    /// <returns><paramref name="workspace"/>, or the root of the host's scratch workspace.</returns>
+    protected string WorkspaceOrScratch(string? workspace)
+        => string.IsNullOrEmpty(workspace) ? (_scratch ??= ScratchWorkspace.Create(new FileSystem())).Root : workspace;
+
+    /// <summary>
     /// The standard .NET <em>Dispose Pattern</em>. Override to cleanly dispose of any instance-level <see cref="IDisposable"/> references.
     /// </summary>
     /// <remarks>
@@ -629,6 +652,8 @@ public abstract class AppHost<TApp>() : IDisposable
                 // as well ran RDCoreClientApp/RDCoreServerApp.Dispose() twice.
                 _host?.Dispose();
                 ProcessTokenSource.Dispose();
+                _scratch?.Dispose();
+                _scratch = null;
             }
 
             _disposed = true;
