@@ -170,10 +170,13 @@ public abstract class RDCoreServerApp(
         try
         {
             _namedPipe = await CreateServerPipeAsync();
+            StartupTimeline.Mark("server: pipe listening");
             await _namedPipe.WaitForConnectionAsync(token);
+            StartupTimeline.Mark("server: connected");
             LogIfEnabled(LogLevel.Information, TraceMessages.LanguageServerConnected);
 
             Server = await OmniSharpLanguageServer.From(ConfigureServer, externalServiceProvider, token);
+            StartupTimeline.Mark("server: language server running");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -315,6 +318,7 @@ public abstract class RDCoreServerApp(
 
     private void ConfigureServer(LanguageServerOptions serverOptions)
     {
+        StartupTimeline.Mark("server: configuring language server");
         serverOptions
             // OmniSharp completes both as it handles exit, under the loops that read and write them: the input then ends, and a message still being
             // written is no longer cancelled through the writer that was completed. Neither disposes the pipe, which this app does as it is disposed.
@@ -412,6 +416,7 @@ public abstract class RDCoreServerApp(
         }
 
         LogIfEnabled(LogLevel.Information, TraceMessages.LanguageServerConfigurationCompleted);
+        StartupTimeline.Mark("server: language server configured");
     }
 
     /// <summary>
@@ -468,6 +473,7 @@ public abstract class RDCoreServerApp(
 
     private async Task HandleLanguageServerStartedAsync(ILanguageServer server, CancellationToken token)
     {
+        StartupTimeline.Mark("server: started");
         FollowClientConfiguration(server);
         OnLanguageServerStarted(server);
     }
@@ -505,12 +511,19 @@ public abstract class RDCoreServerApp(
 
     private async Task HandleLanguageServerInitializeAsync(ILanguageServer server, InitializeParams request, CancellationToken token)
     {
+        StartupTimeline.Mark("server: initialize received");
         LogIfEnabled(LogLevel.Information, "Received LSP/Initialize request.");
         ServerStateProvider.OnInitialize();
 
+        // the workspace is the folder the client opened, and the one the server was started on only when it opened none. Its settings come first: moving to
+        // another folder's settings sets every setting a workspace may set to that folder's value, the language among them, so what the client says of itself
+        // is applied after the move, which would otherwise undo it.
+        var root = WorkspaceRootChoice.Of(request, options.Value.Workspace.WorkspaceUri);
+        SettleWorkspace(root, request, options.Value.Workspace, ExternalServices?.GetService<Configuration.WorkspaceSettingsFolder>(), LogIfEnabled);
+        WorkspaceRoot = root.Root;
+
         // what the client says of itself comes before everything that is built from it: the capabilities below, and whatever an
         // application brings up in its own handler - the children a language server starts are told the same locale.
-        ApplyInitializationOptions(request);
         var locale = ClientLocale.Of(ClientLocale.Said(server, request), ReadInitializationOptions(request.InitializationOptions));
         // the platform's own setting is the language of every component, whatever the client shows: a client that is not the platform's (an IDE) says its own.
         if (UserInterfaceLanguage.Resolve(options.Value.Environment.Regional.Language) is { Overrides: true } setting)
@@ -527,11 +540,8 @@ public abstract class RDCoreServerApp(
             LogIfEnabled(LogLevel.Warning, $"The client's locale '{locale}' is not a culture the platform knows; '{System.Globalization.CultureInfo.CurrentUICulture.Name}' stands.");
         }
 
-        // the workspace is the folder the client opened, and the one the server was started on only when it opened none; the user is told, in the language
-        // just taken, when the two are different folders.
-        var root = WorkspaceRootChoice.Of(request, options.Value.Workspace.WorkspaceUri);
-        WorkspaceRoot = root.Root;
-        if (TakeWorkspaceRoot(root, options.Value.Workspace, ExternalServices?.GetService<Configuration.WorkspaceSettingsFolder>()) is { } differs)
+        // the user is told, in the language just taken, when the folder the client opened is not the one the server was started on.
+        if (root.Message is { } differs)
         {
             LogIfEnabled(LogLevel.Warning, differs);
             server.Window.ShowMessage(new ShowMessageParams { Type = MessageType.Warning, Message = differs });
@@ -554,6 +564,7 @@ public abstract class RDCoreServerApp(
 
         await OnLanguageServerInitializeAsync(server, request, token);
         LogIfEnabled(LogLevel.Information, TraceMessages.LanguageServerInitialize_HandlerCompleted);
+        StartupTimeline.Mark("server: initialize handled");
     }
 
     /// <summary>
@@ -566,24 +577,33 @@ public abstract class RDCoreServerApp(
     /// </remarks>
     protected string? WorkspaceRoot { get; private set; }
 
+    // the workspace an initialize request settles: the folder's settings, then what the client says of the language, in that order.
+    internal static void SettleWorkspace(
+        WorkspaceRootChoice root, InitializeParams request, SdkWorkspaceOptions workspace, Configuration.WorkspaceSettingsFolder? settings,
+        Action<LogLevel, string> log)
+    {
+        TakeWorkspaceRoot(root, workspace, settings);
+        ApplyInitializationOptions(request, workspace, log);
+    }
+
     // the folder the client opened is the workspace when the server was started on another: the settings of the server are that folder's, and so is the
-    // workspace its children are started on, which they are once initialize is answered. What the server tells its user; nothing when the two are one.
-    internal static string? TakeWorkspaceRoot(WorkspaceRootChoice root, SdkWorkspaceOptions workspace, Configuration.WorkspaceSettingsFolder? settings)
+    // workspace its children are started on, which they are once initialize is answered. Whether it moved; not when the two are one.
+    internal static bool TakeWorkspaceRoot(WorkspaceRootChoice root, SdkWorkspaceOptions workspace, Configuration.WorkspaceSettingsFolder? settings)
     {
         if (!root.Differs)
         {
-            return null;
+            return false;
         }
 
         // the settings first: a workspace's settings say nothing of which workspace it is, and the configuration names the one started on.
         _ = settings?.MoveTo(root.Requested!);
         workspace.WorkspaceUri = root.Requested!;
-        return root.Message;
+        return true;
     }
 
-    // the language the client says the workspace is written in wins over the server's own setting (the command line a client started it
-    // with): the request is LSP's own way for a client to say so, and the setting is only what a client that spawned the server could.
-    private void ApplyInitializationOptions(InitializeParams request)
+    // the language the client says the workspace is written in wins over the server's own setting (the command line a client started it with, or the
+    // workspace's settings): the request is LSP's own way for a client to say so, and the setting is only what a client that spawned the server could.
+    private static void ApplyInitializationOptions(InitializeParams request, SdkWorkspaceOptions workspace, Action<LogLevel, string> log)
     {
         var language = ReadInitializationOptions(request.InitializationOptions)?.Language;
         if (language is null)
@@ -593,12 +613,14 @@ public abstract class RDCoreServerApp(
 
         if (!Workspace.SupportedLanguages.TryGet(language, out var supported))
         {
-            LogIfEnabled(LogLevel.Warning, $"The client's initializationOptions name the language '{language}', which the platform does not serve; the server's own '{options.Value.Workspace.Language}' stands.");
+            log(LogLevel.Warning,
+                $"The client's initializationOptions name the language '{language}', which the platform does not serve; " +
+                $"the server's own '{workspace.Language}' stands.");
             return;
         }
 
-        options.Value.Workspace.Language = supported.Id;
-        LogIfEnabled(LogLevel.Information, $"The workspace is written in {supported.Name} ('{supported.Id}'), as the client's initializationOptions say.");
+        workspace.Language = supported.Id;
+        log(LogLevel.Information, $"The workspace is written in {supported.Name} ('{supported.Id}'), as the client's initializationOptions say.");
     }
 
     /// <summary>
@@ -713,6 +735,7 @@ public abstract class RDCoreServerApp(
         }
 
         await OnLanguageServerInitializedAsync(server, request, response, cancellationToken);
+        StartupTimeline.Mark("server: initialize answered");
     }
     /// <summary>
     /// Gives your class or handler an opportunity to interact with the <see cref="InitializeParams" /> and <see cref="InitializeResult" /> after it is processed by the server but before it is sent to the client
