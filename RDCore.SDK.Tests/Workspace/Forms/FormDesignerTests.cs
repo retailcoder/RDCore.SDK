@@ -191,6 +191,21 @@ public sealed class FormDesignerTests
     }
 
     [TestMethod]
+    [DataRow("VERSION 5.00\r\nBegin VB.Form Form1 \r\n   Caption = \"Form1\"\r\nEnd\r\n", FormDesignerKind.VisualBasic6)]
+    [DataRow("VERSION 5.00\r\nBegin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} UserForm1 \r\nEnd\r\n", FormDesignerKind.MSForms)]
+    [DataRow("VERSION 5.00\r\nBegin {0D452EE1-E08F-101A-852E-02608C4D0BB4} Form1 \r\nEnd\r\n", FormDesignerKind.Other)]
+    [DataRow("VERSION 5.00\r\nBegin VB.Form Form1 \r\n   Caption = \"Form1\"\r\n", FormDesignerKind.VisualBasic6)]
+    [DataRow("VERSION 5.00\r\nBegin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} UserForm1 \r\n   Caption = \"x\"\r\n", FormDesignerKind.MSForms)]
+    public void KindOf_HeaderNamingADesigner_IsTheDesignerOfItsClass(string source, FormDesignerKind expected)
+        => Assert.AreEqual(expected, FormDesigner.KindOf(source));
+
+    [TestMethod]
+    [DataRow("Attribute VB_Name = \"Module1\"\r\nOption Explicit\r\nSub A()\r\nEnd Sub\r\n")]
+    [DataRow(null)]
+    public void KindOf_SourceWithNoDesigner_IsNone(string? source)
+        => Assert.IsNull(FormDesigner.KindOf(source));
+
+    [TestMethod]
     public void CompanionOf_UserForm_IsItsOleObjectBlob()
     {
         Assert.AreEqual(new FormDesignerReference("ExampleView.frx", 0), FormDesigner.CompanionOf(Text("ExampleView.frm")));
@@ -207,6 +222,24 @@ public sealed class FormDesignerTests
         Assert.AreEqual(Path.Combine(folder, "ExampleView.frx"), FormDesigner.CompanionPathOf(Path.Combine(folder, "Renamed.frm"), Text("ExampleView.frm")));
         Assert.IsNull(FormDesigner.CompanionPathOf(Path.Combine(folder, "Form1.frm"), VisualBasic6Module), "a module that names none");
         Assert.IsNull(FormDesigner.CompanionPathOf(Path.Combine(folder, "Module1.bas"), "Attribute VB_Name = \"Module1\"\r\n"), "a module that is not a form");
+    }
+
+    [TestMethod]
+    [DataRow("C:\\x.frx", DisplayName = "a drive-rooted name")]
+    [DataRow("\\x.frx", DisplayName = "a backslash-rooted name")]
+    [DataRow("/x.frx", DisplayName = "a slash-rooted name")]
+    [DataRow("a\0b.frx", DisplayName = "a name with a NUL")]
+    [DataRow("..\\x.frx", DisplayName = "a name with a .. segment")]
+    [DataRow("sub/../../x.frx", DisplayName = "a name that climbs out")]
+    public void CompanionPathOf_AndReadCompanion_RefuseAName_ThatLeavesTheModulesFolder(string cited)
+    {
+        var source = Text("ExampleView.frm").Replace("\"ExampleView.frx\":0000", "\"" + cited + "\":0000");
+        var (fileSystem, modulePath) = Workspace(source, new MockFileData(Fixture("ExampleView.frx")));
+
+        Assert.IsNull(FormDesigner.CompanionPathOf(modulePath, source));
+        var companion = FormDesigner.ReadCompanion(fileSystem, modulePath, source, out var problem);
+        Assert.IsNull(problem);
+        Assert.IsTrue(companion.IsEmpty);
     }
 
     [TestMethod]

@@ -131,6 +131,41 @@ public static partial class FormDesigner
     public static FormDesignerReference? CompanionOf(string? source)
         => ReadSource(source) is { } designer ? CompanionOf(designer) : null;
 
+    /// <summary>
+    /// The designer that wrote the form module <paramref name="source"/>, from the class its header names, or <c>null</c> when the module
+    /// names no designer.
+    /// </summary>
+    /// <remarks>
+    /// A header that names no class identifier is a Visual Basic 6.0 form's (<c>Begin VB.Form Form1</c>). The Microsoft Forms 2.0
+    /// designer's class identifier, <see cref="MSFormsClassId"/>, is a VBA UserForm's. Any other class identifier is another ActiveX
+    /// designer's. The kind comes from the designer's <c>Begin</c> line alone: a malformed block below it, such as one with no
+    /// <c>End</c>, does not throw.
+    /// </remarks>
+    /// <example>
+    /// A <c>.frm</c> module of a Visual Basic 6.0 form is <see cref="FormDesignerKind.VisualBasic6"/>:
+    /// <code>
+    /// VERSION 5.00
+    /// Begin VB.Form Form1
+    ///    Caption         =   "Form1"
+    /// End
+    /// </code>
+    /// A <c>.frm</c> module of a UserForm is <see cref="FormDesignerKind.MSForms"/>:
+    /// <code>
+    /// VERSION 5.00
+    /// Begin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} UserForm1
+    ///    OleObjectBlob   =   "UserForm1.frx":0000
+    /// End
+    /// </code>
+    /// </example>
+    /// <param name="source">The module's source.</param>
+    /// <returns>
+    /// <see cref="FormDesignerKind.VisualBasic6"/> when the header names no class identifier; <see cref="FormDesignerKind.MSForms"/> when
+    /// it names <see cref="MSFormsClassId"/>; <see cref="FormDesignerKind.Other"/> for another class identifier; <c>null</c> when
+    /// <paramref name="source"/> is <c>null</c> or has no designer header.
+    /// </returns>
+    public static FormDesignerKind? KindOf(string? source)
+        => ModuleHeader.DesignerOf(source) is { } header ? KindOf(header.Class) : null;
+
     private static FormDesignerReference? CompanionOf(DesignerSource designer)
     {
         if (KindOf(designer.Root.Class) == FormDesignerKind.VisualBasic6)
@@ -153,8 +188,13 @@ public static partial class FormDesigner
     /// <param name="source">The form module's source, which an RDForms form's path does not depend on.</param>
     /// <returns>
     /// The path, whether or not the file is there; <see langword="null"/> when the module names no companion file, or its designer block is not
-    /// terminated.
+    /// terminated, or the name it cites leads out of the module's folder.
     /// </returns>
+    /// <remarks>
+    /// A companion is in its module's folder, so a cited name is refused, as if the module named none, when it is rooted (<c>C:\x.frx</c>, <c>\x.frx</c>,
+    /// <c>/x.frx</c>), has a drive or stream colon, contains a NUL, or has a <c>..</c> segment. A module's text is not trusted: a program that reads or
+    /// deletes the companion at the returned path must not be led to a file elsewhere. <see cref="ReadCompanion"/> applies the same rule.
+    /// </remarks>
     public static string? CompanionPathOf(string modulePath, string? source)
     {
         if (ProjectModuleKinds.IsRDFormsModule(modulePath))
@@ -164,13 +204,22 @@ public static partial class FormDesigner
 
         try
         {
-            return CompanionOf(source) is { } reference ? Path.Combine(Path.GetDirectoryName(modulePath) ?? string.Empty, reference.FileName) : null;
+            return CompanionOf(source) is { } reference && IsBesideModule(reference.FileName)
+                ? Path.Combine(Path.GetDirectoryName(modulePath) ?? string.Empty, reference.FileName)
+                : null;
         }
         catch (FormDesignerFormatException)
         {
             return null;
         }
     }
+
+    private static bool IsBesideModule(string fileName)
+        => fileName.Length > 0
+            && fileName.IndexOfAny(['\0', ':']) < 0
+            && fileName[0] is not ('/' or '\\')
+            && !Path.IsPathRooted(fileName)
+            && !fileName.Split('/', '\\').Contains("..");
 
     /// <summary>
     /// Reads the companion file of the form module at <paramref name="modulePath"/>: the file its source names (<see cref="CompanionOf(string)"/>), which is
@@ -194,8 +243,9 @@ public static partial class FormDesigner
     /// <see cref="IOException"/> when the file cannot be read. <c>null</c> when it was read, and when there is none to read.
     /// </param>
     /// <returns>
-    /// The content of the companion file. Empty, with no problem, when the module names no companion file or the file is not there; empty, with the problem,
-    /// when the designer block or the file cannot be read, and when an RDForms form's document is not there.
+    /// The content of the companion file. Empty, with no problem, when the module names no companion file, the name it cites leads out of the module's
+    /// folder (<see cref="CompanionPathOf"/>) or the file is not there; empty, with the problem, when the designer block or the file cannot be read, and
+    /// when an RDForms form's document is not there.
     /// </returns>
     public static ReadOnlyMemory<byte> ReadCompanion(System.IO.Abstractions.IFileSystem fileSystem, string modulePath, string? source, out Exception? problem)
     {
@@ -213,6 +263,7 @@ public static partial class FormDesigner
                 problem = new FormDesignerFormatException(FormDesignerFormatProblem.MissingDocument);
             }
             else if (CompanionOf(source) is { } reference
+                && IsBesideModule(reference.FileName)
                 && fileSystem.Path.Combine(fileSystem.Path.GetDirectoryName(modulePath) ?? string.Empty, reference.FileName) is var path
                 && fileSystem.File.Exists(path))
             {

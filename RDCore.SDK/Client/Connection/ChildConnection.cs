@@ -74,6 +74,16 @@ public sealed record class ChildConnectionRequest
     public int ConnectTimeoutSeconds { get; init; } = 30;
 
     /// <summary>
+    /// Seconds the child may take to answer the LSP <c>initialize</c> request, before the attempt fails with a <see cref="TimeoutException"/>
+    /// and the child is shut down; <see cref="ChildConnection.DefaultInitializeTimeoutSeconds"/> when it is <c>0</c> or less.
+    /// </summary>
+    /// <remarks>
+    /// The time the client spends handling what the child sends it meanwhile does not count, and nothing the child sends but its answer ends the wait: a
+    /// child that asks its client something while it answers <c>initialize</c> (a <c>window/showMessageRequest</c> waiting for its user) waits for the client.
+    /// </remarks>
+    public int InitializeTimeoutSeconds { get; init; } = ChildConnection.DefaultInitializeTimeoutSeconds;
+
+    /// <summary>
     /// Restart attempts after an unexpected failure before escalating.
     /// </summary>
     public int MaxRestartAttempts { get; init; } = 3;
@@ -101,13 +111,21 @@ public sealed record class ChildConnectionRequest
 /// <param name="serverProcess">The child process.</param>
 /// <param name="transportLayer">Makes the pipe the connection meets the child on.</param>
 /// <param name="logger">The logger.</param>
-/// <param name="clock">The clock the delay before a restart is kept by; the system's when <see langword="null"/>.</param>
+/// <param name="clock">
+/// The clock that keeps the connection's times: the delay before a restart, the waits between two attempts to meet the child's pipe, the connect timeout,
+/// and the time the child takes to answer <c>initialize</c>. The system's when <see langword="null"/>.
+/// </param>
 public sealed class ChildConnection(
     IRDCoreServerProcess serverProcess,
     ILanguageServerProtocolTransportLayer transportLayer,
     ILogger<ChildConnection> logger,
     TimeProvider? clock = null) : IDisposable
 {
+    // how long the connection waits between two attempts to meet the child's pipe while the child starts: short at first, since most of a child's start
+    // is over by the time it is waited for, then twice as long each time, up to the longest. A pipe is met at most that long after the child opens it.
+    private static readonly TimeSpan FirstPipeAttemptInterval = TimeSpan.FromMilliseconds(10);
+    private static readonly TimeSpan LongestPipeAttemptInterval = TimeSpan.FromMilliseconds(40);
+
     private readonly CancellationTokenSource _connectionCts = new();
     // cancels a restart that is under way when the connection is shut down. It has no timer, so it is not disposed: a shutdown that races Dispose
     // cancels it all the same.
@@ -127,6 +145,12 @@ public sealed class ChildConnection(
     private TaskCompletionSource _lost = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private volatile bool _shuttingDown;
     private bool _disposed;
+
+    /// <summary>
+    /// The seconds a child may take to answer the LSP <c>initialize</c> request, when the request does not say
+    /// (<see cref="ChildConnectionRequest.InitializeTimeoutSeconds"/>).
+    /// </summary>
+    public const int DefaultInitializeTimeoutSeconds = 120;
 
     /// <summary>
     /// The operating-system identifier of the child process; <c>0</c> before it is started.
@@ -431,13 +455,7 @@ public sealed class ChildConnection(
             await _pipe.DisposeAsync();
         }
         _pipe = transportLayer.ConfigureClient(_request.PipeName);
-        var timeoutMs = (int)TimeSpan.FromSeconds(_request.ConnectTimeoutSeconds > 0 ? _request.ConnectTimeoutSeconds : 30).TotalMilliseconds;
-        var connect = _pipe.ConnectAsync(timeoutMs, ct);
-        if (await Task.WhenAny(connect, serverProcess.WaitForExitAsync()) != connect || serverProcess.HasExited)
-        {
-            throw new ServerProtocolSdkException("Child process exited before the transport connection was established.");
-        }
-        await connect;
+        await MeetTheChildAsync(_pipe, TimeSpan.FromSeconds(_request.ConnectTimeoutSeconds > 0 ? _request.ConnectTimeoutSeconds : 30), ct);
 
         Transition(ConnectionState.Initializing);
         _client?.Dispose();
@@ -453,15 +471,17 @@ public sealed class ChildConnection(
         }
 
         var lost = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cap = TimeSpan.FromSeconds(_request.InitializeTimeoutSeconds > 0 ? _request.InitializeTimeoutSeconds : DefaultInitializeTimeoutSeconds);
+        using var silence = new ChildSilence(_clock, cap);
         try
         {
-            var client = LanguageClient.Create(ConfigureClientOptions);
+            var client = LanguageClient.Create(options => ConfigureClientOptions(options, silence));
             StartupTimeline.Mark($"child {_request.ExpectedComponent}: client created");
             try
             {
                 await BeforeTheChildExitsAsync(async token =>
                 {
-                    await client.Initialize(token);
+                    await AnsweredBeforeTheSilenceEndsAsync(client, silence, cap, token);
                     return true;
                 }, "it was initialized", ct);
             }
@@ -496,6 +516,59 @@ public sealed class ChildConnection(
             PlatformInfo.Component, PlatformInfo.Provided);
 
         Transition(ConnectionState.Ready);
+    }
+
+    // the child's pipe is met once the child opens it, with no thread held while the child starts. NamedPipeClientStream.ConnectAsync runs a synchronous
+    // connect on the thread pool, which sleeps there until the pipe exists: children started together would hold as many of a small pool's threads for as
+    // long as they take to start, and what their parent does meanwhile would wait for a thread. Each attempt here returns at once, the wait between two
+    // holds no thread, and the child's exit ends the wait as it happens.
+    private async Task MeetTheChildAsync(NamedPipeClientStream pipe, TimeSpan timeout, CancellationToken ct)
+    {
+        var started = _clock.GetTimestamp();
+        var exited = serverProcess.WaitForExitAsync();
+        var interval = FirstPipeAttemptInterval;
+        while (true)
+        {
+            if (exited.IsCompleted || serverProcess.HasExited)
+            {
+                throw new ServerProtocolSdkException("Child process exited before the transport connection was established.");
+            }
+
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                // a timeout of 0 is one attempt: it fails with a TimeoutException while the pipe does not exist, or has no instance free.
+#pragma warning disable VSTHRD103 // ConnectAsync is the wait this avoids.
+                pipe.Connect(0);
+#pragma warning restore VSTHRD103
+                return;
+            }
+            catch (TimeoutException) when (_clock.GetElapsedTime(started) < timeout)
+            {
+            }
+
+            await Task.WhenAny(Task.Delay(interval, _clock, ct), exited);
+            interval = TimeSpan.FromTicks(Math.Min(interval.Ticks * 2, LongestPipeAttemptInterval.Ticks));
+        }
+    }
+
+    // a child that never answers initialize, its handler having failed or hung, would hold the attempt for good: it is given up once it has gone the cap
+    // without answering, the time the client spends handling what it sent not counted.
+    private static async Task AnsweredBeforeTheSilenceEndsAsync(LanguageClient client, ChildSilence silence, TimeSpan cap, CancellationToken ct)
+    {
+        using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var initialize = client.Initialize(giveUp.Token);
+        silence.Start();
+        if (await Task.WhenAny(initialize, silence.Expired) == initialize)
+        {
+            await initialize;
+            return;
+        }
+
+        await giveUp.CancelAsync();
+        _ = initialize.ContinueWith(
+            static abandoned => _ = abandoned.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+        throw new TimeoutException($"The child did not answer initialize in {cap.TotalSeconds} s.");
     }
 
     // what only the child answers: when the child exits first, nothing ever will, and the attempt fails as the child has gone. What was asked is abandoned,
@@ -632,6 +705,13 @@ public sealed class ChildConnection(
             {
                 logger.LogWarning("Restart attempt {Attempt} failed: {Message}", attempt + 1, exception.Message);
                 Fault(exception.Message);
+
+                // a child the attempt started and gave up on (one that never answered initialize) is not left running: the next attempt starts its own.
+                if (!serverProcess.HasExited)
+                {
+                    serverProcess.Shutdown();
+                    await serverProcess.WaitForExitAsync();
+                }
             }
         }
         return false;
@@ -646,12 +726,15 @@ public sealed class ChildConnection(
     internal static int RestartDelayMs(int attempt, int baseMs, int maxMs)
         => (int)Math.Min(maxMs, (long)baseMs << attempt);
 
-    private void ConfigureClientOptions(LanguageClientOptions options)
+    private void ConfigureClientOptions(LanguageClientOptions options, ChildSilence silence)
     {
         options
             .WithInput(PipeReader.Create(_pipe!))
             .WithOutput(new ConnectionOutput(PipeWriter.Create(_pipe!)));
         options.Services.AddSingleton<ILanguageClientFacade>(_ => _client!);
+        options.Services
+            .AddSingleton(silence)
+            .AddTransient(typeof(IPipelineBehavior<,>), typeof(AnsweringTheChild<,>));
         _request!.ConfigureClient(options);
     }
 
