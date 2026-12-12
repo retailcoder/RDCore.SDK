@@ -273,7 +273,7 @@ public sealed class CallChannelTests
         }
     }
 
-    // makes a call while the pool runs nothing: its limit at the threads it has, so that none of them ends, each of them taken by a work item that waits
+    // makes a call while the pool runs nothing: its limit set to the threads it has, so that none of them ends, each of them taken by a work item that waits
     // until the call comes back or heldUntil (Environment.TickCount64), and a work item queued behind them, which must not have run when the call comes
     // back. The limit is put back on the calling thread, which needs no pool thread; the events are never disposed, since a work item may still wait on one.
     private static T WhileThePoolIsHeld<T>(long heldUntil, Func<T> call)
