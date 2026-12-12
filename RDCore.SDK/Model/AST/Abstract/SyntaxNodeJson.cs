@@ -36,7 +36,7 @@ public static class SyntaxNodeJson
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         Converters = { new SourceRangeJsonConverter(), new SourceLocationJsonConverter(), new SyntaxNodeIdJsonConverter() },
 
-        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { OmitRedundantSpine } },
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { EnumsAsTheirNumbers, OmitRedundantSpine } },
     };
 
     private static readonly JsonSerializerOptions LocationFreeShape = WithoutProperties(Shape, IsLocation);
@@ -304,6 +304,54 @@ public static class SyntaxNodeJson
     /// it no level: a payload reaches a few levels per node, whatever the depth of its tree.
     /// </remarks>
     public const int MaxNodeDepth = 1024;
+
+    // spike (measurement only): an enum-typed property is read and written as its underlying number through a property of that number's type, which every
+    // enum of that underlying type shares, in place of System.Text.Json's per-enum converter and property metadata. An enum written another way (a
+    // converter on its property or its type) is left as it is, and so is a property a constructor parameter binds, which must keep the parameter's type.
+    private static void EnumsAsTheirNumbers(JsonTypeInfo typeInfo)
+    {
+        if (typeInfo.Kind != JsonTypeInfoKind.Object)
+        {
+            return;
+        }
+
+        for (var i = 0; i < typeInfo.Properties.Count; i++)
+        {
+            var original = typeInfo.Properties[i];
+            var nullable = Nullable.GetUnderlyingType(original.PropertyType);
+            var enumType = nullable ?? original.PropertyType;
+            if (!enumType.IsEnum || original.CustomConverter is not null || enumType.IsDefined(typeof(JsonConverterAttribute), false)
+                || original.AttributeProvider?.IsDefined(typeof(JsonConverterAttribute), false) == true || BoundByConstructor(typeInfo.Type, original.Name))
+            {
+                continue;
+            }
+
+            var number = Enum.GetUnderlyingType(enumType);
+            var numberType = nullable is null ? number : typeof(Nullable<>).MakeGenericType(number);
+            var replacement = typeInfo.CreateJsonPropertyInfo(numberType, original.Name);
+            replacement.AttributeProvider = original.AttributeProvider;
+            replacement.Order = original.Order;
+            replacement.IsRequired = original.IsRequired;
+            if (original.Get is { } get)
+            {
+                replacement.Get = instance => get(instance) is { } value ? Convert.ChangeType(value, number, System.Globalization.CultureInfo.InvariantCulture) : null;
+            }
+
+            if (original.Set is { } set)
+            {
+                replacement.Set = (instance, value) => set(instance, value is null ? null : Enum.ToObject(enumType, value));
+            }
+
+            typeInfo.Properties[i] = replacement;
+        }
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type, string), bool> ConstructorBound = new();
+
+    // a property a constructor's parameter of the same name binds: System.Text.Json matches the two by name and type.
+    private static bool BoundByConstructor(Type type, string name) => ConstructorBound.GetOrAdd((type, name), static key =>
+        key.Item1.GetConstructors().Any(constructor => constructor.GetParameters().Length > 0
+            && constructor.GetParameters().Any(parameter => string.Equals(parameter.Name, key.Item2, StringComparison.OrdinalIgnoreCase))));
 
     private static void OmitRedundantSpine(JsonTypeInfo typeInfo)
     {
