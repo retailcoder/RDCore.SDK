@@ -4,7 +4,7 @@ name: Build and Test
 # run audits the packages and runs nothing else.
 on:
  push:
-  branches: [main, fix/callchannel-starved-pool-test]
+  branches: [main]
  pull_request:
   branches: [main]
  schedule:
@@ -131,7 +131,7 @@ jobs:
   strategy:
    fail-fast: false
    matrix:
-    os: ${{ fromJSON(github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/callchannel-starved-pool-test') && '["windows-latest", "macos-latest"]' || '["windows-latest"]') }}
+    os: ${{ fromJSON(github.event_name == 'push' && github.ref == 'refs/heads/main' && '["windows-latest", "macos-latest"]' || '["windows-latest"]') }}
   name: build-and-test (${{ matrix.os }})
   runs-on: ${{ matrix.os }}
 
@@ -159,7 +159,7 @@ jobs:
 
    # the Slow category on main, where these systems' pipes and processes are tested too.
    - name: Test (Release, Slow)
-     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/callchannel-starved-pool-test')
+     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
      run: dotnet test RDCore.SDK.slnx --configuration Release --no-build --verbosity normal --filter "TestCategory=Slow"
 
  # the only job that can write to the repo: it runs none of the repo's code, just pushes the badge files built above
