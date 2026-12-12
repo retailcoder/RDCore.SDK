@@ -1,4 +1,5 @@
 ﻿using RDCore.SDK.Platform.Channels;
+using System.Collections.Concurrent;
 using System.IO.Pipes;
 
 namespace RDCore.Tests.Platform;
@@ -245,45 +246,94 @@ public sealed class CallChannelTests
         Assert.AreEqual(41, answer);
     }
 
-    // calls made from a starved pool: more work items than it may have threads, each making a call it awaits, then one it waits for, then, once it has
-    // yielded, another it awaits, so that the calls of several work items take turns on one thread. Each gets its own answer, its own length and text: what
-    // a thread keeps for its next call, the frame it writes and the waiter it waits in, is never held across an await. The ends start first, since a
-    // listening end accepts its connection on the pool, and the pool's limits are restored however the test ends.
+    // how long after a test starts the work items that hold the pool give it back, whatever happens: a call that needs a pool thread then fails its own test,
+    // inside its timeout, and leaves the pool to the tests after it.
+    private static readonly TimeSpan PoolHeld = TimeSpan.FromSeconds(3);
+
+    // runs the work on the thread that calls Run, and every continuation of it on that thread, in turn, until the work is done: the work's calls take turns
+    // on one thread, whatever the machine.
+    private sealed class TakingTurns : SynchronizationContext
+    {
+        private readonly BlockingCollection<(SendOrPostCallback Callback, object? State)> _posted = new();
+
+        public override void Post(SendOrPostCallback d, object? state) => _posted.Add((d, state));
+
+        public static T Run<T>(Func<Task<T>> work)
+        {
+            var turns = new TakingTurns();
+            SetSynchronizationContext(turns);
+            var running = work();
+            _ = running.ContinueWith(_ => turns._posted.CompleteAdding(), TaskScheduler.FromCurrentSynchronizationContext());
+            foreach (var (callback, state) in turns._posted.GetConsumingEnumerable())
+            {
+                callback(state);
+            }
+
+            return running.GetAwaiter().GetResult();
+        }
+    }
+
+    // makes a call while the pool runs nothing: its limit at the threads it has, so that none of them ends, each of them taken by a work item that waits
+    // until the call comes back or heldUntil (Environment.TickCount64), and a work item queued behind them, which must not have run when the call comes
+    // back. The limit is put back on the calling thread, which needs no pool thread; the events are never disposed, since a work item may still wait on one.
+    private static T WhileThePoolIsHeld<T>(long heldUntil, Func<T> call)
+    {
+        ThreadPool.GetMaxThreads(out var workers, out var io);
+        var release = new ManualResetEventSlim();
+        var behind = new ManualResetEventSlim();
+        var limit = Math.Max(Environment.ProcessorCount, ThreadPool.ThreadCount);
+        Assert.IsTrue(ThreadPool.SetMaxThreads(limit, io));
+        try
+        {
+            for (var held = 0; held < limit; held++)
+            {
+                _ = ThreadPool.QueueUserWorkItem(_ => release.Wait((int)Math.Max(0, heldUntil - Environment.TickCount64)));
+            }
+
+            _ = ThreadPool.QueueUserWorkItem(_ => behind.Set());
+            var answer = call();
+            Assert.IsFalse(behind.IsSet, "the pool ran nothing while the call was made");
+            return answer;
+        }
+        finally
+        {
+            release.Set();
+            _ = ThreadPool.SetMaxThreads(workers, io);
+        }
+    }
+
+    // calls that take turns on one thread: each work item makes a call it awaits, then one it waits for while the pool runs nothing, then, once it has
+    // yielded, another it awaits. Each gets its own answer, its own length and text: what a thread keeps for its next call, the frame it writes and the
+    // waiter it waits in, is never held across an await, and a call that waits needs no pool thread to be answered. The ends start first, since a
+    // listening end accepts its connection on the pool.
     [TestMethod]
     [Timeout(5_000)]
-    public async Task CallsFromAStarvedPool_TakingTurnsOnItsThreads_EachGetTheirOwnAnswer()
+    public async Task CallsTakingTurnsOnOneThread_EachGetTheirOwnAnswer_AndOneThatWaitsNeedsNoPoolThread()
     {
         using var ends = await Ends.ConnectAsync();
         ends.Serving.Handle<string, string>("echo", text => text);
         ends.Start();
 
-        var workItems = 4 * Environment.ProcessorCount;
-        string[][] answers;
-        ThreadPool.GetMinThreads(out var minWorkers, out var minIo);
-        ThreadPool.GetMaxThreads(out var maxWorkers, out var maxIo);
-        try
+        const int workItems = 16;
+        var heldUntil = Environment.TickCount64 + (long)PoolHeld.TotalMilliseconds;
+        var answers = await OnAThreadOfItsOwn(() => TakingTurns.Run(() =>
         {
-            Assert.IsTrue(ThreadPool.SetMinThreads(1, minIo));
-            Assert.IsTrue(ThreadPool.SetMaxThreads(Environment.ProcessorCount, maxIo));
-            answers = await Task.WhenAll(Enumerable.Range(0, workItems).Select(item => Task.Run(async () =>
+            var one = Environment.CurrentManagedThreadId;
+            return Task.WhenAll(Enumerable.Range(0, workItems).Select(async item =>
             {
-                var mine = new string((char)('a' + (item % 26)), 1 + item);
+                var mine = new string((char)('a' + item), 1 + item);
                 var first = await ends.Calling.CallAsync<string, string>("echo", mine + "1");
-                var second = ends.Calling.Call<string, string>("echo", mine + "2");
+                var second = WhileThePoolIsHeld(heldUntil, () => ends.Calling.Call<string, string>("echo", mine + "2"));
                 await Task.Yield();
                 var third = await ends.Calling.CallAsync<string, string>("echo", mine + "3");
+                Assert.AreEqual(one, Environment.CurrentManagedThreadId, "every turn on the one thread");
                 return new[] { first, second, third };
-            }))).WaitAsync(Patience);
-        }
-        finally
-        {
-            _ = ThreadPool.SetMaxThreads(maxWorkers, maxIo);
-            _ = ThreadPool.SetMinThreads(minWorkers, minIo);
-        }
+            }));
+        })).WaitAsync(Patience);
 
         for (var item = 0; item < workItems; item++)
         {
-            var mine = new string((char)('a' + (item % 26)), 1 + item);
+            var mine = new string((char)('a' + item), 1 + item);
             CollectionAssert.AreEqual(new[] { mine + "1", mine + "2", mine + "3" }, answers[item], $"work item {item}");
         }
     }
