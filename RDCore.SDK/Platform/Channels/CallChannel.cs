@@ -1,4 +1,5 @@
-﻿using System.Buffers.Binary;
+﻿using System.Buffers;
+using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Pipes;
@@ -66,7 +67,7 @@ public sealed class CallChannel : IDisposable
     private readonly BufferedStream _reading;
     private readonly object _writing = new();
     private readonly ConcurrentDictionary<long, Waiter> _pending = new();
-    private readonly Dictionary<string, Func<byte[], byte[]>> _handlers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Handler> _handlers = new(StringComparer.Ordinal);
     private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly SemaphoreSlim _followers = new(0);
     private readonly TaskCompletionSource _stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -75,10 +76,14 @@ public sealed class CallChannel : IDisposable
     private int _inRead;
     private int _inWrite;
 
-    // whether the output is written through its asynchronous write, which disposing it ends (WriteSlice): a pipe, on Linux and macOS.
-    private readonly bool _writesAsync;
+    // whether the first write to the output is its asynchronous write, after which a write that waits waits where disposing the output ends it (Prime): a
+    // pipe, on Linux and macOS. Read and cleared under the write lock (_writing), by the first write.
+    private bool _primes;
     private int _idle;
     private bool _started;
+
+    // the handlers, looked up by the characters of a name: a call frame's name finds its handler without a string of its own.
+    private readonly Dictionary<string, Handler>.AlternateLookup<ReadOnlySpan<char>> _methods;
     private long _lastCall;
     private int _disposed;
 
@@ -205,16 +210,17 @@ public sealed class CallChannel : IDisposable
     /// on the same handle for the other end, whose own write waits the same way.
     /// </para>
     /// <para>
-    /// On Linux and macOS, the channel writes a pipe given as <paramref name="output"/> through its asynchronous write, and its thread waits for the
-    /// write to complete: a write that waits for the other end to read then waits where disposing the channel ends it. On macOS, disposing a pipe does
-    /// not end a synchronous write that waits.
+    /// On Linux and macOS, the channel's first write to a pipe given as <paramref name="output"/> is the pipe's asynchronous write, which sets it
+    /// non-blocking: a write that waits for the other end to read then waits in .NET, where disposing the channel ends it, and is woken with no thread-pool
+    /// thread, but for a rare race in .NET that waits for one. On macOS, disposing a pipe does not end a write that waits in the system.
     /// </para>
     /// </remarks>
     public CallChannel(Stream input, Stream output)
     {
         _input = input;
         _output = output;
-        _writesAsync = !OperatingSystem.IsWindows() && output is PipeStream;
+        _primes = !OperatingSystem.IsWindows() && output is PipeStream;
+        _methods = _handlers.GetAlternateLookup<ReadOnlySpan<char>>();
 
         // a frame is read as one read of what has arrived, rather than one for its length and another for the rest: each read of a pipe costs a wait of its own.
         _reading = new BufferedStream(input, 64 * 1024);
@@ -241,7 +247,9 @@ public sealed class CallChannel : IDisposable
             throw new InvalidOperationException("The methods of a channel are registered before it starts.");
         }
 
-        _handlers[method] = payload => JsonSerializer.SerializeToUtf8Bytes(handler(JsonSerializer.Deserialize<TCall>(payload, Json)!), Json);
+        // the frame is taken once the handler has answered: a handler that calls the other end writes that call's frame first.
+        _handlers[method] = (number, payload) =>
+            FrameWriter.Of(AnswerFrame, number, string.Empty, handler(JsonSerializer.Deserialize<TCall>(payload, Json)!));
     }
 
     /// <summary>
@@ -264,9 +272,9 @@ public sealed class CallChannel : IDisposable
     /// <exception cref="CallChannelException">The other end failed to answer, or the channel closed first.</exception>
     public TAnswer Call<TCall, TAnswer>(string method, TCall call)
     {
-        var waiter = new SynchronousWaiter();
+        var waiter = SynchronousWaiter.Take();
         Send(method, call, waiter);
-        return JsonSerializer.Deserialize<TAnswer>(waiter.Wait(), Json)!;
+        return JsonSerializer.Deserialize<TAnswer>(waiter.Wait().Span, Json)!;
     }
 
     /// <summary>
@@ -290,53 +298,50 @@ public sealed class CallChannel : IDisposable
         }
 
         return waiter.Answer.ContinueWith(
-            static answered => JsonSerializer.Deserialize<TAnswer>(answered.GetAwaiter().GetResult(), Json)!,
+            static answered => JsonSerializer.Deserialize<TAnswer>(answered.GetAwaiter().GetResult().Span, Json)!,
             CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
     private void Send<TCall>(string method, TCall call, Waiter waiter)
     {
         var number = Interlocked.Increment(ref _lastCall);
-        _pending[number] = waiter;
-        if (_closed.Task.IsCompleted)
-        {
-            _ = _pending.TryRemove(number, out _);
-            throw new CallChannelException(Exceptions.CallChannel_Closed);
-        }
-
+        var frame = FrameWriter.Of(CallFrame, number, method, call);
         try
         {
-            Write(CallFrame, number, method, JsonSerializer.SerializeToUtf8Bytes(call, Json));
+            _pending[number] = waiter;
+            if (_closed.Task.IsCompleted)
+            {
+                _ = _pending.TryRemove(number, out _);
+                throw new CallChannelException(Exceptions.CallChannel_Closed);
+            }
+
+            try
+            {
+                Write(frame.Written);
+            }
+            catch (Exception exception) when (exception is IOException or ObjectDisposedException or OperationCanceledException)
+            {
+                _ = _pending.TryRemove(number, out _);
+                Close();
+                throw new CallChannelException(Exceptions.CallChannel_Closed, exception);
+            }
         }
-        catch (Exception exception) when (exception is IOException or ObjectDisposedException or OperationCanceledException)
+        finally
         {
-            _ = _pending.TryRemove(number, out _);
-            Close();
-            throw new CallChannelException(Exceptions.CallChannel_Closed, exception);
+            frame.Give();
         }
     }
 
-    // [length][kind][number][method length][method][payload]: the length counts everything after itself.
-    private void Write(byte kind, long number, string method, ReadOnlySpan<byte> payload)
+    private void Write(ReadOnlyMemory<byte> frame)
     {
-        var name = Encoding.UTF8.GetByteCount(method);
-        var length = 1 + 8 + 2 + name + payload.Length;
-        var frame = new byte[4 + length];
-        BinaryPrimitives.WriteInt32LittleEndian(frame, length);
-        frame[4] = kind;
-        BinaryPrimitives.WriteInt64LittleEndian(frame.AsSpan(5), number);
-        BinaryPrimitives.WriteUInt16LittleEndian(frame.AsSpan(13), checked((ushort)name));
-        _ = Encoding.UTF8.GetBytes(method, frame.AsSpan(15));
-        payload.CopyTo(frame.AsSpan(15 + name));
-
         lock (_writing)
         {
             Volatile.Write(ref _inWrite, 1);
             try
             {
-                for (var written = 0; written < frame.Length; written += Slice)
+                for (var written = _primes ? Prime(frame) : 0; written < frame.Length; written += Slice)
                 {
-                    WriteSlice(frame.AsMemory(written, Math.Min(Slice, frame.Length - written)));
+                    _output.Write(frame.Span.Slice(written, Math.Min(Slice, frame.Length - written)));
                 }
 
                 _output.Flush();
@@ -349,29 +354,22 @@ public sealed class CallChannel : IDisposable
     }
 
     // On Linux and macOS, a pipe is a socket, opened blocking, and a synchronous write that waits for the other end to read waits in the system: on
-    // macOS, neither the write nor the pipe's disposal ends until the other end reads or goes. The pipe's asynchronous write sets its
-    // socket non-blocking the first time, and a write that has to wait then waits in .NET, which disposing the pipe ends: it fails, with an
-    // OperationCanceledException. A write that does not wait completes at once, as the synchronous write does.
-    private void WriteSlice(ReadOnlyMemory<byte> slice)
+    // macOS, neither the write nor the pipe's disposal ends until the other end reads or goes. The pipe's asynchronous write sets its socket
+    // non-blocking, once: its synchronous write then waits in .NET, woken by the thread that watches the sockets with no pool thread, and disposing the
+    // pipe ends that wait, which fails the write (an IOException). The first frame's length prefix is that asynchronous write: nothing was written to the
+    // pipe before it, so it completes at once. Gives how much of the frame it wrote. One race is left to .NET: the thread that watches the sockets reads
+    // whether a socket's next send is synchronous without a lock, and when it reads it wrong it gives the wake to the thread pool instead
+    // (SocketAsyncContext.HandleSyncEventsSpeculatively, dotnet/runtime v11.0.1 SocketAsyncContext.Unix.cs:2228-2236): rare, and then that wait waits for
+    // a pool thread, for as long as the pool is starved. On Linux, each wait also queues one work item to the pool that does nothing the writer waits on:
+    // the pipe's socket reads as readable on every edge, and its receive queue has no synchronous operation to settle (SocketAsyncEngine.Unix.cs:284-308).
+    private int Prime(ReadOnlyMemory<byte> frame)
     {
-        if (!_writesAsync)
-        {
-            _output.Write(slice.Span);
-            return;
-        }
-
-        var writing = _output.WriteAsync(slice);
-        if (writing.IsCompleted)
-        {
-            writing.GetAwaiter().GetResult();
-        }
-        else
-        {
-            writing.AsTask().GetAwaiter().GetResult();
-        }
+        _primes = false;
+        _output.WriteAsync(frame[..4]).AsTask().GetAwaiter().GetResult();
+        return 4;
     }
 
-    private void ReadExactly(byte[] buffer)
+    private void ReadExactly(Span<byte> buffer)
     {
         Volatile.Write(ref _inRead, 1);
         try
@@ -423,7 +421,7 @@ public sealed class CallChannel : IDisposable
     {
         while (ReadUntilACall() is { } call)
         {
-            Answer(call.Number, call.Method, call.Payload);
+            Answer(call.Number, call.Method, call.Handler, call.Payload);
 
             // the next call comes as soon as the last one is answered: the thread looks for its turn for a moment before it sleeps.
             _ = Interlocked.Increment(ref _idle);
@@ -446,9 +444,10 @@ public sealed class CallChannel : IDisposable
         }
     }
 
-    private (long Number, string Method, byte[] Payload)? ReadUntilACall()
+    // a frame's payload is read where it lies in the frame, which is the one array a frame costs: whoever has the payload keeps it for as long as it needs.
+    private (long Number, string Method, Handler? Handler, ReadOnlyMemory<byte> Payload)? ReadUntilACall()
     {
-        var header = new byte[4];
+        Span<byte> header = stackalloc byte[4];
         try
         {
             // a closed channel reads nothing more, not even what its buffer already holds: a call there would be answered after Dispose returned.
@@ -461,7 +460,7 @@ public sealed class CallChannel : IDisposable
                 var kind = frame[0];
                 var number = BinaryPrimitives.ReadInt64LittleEndian(frame.AsSpan(1));
                 var name = BinaryPrimitives.ReadUInt16LittleEndian(frame.AsSpan(9));
-                var payload = frame[(11 + name)..];
+                var payload = frame.AsMemory(11 + name);
 
                 switch (kind)
                 {
@@ -469,12 +468,13 @@ public sealed class CallChannel : IDisposable
                         return null;
                     case CallFrame:
                         Read();
-                        return (number, Encoding.UTF8.GetString(frame, 11, name), payload);
+                        var method = MethodOf(frame.AsSpan(11, name), out var handler);
+                        return (number, method, handler, payload);
                     case AnswerFrame when _pending.TryRemove(number, out var answered):
                         answered.Complete(payload);
                         break;
                     case FailureFrame when _pending.TryRemove(number, out var failed):
-                        failed.Fail(new CallChannelException(Encoding.UTF8.GetString(payload)));
+                        failed.Fail(new CallChannelException(Encoding.UTF8.GetString(payload.Span)));
                         break;
                 }
             }
@@ -489,34 +489,51 @@ public sealed class CallChannel : IDisposable
         }
     }
 
-    private void Answer(long number, string method, byte[] payload)
+    // the name of the method a call frame names, and what answers it: a name that a handler has is that handler's own string.
+    private string MethodOf(ReadOnlySpan<byte> name, out Handler? handler)
     {
-        byte kind;
-        byte[] answer;
-        try
+        Span<char> characters = stackalloc char[128];
+        if (name.Length <= characters.Length)
         {
-            if (!_handlers.TryGetValue(method, out var handler))
+            characters = characters[..Encoding.UTF8.GetChars(name, characters)];
+            if (_methods.TryGetValue(characters, out var method, out handler))
             {
-                throw new CallChannelException(string.Format(System.Globalization.CultureInfo.CurrentCulture, Exceptions.CallChannel_NoSuchMethod, method));
+                return method;
             }
 
-            answer = handler(payload);
-            kind = AnswerFrame;
+            return new string(characters);
+        }
+
+        var named = Encoding.UTF8.GetString(name);
+        _ = _handlers.TryGetValue(named, out handler);
+        return named;
+    }
+
+    private void Answer(long number, string method, Handler? handler, ReadOnlyMemory<byte> payload)
+    {
+        FrameWriter answer;
+        try
+        {
+            answer = handler?.Invoke(number, payload.Span)
+                ?? throw new CallChannelException(string.Format(System.Globalization.CultureInfo.CurrentCulture, Exceptions.CallChannel_NoSuchMethod, method));
         }
         catch (Exception exception)
         {
-            answer = Encoding.UTF8.GetBytes(exception.Message);
-            kind = FailureFrame;
+            answer = FrameWriter.OfText(FailureFrame, number, exception.Message);
         }
 
         try
         {
-            Write(kind, number, string.Empty, answer);
+            Write(answer.Written);
         }
         catch (Exception exception) when (exception is IOException or ObjectDisposedException or OperationCanceledException)
         {
             // a caller that is gone has nobody to answer, and an answer that failed to go is cut short: either way, the channel closes.
             Close();
+        }
+        finally
+        {
+            answer.Give();
         }
     }
 
@@ -554,7 +571,7 @@ public sealed class CallChannel : IDisposable
     // cancelled repeatedly until no thread of the channel waits there, for a second at most; past that, a thread that still waits is left to the other end's
     // going. A read of a pipe or a write that starts after the pipes are disposed fails at once, and the reader reads nothing more once the channel is
     // closed, not even what its buffer holds: only a read or a write that had started can wait. On Linux and macOS, disposing a pipe ends a read that
-    // waits on it, and a write that waits on it is an asynchronous one, which disposing the pipe ends too (WriteSlice).
+    // waits on it, and a write that waits on it waits in .NET, which disposing the pipe ends too (Prime).
     private void EndWhatWaits(SafePipeHandle? output, SafePipeHandle? input)
     {
         try
@@ -644,54 +661,167 @@ public sealed class CallChannel : IDisposable
         Close();
     }
 
+    // what answers the calls of a method: it reads a call, runs the handler, and writes the answer as a frame.
+    private delegate FrameWriter Handler(long number, ReadOnlySpan<byte> payload);
+
+    // A frame being written: [length][kind][number][method length][method][payload], the length counting everything after itself, and set once the
+    // payload is in. A thread keeps its frame for the next one it writes, buffer and all, unless the buffer grew past a slice: a frame that long is rare,
+    // and its buffer is let go. A thread that writes a frame while its kept one is in use gets a new one.
+    private sealed class FrameWriter
+    {
+        [ThreadStatic]
+        private static FrameWriter? t_kept;
+
+        private readonly ArrayBufferWriter<byte> _buffer = new(256);
+        private readonly Utf8JsonWriter _json;
+
+        private FrameWriter()
+        {
+            _json = new Utf8JsonWriter(_buffer);
+        }
+
+        // the frame, its length set.
+        public ReadOnlyMemory<byte> Written
+        {
+            get
+            {
+                _ = MemoryMarshal.TryGetArray(_buffer.WrittenMemory, out var frame);
+                BinaryPrimitives.WriteInt32LittleEndian(frame.AsSpan(0, 4), frame.Count - 4);
+                return frame;
+            }
+        }
+
+        // a frame whose payload is a value, as JSON.
+        public static FrameWriter Of<T>(byte kind, long number, string method, T value)
+        {
+            var frame = Begin(kind, number, method);
+            try
+            {
+                frame._json.Reset(frame._buffer);
+                JsonSerializer.Serialize(frame._json, value, Json);
+                frame._json.Flush();
+                return frame;
+            }
+            catch
+            {
+                frame.Give();
+                throw;
+            }
+        }
+
+        // a frame whose payload is a text, as UTF-8.
+        public static FrameWriter OfText(byte kind, long number, string text)
+        {
+            var frame = Begin(kind, number, string.Empty);
+            _ = Encoding.UTF8.GetBytes(text, frame._buffer);
+            return frame;
+        }
+
+        public void Give()
+        {
+            if (_buffer.Capacity <= Slice)
+            {
+                t_kept = this;
+            }
+        }
+
+        private static FrameWriter Begin(byte kind, long number, string method)
+        {
+            var frame = t_kept ?? new FrameWriter();
+            t_kept = null;
+            frame._buffer.ResetWrittenCount();
+
+            var name = Encoding.UTF8.GetByteCount(method);
+            var head = frame._buffer.GetSpan(15 + name);
+            head[4] = kind;
+            BinaryPrimitives.WriteInt64LittleEndian(head[5..], number);
+            BinaryPrimitives.WriteUInt16LittleEndian(head[13..], checked((ushort)name));
+            _ = Encoding.UTF8.GetBytes(method, head[15..]);
+            frame._buffer.Advance(15 + name);
+            return frame;
+        }
+    }
+
     // what waits for the answer to a call.
     private abstract class Waiter
     {
-        public abstract void Complete(byte[] payload);
+        public abstract void Complete(ReadOnlyMemory<byte> payload);
 
         public abstract void Fail(Exception failure);
     }
 
-    // a thread that waits: it looks for its answer for a moment before it sleeps, so that an answer that comes back at once does not have to wake it.
+    // A thread that waits: it looks for its answer for a moment before it sleeps, so that an answer that comes back at once does not have to wake it. A
+    // thread waits for one answer at a time, and keeps its waiter for its next call once the answer is in: the waiter is only kept once whoever answered
+    // has left it, which is under its lock, and a waiter whose call failed to go is not kept, as whoever closed the channel may yet fail it.
     private sealed class SynchronousWaiter : Waiter
     {
-        private readonly ManualResetEventSlim _done = new(false, spinCount: 1);
-        private byte[]? _payload;
-        private Exception? _failure;
+        [ThreadStatic]
+        private static SynchronousWaiter? t_kept;
 
-        public override void Complete(byte[] payload)
+        private ReadOnlyMemory<byte> _payload;
+        private Exception? _failure;
+        private volatile bool _done;
+
+        public static SynchronousWaiter Take()
         {
-            _payload = payload;
-            _done.Set();
+            var waiter = t_kept ?? new SynchronousWaiter();
+            t_kept = null;
+            return waiter;
+        }
+
+        public override void Complete(ReadOnlyMemory<byte> payload)
+        {
+            lock (this)
+            {
+                _payload = payload;
+                _done = true;
+                Monitor.Pulse(this);
+            }
         }
 
         public override void Fail(Exception failure)
         {
-            _failure = failure;
-            _done.Set();
+            lock (this)
+            {
+                _failure = failure;
+                _done = true;
+                Monitor.Pulse(this);
+            }
         }
 
-        public byte[] Wait()
+        public ReadOnlyMemory<byte> Wait()
         {
             var started = Stopwatch.GetTimestamp();
-            while (!_done.IsSet && Stopwatch.GetElapsedTime(started) < Spin)
+            while (!_done && Stopwatch.GetElapsedTime(started) < Spin)
             {
                 Thread.SpinWait(20);
             }
 
-            _done.Wait();
-            _done.Dispose();
-            return _failure is null ? _payload! : throw _failure;
+            ReadOnlyMemory<byte> payload;
+            Exception? failure;
+            lock (this)
+            {
+                while (!_done)
+                {
+                    _ = Monitor.Wait(this);
+                }
+
+                (payload, failure) = (_payload, _failure);
+                (_payload, _failure, _done) = (default, null, false);
+            }
+
+            t_kept = this;
+            return failure is null ? payload : throw failure;
         }
     }
 
     private sealed class AsynchronousWaiter : Waiter
     {
-        private readonly TaskCompletionSource<byte[]> _answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource<ReadOnlyMemory<byte>> _answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Task<byte[]> Answer => _answer.Task;
+        public Task<ReadOnlyMemory<byte>> Answer => _answer.Task;
 
-        public override void Complete(byte[] payload) => _answer.TrySetResult(payload);
+        public override void Complete(ReadOnlyMemory<byte> payload) => _answer.TrySetResult(payload);
 
         public override void Fail(Exception failure) => _answer.TrySetException(failure);
     }

@@ -186,6 +186,50 @@ public sealed class CallChannelTests
         StringAssert.Contains(failure.Message, "nothing");
     }
 
+    // a name is read from the frame as UTF-8, whatever its length or its characters.
+    [TestMethod]
+    [Timeout(5_000)]
+    [DataRow("square")]
+    [DataRow("carré²")]
+    [DataRow(200)]
+    public async Task AMethodOfAnyName_IsAnsweredByItsHandler_AndAMissingOneIsNamedInItsFailure(object name)
+    {
+        var method = name as string ?? new string('m', (int)name);
+        using var ends = await Ends.ConnectAsync();
+        ends.Serving.Handle<int, int>(method, value => value * value);
+        ends.Start();
+
+        Assert.AreEqual(9, ends.Calling.Call<int, int>(method, 3));
+        var failure = Assert.ThrowsExactly<CallChannelException>(() => ends.Calling.Call<int, int>(method + "é", 3));
+        StringAssert.Contains(failure.Message, method + "é");
+    }
+
+    private sealed class Loop
+    {
+        public Loop? Next { get; set; }
+    }
+
+    // what a handler answers is written as JSON once the handler returns: an answer that cannot be written is the caller's failure, as what a handler
+    // throws is, and the channel goes on.
+    [TestMethod]
+    [Timeout(5_000)]
+    public async Task AnAnswerThatCannotBeWrittenAsJson_IsTheCallersFailure_AndTheChannelGoesOn()
+    {
+        using var ends = await Ends.ConnectAsync();
+        ends.Serving.Handle<int, Loop>("loop", _ =>
+        {
+            var loop = new Loop();
+            loop.Next = loop;
+            return loop;
+        });
+        ends.Serving.Handle<int, int>("square", value => value * value);
+        ends.Start();
+
+        _ = Assert.ThrowsExactly<CallChannelException>(() => ends.Calling.Call<int, Loop>("loop", 0));
+
+        Assert.AreEqual(16, ends.Calling.Call<int, int>("square", 4));
+    }
+
     // what an event of a server is: a call is being answered, and its handler calls the end that made it - which answers while it waits for its own answer.
     [TestMethod]
     [Timeout(5_000)]
@@ -199,6 +243,49 @@ public sealed class CallChannelTests
         var answer = await OnAThreadOfItsOwn(() => ends.Calling.Call<int, int>("outer", 4)).WaitAsync(Patience);
 
         Assert.AreEqual(41, answer);
+    }
+
+    // calls made from a starved pool: more work items than it may have threads, each making a call it awaits, then one it waits for, then, once it has
+    // yielded, another it awaits, so that the calls of several work items take turns on one thread. Each gets its own answer, its own length and text: what
+    // a thread keeps for its next call, the frame it writes and the waiter it waits in, is never held across an await. The ends start first, since a
+    // listening end accepts its connection on the pool, and the pool's limits are restored however the test ends.
+    [TestMethod]
+    [Timeout(5_000)]
+    public async Task CallsFromAStarvedPool_TakingTurnsOnItsThreads_EachGetTheirOwnAnswer()
+    {
+        using var ends = await Ends.ConnectAsync();
+        ends.Serving.Handle<string, string>("echo", text => text);
+        ends.Start();
+
+        var workItems = 4 * Environment.ProcessorCount;
+        string[][] answers;
+        ThreadPool.GetMinThreads(out var minWorkers, out var minIo);
+        ThreadPool.GetMaxThreads(out var maxWorkers, out var maxIo);
+        try
+        {
+            Assert.IsTrue(ThreadPool.SetMinThreads(1, minIo));
+            Assert.IsTrue(ThreadPool.SetMaxThreads(Environment.ProcessorCount, maxIo));
+            answers = await Task.WhenAll(Enumerable.Range(0, workItems).Select(item => Task.Run(async () =>
+            {
+                var mine = new string((char)('a' + (item % 26)), 1 + item);
+                var first = await ends.Calling.CallAsync<string, string>("echo", mine + "1");
+                var second = ends.Calling.Call<string, string>("echo", mine + "2");
+                await Task.Yield();
+                var third = await ends.Calling.CallAsync<string, string>("echo", mine + "3");
+                return new[] { first, second, third };
+            }))).WaitAsync(Patience);
+        }
+        finally
+        {
+            _ = ThreadPool.SetMaxThreads(maxWorkers, maxIo);
+            _ = ThreadPool.SetMinThreads(minWorkers, minIo);
+        }
+
+        for (var item = 0; item < workItems; item++)
+        {
+            var mine = new string((char)('a' + (item % 26)), 1 + item);
+            CollectionAssert.AreEqual(new[] { mine + "1", mine + "2", mine + "3" }, answers[item], $"work item {item}");
+        }
     }
 
     [TestMethod]
@@ -260,6 +347,52 @@ public sealed class CallChannelTests
         var answer = await OnAThreadOfItsOwn(() => ends.Calling.Call<int, string>("column", 4 * 1024 * 1024)).WaitAsync(Patience);
 
         Assert.AreEqual(4 * 1024 * 1024, answer.Length);
+    }
+
+    // a call is woken by the system, with no thread-pool thread in between: one whose answer is longer than the pipe holds completes while every pool thread
+    // is blocked and the pool may add none. The ends start first, since a listening end accepts its connection on the pool. The pool's queue is first in,
+    // first out, and more work items that block are queued than the pool has threads or may add: while they block, the queue never reaches what comes
+    // after them. The work item queued last, where a completion of the pool would be queued, is checked once the call completes: it has not run, so no
+    // pool thread ran anything after the blocking ones. Nothing waits for it. Every work item is released, and the pool's limits restored, however the
+    // test ends.
+    [TestMethod]
+    [TestCategory("Slow")]
+    public async Task AnAnswerLongerThanThePipeHolds_CompletesWhileThePoolIsStarved()
+    {
+        using var ends = await Ends.ConnectAsync();
+        ends.Serving.Handle<int, string>("column", rows => new string('1', rows));
+        ends.Start();
+
+        ThreadPool.GetMinThreads(out var minWorkers, out var minIo);
+        ThreadPool.GetMaxThreads(out var maxWorkers, out var maxIo);
+        // not disposed: the work items read them after the test returns.
+        var release = new ManualResetEventSlim();
+        var ranAfter = new ManualResetEventSlim();
+        Task<string> call;
+        bool answered;
+        try
+        {
+            Assert.IsTrue(ThreadPool.SetMinThreads(1, minIo));
+            Assert.IsTrue(ThreadPool.SetMaxThreads(Environment.ProcessorCount, maxIo));
+            for (var blocked = ThreadPool.ThreadCount + Environment.ProcessorCount + 1; blocked > 0; blocked--)
+            {
+                _ = ThreadPool.UnsafeQueueUserWorkItem(_ => release.Wait(), null);
+            }
+
+            _ = ThreadPool.UnsafeQueueUserWorkItem(_ => ranAfter.Set(), null);
+            call = OnAThreadOfItsOwn(() => ends.Calling.Call<int, string>("column", 4 * 1024 * 1024));
+            answered = call.Wait(Patience);
+            Assert.IsFalse(ranAfter.IsSet, "the pool was starved while the call was made");
+        }
+        finally
+        {
+            release.Set();
+            _ = ThreadPool.SetMaxThreads(maxWorkers, maxIo);
+            _ = ThreadPool.SetMinThreads(minWorkers, minIo);
+        }
+
+        Assert.IsTrue(answered, "the call completed while the pool was starved");
+        Assert.AreEqual(4 * 1024 * 1024, (await call.WaitAsync(Patience)).Length);
     }
 
     // a frame that a failed write cut short leaves the other end waiting for the rest of it: the end that failed to write it closes the pipe, and the call

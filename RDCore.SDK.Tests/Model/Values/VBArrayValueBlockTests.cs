@@ -6,8 +6,9 @@ using RDCore.SDK.Model.Values.Intrinsic;
 namespace RDCore.Tests.Model.Values;
 
 /// <summary>
-/// The elements of an array of a fixed-width intrinsic type are bytes of one block: read and written as payloads without a cell, a cell made only when an
-/// element is read or given to a caller and kept, and copied, let, reset, forgotten and preserved over the bytes.
+/// The elements of an array of a fixed-width intrinsic type are bytes of one block: read and written as payloads without a cell, a cell made each time an
+/// element is read through one or given to a caller and not kept, every cell of an element reading every write of it, and copied, let, reset, forgotten
+/// and preserved over the bytes.
 /// </summary>
 [TestClass]
 [TestCategory("RD-VBAL §2.5 Runtime Values")]
@@ -72,24 +73,95 @@ public sealed class VBArrayValueBlockTests
     }
 
     [TestMethod]
-    public void AnElementsCell_IsKept_AndReadsAndWritesTheElementsBytes()
+    public void AnElementsCell_IsNotKept_AndReadsAndWritesTheElementsBytes()
     {
         var array = NewLongs(9);
         var cell = array.CellAt(2)!;
         Assert.IsInstanceOfType<BlockBytesCell>(cell);
-        Assert.AreSame(cell, array.GetElementHandle(2));
+        _ = array.GetElementHandle(3);
+        _ = array.ElementAt(4);
+        Assert.IsEmpty(array.MadeCells);
 
         Assert.IsTrue(array.TryWriteElementAt(2, RecordFieldEncoding.Int32, 11, 0));
         Assert.AreEqual(11, cell.Value.BoxedValue);
 
         ((IKnowledgeBinding)cell).Store(new VBLongValue(12).RuntimeValue, isKnown: true);
         Assert.AreEqual(12L, Payload(array, 2));
-        CollectionAssert.AreEqual(new[] { 2 }, array.MadeCells.Select(made => made.FlatIndex).ToArray());
+    }
+
+    // two cells of one element are one variable (MS-VBAL §5.3.1.11: a ByRef parameter is the variable it is given): each reads every write of the element,
+    // through the other, as a payload, let or rebound, after it has read the element once.
+    [TestMethod]
+    public void TwoCellsOfOneElement_EachReadEveryWriteOfIt()
+    {
+        var array = NewLongs(9);
+        var held = array.CellAt(3)!;
+        var other = (IKnowledgeBinding)array.GetElementHandle(3)!;
+        Assert.AreEqual(0, held.Value.BoxedValue, "the premise: the held cell has read the element");
+        Assert.AreEqual(0, other.Value.BoxedValue, "the premise: the other cell has read the element");
+
+        other.Store(new VBLongValue(5).RuntimeValue, isKnown: true);
+        Assert.AreEqual(5, held.Value.BoxedValue);
+        Assert.AreEqual(5, other.Value.BoxedValue);
+
+        Assert.IsTrue(array.TryWriteElementAt(3, RecordFieldEncoding.Int32, 6, 0));
+        Assert.AreEqual(6, held.Value.BoxedValue);
+
+        Assert.IsTrue(array.TryLetElementAt(3, new VBLongValue(7)));
+        Assert.AreEqual(7, held.Value.BoxedValue);
+
+        Assert.IsTrue(array.TrySetElementAt(3, new ValueBindingHandle(new VBLongValue(8).RuntimeValue)));
+        Assert.AreEqual(8, held.Value.BoxedValue);
+        Assert.AreEqual(8, other.Value.BoxedValue);
+    }
+
+    [TestMethod]
+    public void ACellOfAnElement_IsToldByItsArray_AndNotByACopyOrAnotherArray()
+    {
+        var array = NewLongs(9);
+        Assert.IsTrue(array.TryWriteElementAt(2, RecordFieldEncoding.Int32, 3, 0));
+        var cell = array.CellAt(2)!;
+        var copy = array.DataCopy();
+
+        Assert.IsTrue(array.IsCellOfAnElement(cell));
+        Assert.IsTrue(array.IsCellOfAnElement(array.GetElementHandle(7)!));
+        Assert.IsTrue((array with { }).IsCellOfAnElement(cell));
+        Assert.IsFalse(copy.IsCellOfAnElement(cell));
+        Assert.IsFalse(array.IsCellOfAnElement(copy.CellAt(2)!));
+        Assert.IsFalse(NewLongs(9).IsCellOfAnElement(cell));
+        Assert.IsFalse(array.IsCellOfAnElement(new ValueBindingHandle(new VBLongValue(3).RuntimeValue)));
+
+        // an element held in a cell keeps it: its cell is told by being one of the array's.
+        var strings = new VBFixedSizeArrayValue([(1, 3)], VBStringType.TypeInfo);
+        var kept = strings.CellAt(2)!;
+        Assert.IsTrue(strings.IsCellOfAnElement(kept));
+        Assert.IsFalse(strings.IsCellOfAnElement(strings.DataCopy().CellAt(2)!));
+    }
+
+    [TestMethod]
+    public void AnArrayAndItsViews_ShareTheirElements_AndACopyOrAnotherArrayDoesNot()
+    {
+        var array = NewLongs(9);
+        var view = array with { };
+
+        Assert.IsTrue(array.SharesElementsWith(array));
+        Assert.IsTrue(view.SharesElementsWith(array));
+        Assert.IsTrue(array.SharesElementsWith(view));
+        Assert.IsFalse(array.DataCopy().SharesElementsWith(array));
+        Assert.IsFalse(NewLongs(9).SharesElementsWith(array));
+        Assert.IsFalse(new VBResizableArrayValue([], VBLongType.TypeInfo).SharesElementsWith(new VBResizableArrayValue([], VBLongType.TypeInfo)));
+
+        // a view given a cell of its own for an element holds the array's elements too.
+        var strings = new VBFixedSizeArrayValue([(0, 2)], VBStringType.TypeInfo);
+        var rebound = strings with { };
+        Assert.IsTrue(rebound.TrySetElementAt(0, new ValueBindingHandle(new VBStringValue("x").RuntimeValue)));
+        Assert.AreNotSame(strings.CellAt(0), rebound.CellAt(0), "the premise: the view's element 0 has a cell of its own");
+        Assert.IsTrue(rebound.SharesElementsWith(strings));
     }
 
     // an element held as bytes is written where it is: a binding given it is written, not kept, and the cell made before reads it.
     [TestMethod]
-    public void AnElementGivenABinding_IsWrittenWhatItHolds_AndKeepsItsCell()
+    public void AnElementGivenABinding_IsWrittenWhatItHolds_WhichACellMadeBeforeReads()
     {
         var array = NewLongs(9);
         var cell = array.CellAt(1)!;
@@ -98,7 +170,7 @@ public sealed class VBArrayValueBlockTests
         Assert.IsTrue(array.TrySetElementAt(1, binding));
         Assert.IsTrue(array.TryLetElementAt(3, new VBLongValue(5)));
 
-        Assert.AreSame(cell, array.CellAt(1));
+        Assert.AreNotSame(binding, array.CellAt(1));
         Assert.AreEqual(9, cell.Value.BoxedValue);
         Assert.AreEqual(5L, Payload(array, 3));
     }
@@ -235,5 +307,137 @@ public sealed class VBArrayValueBlockTests
         Assert.AreSame(cell, resized.CellAt(1));
         Assert.AreEqual("kept", Read(resized, 1));
         Assert.IsFalse(resized.MadeCells.Any(made => ReferenceEquals(made.Cell, dropped)));
+    }
+
+    private static short Int16At(byte[] bytes, int index) => System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(index * 2));
+
+    [TestMethod]
+    public void TheBytesOfElementsNeverWritten_AreZeros_AndCopyingThemMakesNoCell()
+    {
+        var array = NewLongs(2);
+        var bytes = new byte[12];
+        bytes.AsSpan().Fill(0xAA);
+
+        Assert.IsTrue(array.TryCopyElementBytesTo(bytes));
+
+        CollectionAssert.AreEqual(new byte[12], bytes);
+        Assert.IsEmpty(array.MadeCells);
+    }
+
+    // MS-VBAL §5.4.2.4.1: the elements are in the order every flat index reads them, the first subscript varying fastest, one element's width apart.
+    [TestMethod]
+    public void TheBytesOfARankTwoArray_AreEachElementLittleEndian_TheFirstSubscriptVaryingFastest()
+    {
+        var array = new VBFixedSizeArrayValue([(0, 1), (1, 3)], VBIntegerType.TypeInfo);
+        foreach (var subscripts in array.Subscripts())
+        {
+            Assert.IsTrue(array.TryWriteElementAt(array.IndexOf(subscripts), RecordFieldEncoding.Int16, -(10 * subscripts[0] + subscripts[1]), 0));
+        }
+
+        var bytes = new byte[array.Length * RecordShape.WidthOf(RecordFieldEncoding.Int16)];
+        Assert.IsTrue(array.TryCopyElementBytesTo(bytes));
+
+        // (0, 1), (1, 1), (0, 2), (1, 2), (0, 3), (1, 3)
+        CollectionAssert.AreEqual(new short[] { -1, -11, -2, -12, -3, -13 }, Enumerable.Range(0, 6).Select(index => Int16At(bytes, index)).ToArray());
+    }
+
+    [TestMethod]
+    public void TheBytesLetIn_AreTheElements_WhichACellMadeBeforeReads_AndAreKnown()
+    {
+        var array = NewLongs(2);
+        var cell = array.CellAt(2)!;
+        array.ForgetElements();
+
+        Assert.IsTrue(array.TryLetElementBytesFrom([1, 0, 0, 0, 0xFE, 0xFF, 0xFF, 0xFF, 7, 1, 0, 0]));
+
+        Assert.AreEqual(1L, Payload(array, 0));
+        Assert.AreEqual(-2L, Payload(array, 1));
+        Assert.AreEqual(263, cell.Value.BoxedValue);
+        Assert.IsFalse(array.MadeCells.Any(), "an element held as bytes keeps no cell");
+        Assert.IsTrue(array.IsCellOfAnElement(cell));
+        Assert.IsTrue(IsKnown(array, 0) && IsKnown(array, 1) && IsKnown(array, 2));
+    }
+
+    [TestMethod]
+    public void TheBytesCopiedOutOfARankTwoArray_LetIntoAnother_GiveItTheSameElements()
+    {
+        var array = new VBFixedSizeArrayValue([(0, 1), (1, 3)], VBDoubleType.TypeInfo);
+        for (var index = 0; index < array.Length; index++)
+        {
+            Assert.IsTrue(array.TryWriteElementAt(index, RecordFieldEncoding.Double, 0, index + 0.25));
+        }
+
+        var bytes = new byte[array.Length * RecordShape.WidthOf(RecordFieldEncoding.Double)];
+        var other = new VBFixedSizeArrayValue([(0, 1), (1, 3)], VBDoubleType.TypeInfo);
+        Assert.IsTrue(array.TryCopyElementBytesTo(bytes));
+        Assert.IsTrue(other.TryLetElementBytesFrom(bytes));
+
+        for (var index = 0; index < other.Length; index++)
+        {
+            Assert.AreEqual(index + 0.25, Read(other, index));
+        }
+    }
+
+    // the bytes are let as given: a caller that wants a Boolean's -1 or 0 normalizes them first.
+    [TestMethod]
+    public void ABooleanElementLetBytesOfOne_HoldsOne()
+    {
+        var array = new VBFixedSizeArrayValue([(0, 1)], VBBooleanType.TypeInfo);
+
+        Assert.IsTrue(array.TryLetElementBytesFrom([0xFF, 0xFF, 1, 0]));
+
+        Assert.IsTrue(array.TryReadElementAt(0, RecordFieldEncoding.Boolean, out var first, out _));
+        Assert.IsTrue(array.TryReadElementAt(1, RecordFieldEncoding.Boolean, out var second, out _));
+        Assert.AreEqual(-1L, first);
+        Assert.AreEqual(1L, second);
+    }
+
+    [TestMethod]
+    public void TheBytesOfAnArrayOfNoElement_AreNone()
+    {
+        var array = new VBResizableArrayValue([], VBLongType.TypeInfo);
+
+        Assert.IsTrue(array.TryCopyElementBytesTo([]));
+        Assert.IsTrue(array.TryLetElementBytesFrom([]));
+        Assert.IsFalse(array.TryLetElementBytesFrom([0, 0, 0, 0]));
+    }
+
+    [TestMethod]
+    [DataRow(11, DisplayName = "one byte short")]
+    [DataRow(16, DisplayName = "one element too many")]
+    public void BytesNotTheLengthOfTheElements_AreNeitherCopiedNorLet(int length)
+    {
+        var array = NewLongs(2);
+        Assert.IsTrue(array.TryWriteElementAt(0, RecordFieldEncoding.Int32, 5, 0));
+        var bytes = new byte[length];
+        bytes.AsSpan().Fill(0xAA);
+
+        Assert.IsFalse(array.TryCopyElementBytesTo(bytes));
+        Assert.IsFalse(array.TryLetElementBytesFrom(bytes));
+
+        Assert.IsTrue(bytes.All(value => value == 0xAA));
+        Assert.AreEqual(5L, Payload(array, 0));
+    }
+
+    public static IEnumerable<object[]> ElementsHeldInCells =>
+    [
+        [VBStringType.TypeInfo],
+        [VBVariantType.TypeInfo],
+    ];
+
+    [TestMethod]
+    [DynamicData(nameof(ElementsHeldInCells))]
+    public void TheElementsOfAnArrayHeldInCells_AreNeitherCopiedNorLetAsBytes(VBType type)
+    {
+        var array = new VBFixedSizeArrayValue([(0, 1)], type);
+        var bytes = new byte[2 * RecordShape.WidthOf(RecordFieldEncoding.Int32)];
+
+        Assert.AreEqual(RecordFieldEncoding.None, array.ElementEncoding, "the premise: the elements are held in cells");
+        Assert.IsFalse(array.TryCopyElementBytesTo(bytes));
+        Assert.IsFalse(array.TryLetElementBytesFrom(bytes));
+        // an element held in a cell is 0 bytes wide (RecordShape.WidthOf), so no bytes are Length times that width and still refused
+        Assert.IsFalse(array.TryCopyElementBytesTo([]));
+        Assert.IsFalse(array.TryLetElementBytesFrom([]));
+        Assert.IsEmpty(array.MadeCells);
     }
 }
