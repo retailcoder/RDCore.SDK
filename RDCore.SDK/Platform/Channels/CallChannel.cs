@@ -74,6 +74,9 @@ public sealed class CallChannel : IDisposable
     // 1 while a thread of the channel is in a read of the input, or a write of the output: what closing the channel has to end (EndWhatWaits).
     private int _inRead;
     private int _inWrite;
+
+    // whether the output is written through its asynchronous write, which disposing it ends (WriteSlice): a pipe, on Linux and macOS.
+    private readonly bool _writesAsync;
     private int _idle;
     private bool _started;
     private long _lastCall;
@@ -201,11 +204,17 @@ public sealed class CallChannel : IDisposable
     /// ⚠️ On Windows, one duplex pipe opened for synchronous I/O, given as both streams, deadlocks the channel: a write waits behind the read that waits
     /// on the same handle for the other end, whose own write waits the same way.
     /// </para>
+    /// <para>
+    /// On Linux and macOS, the channel writes a pipe given as <paramref name="output"/> through its asynchronous write, and its thread waits for the
+    /// write to complete: a write that waits for the other end to read then waits where disposing the channel ends it. On macOS, disposing a pipe does
+    /// not end a synchronous write that waits.
+    /// </para>
     /// </remarks>
     public CallChannel(Stream input, Stream output)
     {
         _input = input;
         _output = output;
+        _writesAsync = !OperatingSystem.IsWindows() && output is PipeStream;
 
         // a frame is read as one read of what has arrived, rather than one for its length and another for the rest: each read of a pipe costs a wait of its own.
         _reading = new BufferedStream(input, 64 * 1024);
@@ -327,7 +336,7 @@ public sealed class CallChannel : IDisposable
             {
                 for (var written = 0; written < frame.Length; written += Slice)
                 {
-                    _output.Write(frame, written, Math.Min(Slice, frame.Length - written));
+                    WriteSlice(frame.AsMemory(written, Math.Min(Slice, frame.Length - written)));
                 }
 
                 _output.Flush();
@@ -336,6 +345,29 @@ public sealed class CallChannel : IDisposable
             {
                 Leave(ref _inWrite);
             }
+        }
+    }
+
+    // On Linux and macOS, a pipe is a socket, opened blocking, and a synchronous write that waits for the other end to read waits in the system: on
+    // macOS, neither the write nor the pipe's disposal ends until the other end reads or goes. The pipe's asynchronous write sets its
+    // socket non-blocking the first time, and a write that has to wait then waits in .NET, which disposing the pipe ends: it fails, with an
+    // OperationCanceledException. A write that does not wait completes at once, as the synchronous write does.
+    private void WriteSlice(ReadOnlyMemory<byte> slice)
+    {
+        if (!_writesAsync)
+        {
+            _output.Write(slice.Span);
+            return;
+        }
+
+        var writing = _output.WriteAsync(slice);
+        if (writing.IsCompleted)
+        {
+            writing.GetAwaiter().GetResult();
+        }
+        else
+        {
+            writing.AsTask().GetAwaiter().GetResult();
         }
     }
 
@@ -521,8 +553,8 @@ public sealed class CallChannel : IDisposable
     // open until the call returns, which is when the other end writes, reads, closes or goes. On Windows, the I/O that waits on the channel's own pipes is
     // cancelled repeatedly until no thread of the channel waits there, for a second at most; past that, a thread that still waits is left to the other end's
     // going. A read of a pipe or a write that starts after the pipes are disposed fails at once, and the reader reads nothing more once the channel is
-    // closed, not even what its buffer holds: only a read or a write that had started can wait. On Linux and macOS, a pipe is a socket, and disposing it
-    // ends what waits on it.
+    // closed, not even what its buffer holds: only a read or a write that had started can wait. On Linux and macOS, disposing a pipe ends a read that
+    // waits on it, and a write that waits on it is an asynchronous one, which disposing the pipe ends too (WriteSlice).
     private void EndWhatWaits(SafePipeHandle? output, SafePipeHandle? input)
     {
         try
