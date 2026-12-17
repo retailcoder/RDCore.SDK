@@ -429,7 +429,7 @@ public abstract record class VBArrayValue : VBTypedValue
     /// </remarks>
     /// <param name="flatIndex">From 0 to <see cref="Length"/> - 1, in the order <see cref="ElementAt"/> reads the elements.</param>
     /// <param name="type">The type of the value: <c>Byte</c>, <c>Integer</c>, <c>Boolean</c>, <c>Long</c>, <c>LongLong</c>, <c>Single</c>, <c>Double</c>,
-    /// <c>Currency</c> or <c>Date</c>.</param>
+    /// <c>Currency</c> or <c>Date</c>, as its shared instance (<see cref="VBLongType.TypeInfo"/>).</param>
     /// <param name="bits">The value: an integer, a <c>Boolean</c> as its -1 or 0 and a <c>Currency</c> as its ten-thousandths; a <c>Single</c>, a
     /// <c>Double</c> or the serial of a <c>Date</c> as the bits of a <c>Double</c> (<see cref="BitConverter.DoubleToInt64Bits"/>).</param>
     /// <returns><see langword="false"/> when nothing is written: there is no element at the index, it has a cell, the array is not one of <c>Variant</c>s, or
@@ -1109,19 +1109,32 @@ public abstract record class VBArrayValue : VBTypedValue
             return true;
         }
 
-        // whether a Variant's element that holds a value of a type is held in place: the next one of that type is, with no look at it. A LongPtr or an
-        // enumeration is held by a Variant as the type it is an alias of, which the caller gives.
+        // the types whose values a Variant's element is held in place as, the most common first.
+        private static readonly VBType[] HeldInPlace =
+        [
+            VBDoubleType.TypeInfo, VBLongType.TypeInfo, VBIntegerType.TypeInfo, VBDateType.TypeInfo, VBCurrencyType.TypeInfo, VBBooleanType.TypeInfo,
+            VBSingleType.TypeInfo, VBByteType.TypeInfo, VBLongLongType.TypeInfo,
+        ];
+
+        // whether a Variant's element that holds a value of a type is held in place: the next one of that type is, with no look at it.
         private bool TryHoldInPlace(VBType type)
         {
-            if (itemType is not VBVariantType || elementDefault is not null || type is VBEnumType || !ReferenceEquals(IntrinsicVBTypes.AliasedTypeOf(type), type)
-                || RecordShape.EncodingOf(type) == RecordFieldEncoding.None)
+            if (itemType is not VBVariantType || elementDefault is not null)
             {
                 return false;
             }
 
-            Variants ??= new VariantElement[length];
-            _writtenType = type;
-            return true;
+            foreach (var held in HeldInPlace)
+            {
+                if (ReferenceEquals(held, type))
+                {
+                    Variants ??= new VariantElement[length];
+                    _writtenType = type;
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         public void ClearVariants() => (Variants, _writtenType) = (null, null);
