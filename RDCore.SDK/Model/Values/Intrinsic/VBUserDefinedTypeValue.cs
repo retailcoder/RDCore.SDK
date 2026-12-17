@@ -743,7 +743,6 @@ public record class VBUserDefinedTypeValue : VBTypedValue
     {
         VBArrayValue array => array with { },
         // a variable's cell holds a reference, never the Nothing literal: a Set writes the object into this cell, and a cell that stayed a VBNothingValue would still be read as the literal
-        VBNothingValue nothing => new VBObjectValue(nothing.Value),
         { Handle: ValueBindingHandle } scalar => scalar.WithRuntimeValue(scalar.RuntimeValue),
         var other => other,
     };
