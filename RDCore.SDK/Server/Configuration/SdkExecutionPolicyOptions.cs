@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Microsoft.Extensions.Configuration;
 using RDCore.SDK.Runtime;
 
 namespace RDCore.SDK.Server.Configuration;
@@ -57,6 +58,28 @@ public record class SdkExecutionPolicyOptions
     /// Whether a session has a file system at all (<see cref="ExecutionPolicy.FileIO"/>).
     /// </summary>
     public SdkExecutionRuleOptions FileIO { get; set; } = new();
+
+    /// <summary>
+    /// The execution policy a platform settings file says, read the way the platform reads its own: only that file sets the policy
+    /// (<see cref="SettingReach.Platform"/>), so a program run elsewhere can obey the rules of the platform it runs under.
+    /// </summary>
+    /// <remarks>
+    /// A file that is not there gives a policy that allows everything (<see cref="ExecutionPolicy.Default"/>), and so does one that is not valid JSON: the
+    /// platform ignores a file it cannot parse, and so does this. What is wrong with a rule of a file that is read is in <paramref name="issues"/>
+    /// (<see cref="ToPolicy(out IReadOnlyList{ExecutionPolicyIssue})"/>). The file is read once, when this is called.
+    /// </remarks>
+    /// <param name="settingsPath">The path of the file (<see cref="Platform.IPlatformEnvironment.SettingsPath"/>).</param>
+    /// <param name="issues">The rules of the file that are wrong and ignored, each with what is wrong with it. Empty when nothing is wrong, or when there is
+    /// no file.</param>
+    /// <returns>The policy.</returns>
+    public static ExecutionPolicy ReadFrom(string settingsPath, out IReadOnlyList<ExecutionPolicyIssue> issues)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(settingsPath);
+        var bound = new SdkAppOptions();
+        new ConfigurationBuilder().AddPlatformSettings(settingsPath, SettingsSchema.Platform).Build()
+            .GetSection(SettingsSchema.Root).Bind(bound);
+        return bound.Environment.ExecutionPolicy.ToPolicy(out issues);
+    }
 
     /// <summary>
     /// The policy these options say, without what is wrong with them: the rules of libraries and members that are ignored are left out as
