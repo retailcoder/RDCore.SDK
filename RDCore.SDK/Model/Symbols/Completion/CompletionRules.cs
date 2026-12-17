@@ -78,14 +78,14 @@ public static class CompletionRules
     /// </summary>
     /// <remarks>
     /// <para>
-    /// A client that opens a list when a space is typed can open it here and nowhere else the list is not an interruption: a statement that may end at the space
-    /// (<c>Dim x </c>, <c>Do </c>, <c>End </c>) must not get one, since a client takes the selected item when the line is ended; and a space where a new name is
-    /// written (<c>Dim </c>, <c>Sub </c>), or where any name can be (<c>x = </c>, <c>If </c>), would be offered the whole list at every space.
+    /// A client can open its list by itself when a space is typed here. Anywhere else the list would be in the way. Where the statement may end (<c>Dim x </c>,
+    /// <c>Do </c>, <c>End </c>), ending the line would take the selected item. A new name (<c>Dim </c>, <c>Sub </c>) has nothing to offer, and where any name can
+    /// be written (<c>x = </c>, <c>If </c>), the whole list would open at every space.
     /// </para>
     /// <para>
-    /// It reads <see cref="CompletionSite.Tokens"/> only, so it is asked before any workspace is composed. What is offered at each site is what
-    /// <see cref="At"/> answers; this does not change it. It is <see langword="false"/> for a name that is being written (<see cref="CompletionSite.Prefix"/>),
-    /// for a member, and where nothing is offered.
+    /// It reads <paramref name="site"/> only, so it can be asked before any workspace is composed; <see cref="At"/> says what is offered there. It is
+    /// <see langword="false"/> for a name that is being written (<see cref="CompletionSite.Prefix"/>), for a member or a qualified type name, and after the
+    /// <c>As</c> of an <c>Open</c> or a <c>Name</c> statement, where a file number or a file name comes.
     /// </para>
     /// </remarks>
     /// <param name="site">What is being written, read off the line before the cursor (<see cref="CompletionSite.Read(string)"/>).</param>
@@ -99,7 +99,7 @@ public static class CompletionRules
 
         if (site.Kind is CompletionSiteKind.Type or CompletionSiteKind.NewType)
         {
-            // `Open p For Output As ` and `Name a As ` go on with a file number or a file name, which is no type; `Name As ` is a field of a Type.
+            // `Open p For Output As ` and `Name a As ` go on with a file number or a file name, which is not a type; `Name As ` is a field of a Type.
             return site.Tokens is not [var first, _, _, ..] || !(first.Is("Open") || first.Is("Name"));
         }
 
