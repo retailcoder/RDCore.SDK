@@ -72,6 +72,67 @@ public static class CompletionRules
         return Statement(tree, resolver, origin, site, tokens, placement, language, snippets) ?? Expression(tree, resolver, origin, site, tokens, language);
     }
 
+    /// <summary>
+    /// Whether the statement being written cannot end where it is, and goes on with one of a short list of words or names: the type after an <c>As</c> or a
+    /// <c>New</c>, the word after an <c>Exit</c>, an <c>On Error</c>, an <c>Option</c>, the label after a <c>GoTo</c>, and the like.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A client that opens a list when a space is typed can open it here and nowhere else the list is not an interruption: a statement that may end at the space
+    /// (<c>Dim x </c>, <c>Do </c>, <c>End </c>) must not get one, since a client takes the selected item when the line is ended; and a space where a new name is
+    /// written (<c>Dim </c>, <c>Sub </c>), or where any name can be (<c>x = </c>, <c>If </c>), would be offered the whole list at every space.
+    /// </para>
+    /// <para>
+    /// It reads <see cref="CompletionSite.Tokens"/> only, so it is asked before any workspace is composed. What is offered at each site is what
+    /// <see cref="At"/> answers; this does not change it. It is <see langword="false"/> for a name that is being written (<see cref="CompletionSite.Prefix"/>),
+    /// for a member, and where nothing is offered.
+    /// </para>
+    /// </remarks>
+    /// <param name="site">What is being written, read off the line before the cursor (<see cref="CompletionSite.Read(string)"/>).</param>
+    public static bool IsWordRequired(CompletionSite site)
+    {
+        if (site.Prefix.Length > 0)
+        {
+            return false;
+        }
+
+        if (site.Kind is CompletionSiteKind.Type or CompletionSiteKind.NewType)
+        {
+            return true;
+        }
+
+        if (site.Kind != CompletionSiteKind.Name)
+        {
+            return false;
+        }
+
+        var tokens = site.Tokens;
+        if (tokens.Count == 0)
+        {
+            return false;
+        }
+
+        var first = tokens[0];
+        var last = tokens[^1];
+        return tokens.Count switch
+        {
+            _ when first.Is("Open") => last.Is("For"),
+            _ when last.Is("Is") => tokens.Any(token => token.Is("TypeOf")),
+            1 => first.Is("Exit") || first.Is("GoTo") || first.Is("GoSub") || first.Is("Implements") || first.Is("RaiseEvent") || first.Is("Select") || first.Is("Option")
+                || first.Is("Property") || first.Is("Declare"),
+            2 => first.Is("Option") && (last.Is("Compare") || last.Is("Private"))
+                || first.Is("On") && last.Is("Error")
+                || first.Is("Declare") && last.Is("PtrSafe")
+                || IsModifier(first) && (last.Is("Property") || last.Is("Declare")),
+            3 => first.Is("On") && tokens[1].Is("Error") && (last.Is("GoTo") || last.Is("Resume"))
+                || first.Is("For") && tokens[1].Is("Each")
+                || IsModifier(first) && tokens[1].Is("Declare") && last.Is("PtrSafe"),
+            _ => false,
+        };
+    }
+
+    private static bool IsModifier(string word) => word.Is("Public") || word.Is("Private") || word.Is("Friend") || word.Is("Global") || word.Is("Static");
+
     // a declaration of the module's declarations section: what can be declared there, and nothing else is written there.
     private static IReadOnlyList<CompletionCandidate> DeclarationStart(CompletionPlacement placement, CompletionLanguage language, CompletionSnippets? snippets)
     {
