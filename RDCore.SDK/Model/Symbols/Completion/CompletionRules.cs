@@ -99,7 +99,8 @@ public static class CompletionRules
 
         if (site.Kind is CompletionSiteKind.Type or CompletionSiteKind.NewType)
         {
-            return true;
+            // `Open p For Output As ` and `Name a As ` go on with a file number or a file name, which is no type.
+            return !site.Tokens.Take(1).Any(first => first.Is("Open") || first.Is("Name"));
         }
 
         if (site.Kind != CompletionSiteKind.Name)
