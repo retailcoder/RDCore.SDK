@@ -10,6 +10,7 @@ public sealed class CompletionRulesTests
 {
     [TestMethod]
     [DataRow("Dim x As ")]
+    [DataRow("Name As ")]
     [DataRow("Private Sub Foo(ByVal a As ")]
     [DataRow("Set x = New ")]
     [DataRow("Exit ")]
@@ -75,6 +76,7 @@ public sealed class CompletionRulesTests
     [DataRow("Open p For Output As ")]
     [DataRow("x = 1: Open p For Output As ")]
     [DataRow("Name a As ")]
+    [DataRow("If x Is ")]
     public void IsWordRequired_IsFalse_ElsewhereAndWhereAWordIsBeingTyped(string line)
     {
         Assert.IsFalse(CompletionRules.IsWordRequired(CompletionSite.Read(line)), line);
