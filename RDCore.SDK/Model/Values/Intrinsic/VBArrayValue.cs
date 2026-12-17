@@ -1119,7 +1119,7 @@ public abstract record class VBArrayValue : VBTypedValue
         // whether a Variant's element that holds a value of a type is held in place: the next one of that type is, with no look at it.
         private bool TryHoldInPlace(VBType type)
         {
-            if (itemType is not VBVariantType || elementDefault is not null)
+            if (itemType is not VBVariantType)
             {
                 return false;
             }

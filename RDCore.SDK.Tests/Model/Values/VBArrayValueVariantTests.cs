@@ -15,10 +15,12 @@ namespace RDCore.Tests.Model.Values;
 [TestCategory("RD-VBAL §2.5 Runtime Values")]
 public sealed class VBArrayValueVariantTests
 {
-    // the cell the runtime would give an element, holding Empty.
-    private static ValueBindingHandle MakeCell() => new(new VBRuntimeVariantValue(VBVarType.VBEmpty, VBEmptyValue.Empty));
+    private ValueBindingHandle? _made;
 
-    private static VBResizableArrayValue NewArray(int uBound = 4) => new([(0, uBound)], VBVariantType.TypeInfo, elementCell: MakeCell);
+    // the cell the runtime would give an element, holding Empty.
+    private ValueBindingHandle MakeCell() => _made = new(new VBRuntimeVariantValue(VBVarType.VBEmpty, VBEmptyValue.Empty));
+
+    private VBResizableArrayValue NewArray(int uBound = 4) => new([(0, uBound)], VBVariantType.TypeInfo, elementCell: MakeCell);
 
     private static VBTypedValue Held(VBArrayValue array, int index) => ((VBRuntimeVariantValue)array.CellAt(index)!.Value).WrappedValue;
 
@@ -74,6 +76,7 @@ public sealed class VBArrayValueVariantTests
         Write(array, 1, 10);
         var cell = array.CellAt(1);
 
+        Assert.AreSame(_made, cell, "the cell is not the one the array was told to make");
         Assert.IsFalse(array.TryWriteVariantAt(1, VBLongType.TypeInfo, 11));
         Assert.IsNull(Read(array, 1));
         Assert.AreSame(cell, array.CellAt(1));
@@ -157,6 +160,21 @@ public sealed class VBArrayValueVariantTests
         CollectionAssert.AreEqual(new object[] { 10, 11, 13, 14 }, new[] { 0, 1, 3, 4 }.Select(index => Held(array, index).RuntimeValue.BoxedValue).ToArray());
     }
 
+    // two arrays none of whose elements has a cell.
+    [TestMethod]
+    public void AnArrayLetAnother_WithNoCell_HoldsItsValuesInPlace()
+    {
+        var (array, source) = (NewArray(), NewArray());
+        Write(array, 0, 1);
+        Write(source, 1, 11);
+
+        Assert.IsTrue(array.TryLetFrom(source));
+
+        Assert.IsNull(Read(array, 0));
+        Assert.AreEqual(11, Read(array, 1));
+        Assert.IsEmpty(array.MadeCells);
+    }
+
     [TestMethod]
     public void AnArrayReset_HoldsEmptyInEachElement()
     {
@@ -167,6 +185,8 @@ public sealed class VBArrayValueVariantTests
 
         Assert.IsNull(Read(array, 0));
         Assert.IsInstanceOfType<VBEmptyValue>(Held(array, 0));
+        Write(array, 1, 2);
+        Assert.AreEqual(2, Read(array, 1));
     }
 
     // an element that may have been replaced is not known: it is no longer read in place. One written after that is.
