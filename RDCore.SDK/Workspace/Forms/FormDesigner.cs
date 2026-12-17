@@ -280,13 +280,13 @@ public static partial class FormDesigner
 
     /// <summary>
     /// What the form module <paramref name="source"/> declares, as <see cref="Read(string, ReadOnlyMemory{byte})"/> reads it, or <c>null</c> when it is not a
-    /// form module or its designer data cannot be read, which <paramref name="problem"/> then says.
+    /// form module. <paramref name="problem"/> says what could not be read.
     /// </summary>
     /// <remarks>
-    /// A UserForm whose companion file cannot be read (it is missing, the designer data is not where the module says, or it is corrupt) is still a form: the
-    /// descriptor holds what the module's text declares, its name, class and properties, with no controls and an empty <see cref="FormDescriptor.State"/>
-    /// (<see cref="FormDescriptor.IsMissingState"/>), and <paramref name="problem"/> says why. A designer block that is not terminated declares nothing:
-    /// the result is <see langword="null"/>, with its problem.
+    /// A UserForm whose designer data cannot be read (its companion file is missing, the data is not where the module says, or it is corrupt) is still a form:
+    /// the descriptor has the name, class and properties the module's text declares, with no controls and an empty <see cref="FormDescriptor.State"/>
+    /// (<see cref="FormDescriptor.IsMissingState"/>). A designer block that is not terminated declares nothing: the result is <see langword="null"/>, with
+    /// its problem.
     /// </remarks>
     /// <param name="source">The form module's source.</param>
     /// <param name="companion">The content of the module's companion file (<see cref="ReadCompanion"/>).</param>
@@ -299,13 +299,13 @@ public static partial class FormDesigner
 
     /// <summary>
     /// What the form module at <paramref name="modulePath"/> declares, as <see cref="Read(string?, string?, ReadOnlyMemory{byte})"/> reads it, or <c>null</c>
-    /// when it is not a form module or its designer data cannot be read, which <paramref name="problem"/> then says.
+    /// when it is not a form module. <paramref name="problem"/> says what could not be read.
     /// </summary>
     /// <remarks>
-    /// A UserForm whose companion file cannot be read (it is missing, the designer data is not where the module says, or it is corrupt) is still a form: the
-    /// descriptor holds what the module's text declares, its name, class and properties, with no controls and an empty <see cref="FormDescriptor.State"/>
-    /// (<see cref="FormDescriptor.IsMissingState"/>), and <paramref name="problem"/> says why. A designer block that is not terminated declares nothing:
-    /// the result is <see langword="null"/>, with its problem.
+    /// A UserForm whose designer data cannot be read (its companion file is missing, the data is not where the module says, or it is corrupt) is still a form:
+    /// the descriptor has the name, class and properties the module's text declares, with no controls and an empty <see cref="FormDescriptor.State"/>
+    /// (<see cref="FormDescriptor.IsMissingState"/>). A designer block that is not terminated declares nothing: the result is <see langword="null"/>, with
+    /// its problem, as it is for an RDForms form whose document cannot be read.
     /// </remarks>
     /// <param name="modulePath">The path or relative URI of the module's file, or <see langword="null"/> for a module that has no file.</param>
     /// <param name="source">The form module's source.</param>
