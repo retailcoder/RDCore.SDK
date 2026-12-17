@@ -129,12 +129,27 @@ public sealed class VBArrayValueVariantTests
         var smaller = NewArray(2);
         Assert.IsTrue(smaller.TryPreserveFrom(array));
         Assert.AreEqual(1, Read(smaller, 0));
+        Write(smaller, 0, 9);
+        Assert.AreEqual(1, Read(array, 0));
         Assert.AreSame(cell, smaller.CellAt(1));
 
         var larger = NewArray(9);
         Assert.IsTrue(larger.TryPreserveFrom(array));
         Assert.AreEqual(5, Read(larger, 4));
         Assert.IsNull(Read(larger, 9));
+    }
+
+    // a macro's first write to such an array: 1, then 1.5. The element holds the type last written, not the first.
+    [TestMethod]
+    public void AnElementWrittenAnotherType_HoldsThatType()
+    {
+        var array = NewArray();
+        Write(array, 0, 1);
+
+        Assert.IsTrue(array.TryWriteVariantAt(0, VBDoubleType.TypeInfo, BitConverter.DoubleToInt64Bits(1.5)));
+        Assert.IsTrue(array.TryReadVariantAt(0, out var type, out _));
+        Assert.AreSame(VBDoubleType.TypeInfo, type);
+        Assert.AreEqual(1.5, Held(array, 0).RuntimeValue.BoxedValue);
     }
 
     // each way an element and the one it is let can be held: in place, in a cell, or never assigned.
