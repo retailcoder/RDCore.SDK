@@ -130,8 +130,53 @@ public sealed class RecordShape
         return -1;
     }
 
+    /// <summary>
+    /// Reads the field at <paramref name="place"/> of a record of this shape, given the record's bytes, as
+    /// <see cref="VBUserDefinedTypeValue.TryReadBytesField"/> reads one of a record: what holds a record as its bytes alone reads it with no record made.
+    /// </summary>
+    /// <param name="record">The bytes of the record, <see cref="ByteSize"/> of them at least.</param>
+    /// <param name="place">The field's place in the record (<see cref="PlaceOf"/>).</param>
+    /// <param name="encoding">How the field's value is encoded, which the caller expects.</param>
+    /// <param name="integral">The payload of an encoding of an integer, a <c>Boolean</c> or a <c>Currency</c>.</param>
+    /// <param name="floating">The payload of an encoding of a <c>Single</c> or a <c>Double</c>.</param>
+    /// <returns><see langword="false"/> when there is no field there, or it is not held as bytes encoded as <paramref name="encoding"/>.</returns>
+    public bool TryReadBytes(ReadOnlySpan<byte> record, int place, RecordFieldEncoding encoding, out long integral, out double floating)
+    {
+        if (!IsBytesAt(place, encoding, out var offset))
+        {
+            (integral, floating) = (0, 0);
+            return false;
+        }
+
+        BlockBytesCell.Read(record[offset..], encoding, out integral, out floating);
+        return true;
+    }
+
+    /// <summary>
+    /// Writes a payload to the field at <paramref name="place"/> of a record of this shape, given the record's bytes, as
+    /// <see cref="VBUserDefinedTypeValue.TryWriteBytesField"/> writes one of a record.
+    /// </summary>
+    /// <param name="record">The bytes of the record, <see cref="ByteSize"/> of them at least.</param>
+    /// <param name="place">The field's place in the record (<see cref="PlaceOf"/>).</param>
+    /// <param name="encoding">How the field's value is encoded, which the caller expects.</param>
+    /// <param name="integral">The payload of an encoding of an integer, a <c>Boolean</c> or a <c>Currency</c>.</param>
+    /// <param name="floating">The payload of an encoding of a <c>Single</c> or a <c>Double</c>.</param>
+    /// <returns><see langword="false"/> when there is no field there, or it is not held as bytes encoded as <paramref name="encoding"/>: nothing is
+    /// written.</returns>
+    /// <exception cref="OverflowException"><paramref name="integral"/> is out of the range of <paramref name="encoding"/>.</exception>
+    public bool TryWriteBytes(Span<byte> record, int place, RecordFieldEncoding encoding, long integral, double floating)
+    {
+        if (!IsBytesAt(place, encoding, out var offset))
+        {
+            return false;
+        }
+
+        BlockBytesCell.Write(record[offset..], encoding, integral, floating);
+        return true;
+    }
+
     // the offset of the bytes field at place, when it is one encoded as encoding.
-    internal bool IsBytesAt(int place, RecordFieldEncoding encoding, out int offset)
+    private bool IsBytesAt(int place, RecordFieldEncoding encoding, out int offset)
     {
         offset = place >= 0 && place < _bytesAt.Length && encoding != RecordFieldEncoding.None && _bytesAt[place].Encoding == encoding
             ? _bytesAt[place].Offset
