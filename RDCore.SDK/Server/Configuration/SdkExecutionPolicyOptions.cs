@@ -60,18 +60,22 @@ public record class SdkExecutionPolicyOptions
     public SdkExecutionRuleOptions FileIO { get; set; } = new();
 
     /// <summary>
-    /// The execution policy a platform settings file says, read the way the platform reads its own: only that file sets the policy
-    /// (<see cref="SettingReach.Platform"/>), so a program run elsewhere can obey the rules of the platform it runs under.
+    /// The execution policy a platform settings file says, read the way the platform reads its own: for a host that runs a program under the policy of the
+    /// platform it is deployed with.
     /// </summary>
     /// <remarks>
-    /// A file that is not there gives a policy that allows everything (<see cref="ExecutionPolicy.Default"/>), and so does one that is not valid JSON: the
-    /// platform ignores a file it cannot parse, and so does this. What is wrong with a rule of a file that is read is in <paramref name="issues"/>
-    /// (<see cref="ToPolicy(out IReadOnlyList{ExecutionPolicyIssue})"/>). The file is read once, when this is called.
+    /// A file that is not there gives a policy that allows everything (<see cref="ExecutionPolicy.Default"/>). So does a file that cannot be read, such as one
+    /// that is not valid JSON, and nothing in <paramref name="issues"/> says so: a caller that needs to know checks the file itself. The file is read when this
+    /// is called, and a later change to it has no effect on the policy.
     /// </remarks>
-    /// <param name="settingsPath">The path of the file (<see cref="Platform.IPlatformEnvironment.SettingsPath"/>).</param>
-    /// <param name="issues">The rules of the file that are wrong and ignored, each with what is wrong with it. Empty when nothing is wrong, or when there is
-    /// no file.</param>
+    /// <param name="settingsPath">The full path of the file (<see cref="Platform.IPlatformEnvironment.SettingsPath"/>). A relative path is resolved from the
+    /// application's base folder.</param>
+    /// <param name="issues">What is wrong with the rules of the file (<see cref="ToPolicy(out IReadOnlyList{ExecutionPolicyIssue})"/>). Empty when nothing is
+    /// wrong, and when the file is not there or cannot be read.</param>
     /// <returns>The policy.</returns>
+    /// <exception cref="ArgumentException"><paramref name="settingsPath"/> is empty.</exception>
+    /// <exception cref="InvalidOperationException">A setting of the file has a value that is not of its type, such as a <c>Mode</c> that is not an
+    /// <see cref="ExecutionPolicyMode"/>.</exception>
     public static ExecutionPolicy ReadFrom(string settingsPath, out IReadOnlyList<ExecutionPolicyIssue> issues)
     {
         ArgumentException.ThrowIfNullOrEmpty(settingsPath);
