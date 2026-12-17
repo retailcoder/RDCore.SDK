@@ -91,7 +91,8 @@ public static class CompletionRules
     /// <param name="site">What is being written, read off the line before the cursor (<see cref="CompletionSite.Read(string)"/>).</param>
     public static bool IsWordRequired(CompletionSite site)
     {
-        if (site.Prefix.Length > 0)
+        // a name is being typed, or is after a `.`: the list is asked for by the letters typed, or by the `.`.
+        if (site.Prefix.Length > 0 || site.Qualifier.Length > 0)
         {
             return false;
         }

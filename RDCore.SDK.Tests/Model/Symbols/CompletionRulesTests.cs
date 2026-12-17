@@ -71,6 +71,7 @@ public sealed class CompletionRulesTests
     [DataRow("Dim x As ' ")]
     [DataRow("x.")]
     [DataRow("Dim x As VBA.")]
+    [DataRow("Set x = New VBA.")]
     public void IsWordRequired_IsFalse_ElsewhereAndWhereAWordIsBeingTyped(string line)
     {
         Assert.IsFalse(CompletionRules.IsWordRequired(CompletionSite.Read(line)), line);
