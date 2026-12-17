@@ -120,7 +120,8 @@ public abstract record class VBArrayValue : VBTypedValue
     /// <remarks>
     /// Each element is a copy in a cell of its own, deep through what a <c>Variant</c> element holds, and the copy is bound to no storage: it is
     /// whichever variable it is assigned to that gives it an address. Elements held as bytes (<see cref="ElementEncoding"/>) are a copy of the bytes, and
-    /// of what is known of them, with no cell made.
+    /// of what is known of them, with no cell made. An element of an array of <c>Variant</c>s held in place (<see cref="TryReadVariantAt"/>) is held in
+    /// place in the copy.
     /// </remarks>
     public VBArrayValue DataCopy()
     {
@@ -431,7 +432,8 @@ public abstract record class VBArrayValue : VBTypedValue
     /// <param name="type">The type of the value: <c>Byte</c>, <c>Integer</c>, <c>Boolean</c>, <c>Long</c>, <c>LongLong</c>, <c>Single</c>, <c>Double</c>,
     /// <c>Currency</c> or <c>Date</c>, as its shared instance (<see cref="VBLongType.TypeInfo"/>).</param>
     /// <param name="bits">The value: an integer, a <c>Boolean</c> as its -1 or 0 and a <c>Currency</c> as its ten-thousandths; a <c>Single</c>, a
-    /// <c>Double</c> or the serial of a <c>Date</c> as the bits of a <c>Double</c> (<see cref="BitConverter.DoubleToInt64Bits"/>).</param>
+    /// <c>Double</c> or the serial of a <c>Date</c> as the bits of a <c>Double</c> (<see cref="BitConverter.DoubleToInt64Bits"/>). It is in the range of
+    /// <paramref name="type"/>, which is not checked here.</param>
     /// <returns><see langword="false"/> when nothing is written: there is no element at the index, it has a cell, the array is not one of <c>Variant</c>s, or
     /// <paramref name="type"/> is another type.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -513,9 +515,10 @@ public abstract record class VBArrayValue : VBTypedValue
     /// <paramref name="source"/>, and the kept elements are the first of either array. An element this array gains holds its type's default value.
     /// </para>
     /// <para>
-    /// Elements held as bytes are copied, with what is known of them, and no cell is made. Otherwise each cell made of a kept element becomes the cell of
-    /// this array's element; when the elements of <paramref name="source"/> that have no cell are not known, each kept element is given its cell, so that
-    /// what is not known of it is kept.
+    /// Elements held as bytes are copied, with what is known of them, and no cell is made, and so are the values an array of <c>Variant</c>s holds in place
+    /// (<see cref="TryReadVariantAt"/>). Otherwise each cell made of a kept element becomes the cell of this array's element; when the elements of
+    /// <paramref name="source"/> that have no cell are not known, each kept element that holds its type's default value is given its cell, so that what is
+    /// not known of it is kept.
     /// </para>
     /// </remarks>
     /// <param name="source">The array the <c>ReDim Preserve</c> resizes.</param>
@@ -671,7 +674,7 @@ public abstract record class VBArrayValue : VBTypedValue
     /// The most elements an array holds in RD-VBA: 16,777,216 (2<sup>24</sup>), in every dimension together.
     /// </summary>
     /// <remarks>
-    /// An element of an array of a type other than a fixed-width intrinsic one is a cell of its own (<see cref="IBindingHandle"/>), where an element of an
+    /// An element of an array of a type other than a fixed-width intrinsic one can be a cell of its own (<see cref="IBindingHandle"/>), where an element of an
     /// MS-VBA array is the bytes of its data type in one block of memory: MS-VBA (64-bit) allocates <c>ReDim b(2147483647) As Byte</c> as long as the
     /// memory is there, and RD-VBA refuses an array that size, of any element type, before making a cell or a byte of it. A <c>ReDim</c> of more elements
     /// is run-time error 7, <em>Out of memory</em> (<strong>RD-VBAL §5.4.3.3</strong>).
