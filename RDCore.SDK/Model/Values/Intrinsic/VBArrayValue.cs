@@ -9,6 +9,7 @@ using RDCore.SDK.Runtime.Shared;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace RDCore.SDK.Model.Values.Intrinsic;
 
@@ -344,6 +345,7 @@ public abstract record class VBArrayValue : VBTypedValue
     /// <param name="floating">The payload of an encoding of a <c>Single</c> or a <c>Double</c>.</param>
     /// <returns><see langword="false"/> when there is no element at the index, or the elements are not held as bytes encoded as
     /// <paramref name="encoding"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryReadElementAt(int flatIndex, RecordFieldEncoding encoding, out long integral, out double floating)
     {
         if (encoding == RecordFieldEncoding.None || encoding != _store.Encoding || flatIndex < 0 || flatIndex >= _length)
@@ -358,7 +360,8 @@ public abstract record class VBArrayValue : VBTypedValue
             return true;
         }
 
-        BlockBytesCell.Read(block.Bytes.AsSpan(flatIndex * _store.Width), encoding, out integral, out floating);
+        // the encoding is the store's: a caller that knows it when it is compiled reads the bytes with no look at it.
+        BlockBytesCell.Read(block.Bytes.AsSpan(flatIndex * RecordShape.WidthOf(encoding)), encoding, out integral, out floating);
         return true;
     }
 
@@ -377,6 +380,7 @@ public abstract record class VBArrayValue : VBTypedValue
     /// <returns><see langword="false"/> when there is no element at the index, or the elements are not held as bytes encoded as <paramref name="encoding"/>:
     /// nothing is written.</returns>
     /// <exception cref="OverflowException"><paramref name="integral"/> is out of the range of <paramref name="encoding"/>.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryWriteElementAt(int flatIndex, RecordFieldEncoding encoding, long integral, double floating)
     {
         if (encoding == RecordFieldEncoding.None || encoding != _store.Encoding || flatIndex < 0 || flatIndex >= _length)
@@ -385,7 +389,7 @@ public abstract record class VBArrayValue : VBTypedValue
         }
 
         var block = _store.Block;
-        BlockBytesCell.Write(block.Bytes.AsSpan(flatIndex * _store.Width), encoding, integral, floating);
+        BlockBytesCell.Write(block.Bytes.AsSpan(flatIndex * RecordShape.WidthOf(encoding)), encoding, integral, floating);
         block.Know(flatIndex, isKnown: true);
         block.Written();
         return true;
@@ -401,6 +405,7 @@ public abstract record class VBArrayValue : VBTypedValue
     /// <returns><see langword="false"/> when there is no element at the index, or it is not held in place: it has a cell (<see cref="CellAt"/>), it was never
     /// assigned, or the array is not one of <c>Variant</c>s. A value held in place is known, whatever the array is
     /// (<see cref="VBTypedValue.IsIndeterminate"/>).</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryReadVariantAt(int flatIndex, [NotNullWhen(true)] out VBType? type, out long bits)
     {
         if (_store.Variants is { } variants && (uint)flatIndex < (uint)variants.Length && _own?[flatIndex] is null)
@@ -429,6 +434,7 @@ public abstract record class VBArrayValue : VBTypedValue
     /// <c>Double</c> or the serial of a <c>Date</c> as the bits of a <c>Double</c> (<see cref="BitConverter.DoubleToInt64Bits"/>).</param>
     /// <returns><see langword="false"/> when nothing is written: there is no element at the index, it has a cell, the array is not one of <c>Variant</c>s, or
     /// <paramref name="type"/> is another type.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryWriteVariantAt(int flatIndex, VBType type, long bits)
         => (uint)flatIndex < (uint)_length && MadeCell(flatIndex) is null && _store.TryWriteVariant(flatIndex, type, bits);
 
@@ -1068,7 +1074,9 @@ public abstract record class VBArrayValue : VBTypedValue
 
         // the block of the elements held as bytes, or of the records, made on first need: an array none of whose elements is written holds zero bytes, each
         // known.
-        public ValueBlock Block => _block ??= Records is { } shape ? new ValueBlock(shape, length) : new ValueBlock(length, Width);
+        public ValueBlock Block => _block ?? MakeBlock();
+
+        private ValueBlock MakeBlock() => _block = Records is { } shape ? new ValueBlock(shape, length) : new ValueBlock(length, Width);
 
         public ValueBlock? BlockOrNone => _block;
 
@@ -1078,26 +1086,20 @@ public abstract record class VBArrayValue : VBTypedValue
 
         public bool AnyVariant => Variants is not null;
 
-        // the last type written that a Variant's element is held in place as: an array's elements are mostly of one type.
+        // the last type written that a Variant's element is held in place as, where Variants is made: an array's elements are mostly of one type.
         private VBType? _writtenType;
 
         public bool IsVariantAt(int index) => Variants?[index].Type is not null;
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TryWriteVariant(int index, VBType type, long bits)
         {
-            if (!ReferenceEquals(type, _writtenType))
+            if (!ReferenceEquals(type, _writtenType) && !TryHoldInPlace(type))
             {
-                // a LongPtr or an enumeration is held by a Variant as the type it is an alias of, which the caller gives.
-                if (itemType is not VBVariantType || elementDefault is not null || type is VBEnumType || !ReferenceEquals(IntrinsicVBTypes.AliasedTypeOf(type), type)
-                    || RecordShape.EncodingOf(type) == RecordFieldEncoding.None)
-                {
-                    return false;
-                }
-
-                _writtenType = type;
+                return false;
             }
 
-            ref var element = ref (Variants ??= new VariantElement[length])[index];
+            ref var element = ref Variants![index];
             if (!ReferenceEquals(element.Type, type))
             {
                 element.Type = type;
@@ -1107,7 +1109,22 @@ public abstract record class VBArrayValue : VBTypedValue
             return true;
         }
 
-        public void ClearVariants() => Variants = null;
+        // whether a Variant's element that holds a value of a type is held in place: the next one of that type is, with no look at it. A LongPtr or an
+        // enumeration is held by a Variant as the type it is an alias of, which the caller gives.
+        private bool TryHoldInPlace(VBType type)
+        {
+            if (itemType is not VBVariantType || elementDefault is not null || type is VBEnumType || !ReferenceEquals(IntrinsicVBTypes.AliasedTypeOf(type), type)
+                || RecordShape.EncodingOf(type) == RecordFieldEncoding.None)
+            {
+                return false;
+            }
+
+            Variants ??= new VariantElement[length];
+            _writtenType = type;
+            return true;
+        }
+
+        public void ClearVariants() => (Variants, _writtenType) = (null, null);
 
         // the first elements held in place as those of another store are: only of a store none of whose elements was used.
         public void VariantsFrom(ElementStore source, int count)
