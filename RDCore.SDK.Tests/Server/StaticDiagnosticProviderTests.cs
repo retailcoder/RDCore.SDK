@@ -6,9 +6,9 @@ using RDCore.SDK.Server;
 namespace RDCore.Tests.Server;
 
 /// <summary>
-/// The <c>initialize</c> answer announces the diagnostic provider statically only to a client that cannot register it dynamically:
-/// for the other one, the registration that follows is the single announcement, and a second one makes the client list every finding twice.
-/// The answer is given with the provider already set, as OmniSharp leaves it when the workspace handler comes first, so the order of its hash set does not matter here.
+/// The <c>initialize</c> answer announces the diagnostic provider only to a client that does not register it dynamically: for one that does, the registration
+/// that follows is the single announcement, and a second one makes the client list every finding twice. The answer is given with the provider already set, as
+/// OmniSharp leaves it when the workspace handler comes first, so the order of its hash set does not matter here.
 /// </summary>
 [TestClass]
 public sealed class StaticDiagnosticProviderTests

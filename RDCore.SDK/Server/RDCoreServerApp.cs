@@ -753,12 +753,13 @@ public abstract class RDCoreServerApp(
     /// Removes the static <c>diagnosticProvider</c> from the answer of a client that registers document pulls dynamically.
     /// </summary>
     /// <remarks>
-    /// OmniSharp 0.19.9 takes the first handler with diagnostic options, and which one is first depends on the order of a hash set.
-    /// When it is the workspace handler, whose client capability has no dynamic registration, the answer announces the provider
-    /// and the registration that follows announces it again: the client makes two lists of findings, and pulls the workspace twice.
-    /// The dynamic registration says it all, <c>workspaceDiagnostics</c> included.
-    /// A client that does not register dynamically keeps the static announcement, the only one it gets.
+    /// OmniSharp 0.19.9 fills the answer from the first handler that has diagnostic options, and which one is first depends on the order of a hash set. When
+    /// it is the workspace handler, whose client capability has no dynamic registration, the answer announces the provider, and the registration of the
+    /// document handler that follows announces it again: the client makes two lists of findings, and pulls the workspace twice. That registration has the same
+    /// options, <c>workspaceDiagnostics</c> included. A client that does not register dynamically keeps the static announcement, the only one it gets.
     /// </remarks>
+    /// <param name="request">What the client sent, with its capabilities.</param>
+    /// <param name="response">The answer, changed in place.</param>
     internal static void WithholdStaticDiagnosticProvider(InitializeParams request, InitializeResult response)
     {
         if (request.Capabilities?.TextDocument?.Diagnostic.Value?.DynamicRegistration == true)
