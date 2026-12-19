@@ -21,8 +21,8 @@ public sealed class NearMissesTests
 
     [TestMethod]
     [DataRow("Zzzzzzzzz", DisplayName = "a name nothing is near")]
-    [DataRow("Scripts", DisplayName = "a name three edits from one, which a name of seven characters does not allow")]
-    [DataRow("Excl2x", DisplayName = "more than one edit of a name of six characters")]
+    [DataRow("Scripts", DisplayName = "a name two edits from one, which a name of seven characters does not allow")]
+    [DataRow("Excl2x", DisplayName = "two edits of a name of six characters")]
     public void AFarName_HasNoNearMiss(string name)
         => Assert.AreEqual(0, NearMisses.Of(name, Libraries).Count);
 
