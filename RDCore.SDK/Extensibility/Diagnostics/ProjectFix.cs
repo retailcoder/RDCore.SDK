@@ -96,6 +96,18 @@ public enum ProjectChangeKind
     /// its <see cref="RDCoreModule.Super"/>.
     /// </summary>
     SetDocumentClass,
+
+    /// <summary>
+    /// The project no longer references the library or project named <see cref="ProjectChange.Library"/>: its reference is dropped from the project file's
+    /// <c>References</c>.
+    /// </summary>
+    RemoveReference,
+
+    /// <summary>
+    /// The project references the library <see cref="ProjectChange.Library"/> in place of the reference named <see cref="ProjectChange.Replaces"/>, which keeps
+    /// its place in the list of references.
+    /// </summary>
+    ReplaceReference,
 }
 
 /// <summary>
@@ -112,11 +124,19 @@ public sealed record class ProjectChange
     public ProjectChangeKind Kind { get; init; }
 
     /// <summary>
-    /// The name of the library the project is to reference (<see cref="ProjectChangeKind.AddReference"/>), as source code qualifies its types with it:
-    /// <c>Excel</c>. <see langword="null"/> for another change.
+    /// The name of the library the project is to reference (<see cref="ProjectChangeKind.AddReference"/>, <see cref="ProjectChangeKind.ReplaceReference"/>),
+    /// as source code qualifies its types with it: <c>Excel</c>; or the name of the reference the project is to drop
+    /// (<see cref="ProjectChangeKind.RemoveReference"/>), as the project file writes it. <see langword="null"/> for another change.
     /// </summary>
     [JsonProperty("library", NullValueHandling = NullValueHandling.Ignore)]
     public string? Library { get; init; }
+
+    /// <summary>
+    /// The name of the reference that <see cref="Library"/> takes the place of (<see cref="ProjectChangeKind.ReplaceReference"/>), as the project file writes
+    /// it. <see langword="null"/> for another change.
+    /// </summary>
+    [JsonProperty("replaces", NullValueHandling = NullValueHandling.Ignore)]
+    public string? Replaces { get; init; }
 
     /// <summary>
     /// The class of the host document the module is the code of (<see cref="ProjectChangeKind.SetDocumentClass"/>); <see langword="null"/> for another change.
@@ -143,6 +163,20 @@ public sealed record class ProjectChange
     public static ProjectChange SetDocumentClass(DocClassType documentClass) => new() { Kind = ProjectChangeKind.SetDocumentClass, DocumentClass = documentClass };
 
     /// <summary>
+    /// The project is to drop its reference to a library, or to another project of the workspace.
+    /// </summary>
+    /// <param name="reference">The name of the reference, as the project file writes it.</param>
+    public static ProjectChange RemoveReference(string reference) => new() { Kind = ProjectChangeKind.RemoveReference, Library = reference };
+
+    /// <summary>
+    /// The project is to reference a library in place of one of its references.
+    /// </summary>
+    /// <param name="replaced">The name of the reference that is replaced, as the project file writes it.</param>
+    /// <param name="library">The name of the library the project is to reference: <c>Scripting</c>.</param>
+    public static ProjectChange ReplaceReference(string replaced, string library)
+        => new() { Kind = ProjectChangeKind.ReplaceReference, Library = library, Replaces = replaced };
+
+    /// <summary>
     /// The project, with the change made.
     /// </summary>
     /// <remarks>
@@ -151,6 +185,16 @@ public sealed record class ProjectChange
     /// (<strong>MS-VBAL §4.1</strong>), so a name that one of them declares too keeps meaning theirs. The reference is to the type library the library's
     /// description was made from, by its identifier and version (<see cref="LibraryIdentity.Of"/>). A project that references a library of the name already is
     /// not changed. When no library description has the name, the change cannot be made.
+    /// </para>
+    /// <para>
+    /// A reference is dropped by its name, whatever its case, as the project file writes it (<see cref="ProjectChangeKind.RemoveReference"/>). A project that
+    /// does not reference it is not changed, and a reference the project cannot do without (<see cref="RDCoreReference.IsUnremovable"/>) cannot be dropped.
+    /// </para>
+    /// <para>
+    /// A reference is replaced in its place of the list (<see cref="ProjectChangeKind.ReplaceReference"/>), so that the library keeps the precedence the
+    /// reference had (<strong>MS-VBAL §4.1</strong>), and refers to the type library the library's description was made from, as an added one does. A
+    /// project that references the library already drops the reference alone; one that does not reference the replaced name is not changed. When no library
+    /// description has the library's name, or the replaced reference cannot be dropped, the change cannot be made.
     /// </para>
     /// <para>
     /// The module is the one the project lists at the path of the document, relative to the project's folder (<see cref="ProjectFile.Uri"/>), whichever
@@ -191,6 +235,48 @@ public sealed record class ProjectChange
             case ProjectChangeKind.RemoveModule:
                 return ListedModule(project, module) is { } removed ? project.WithoutModule(removed) : null;
 
+            case ProjectChangeKind.RemoveReference:
+                if (string.IsNullOrWhiteSpace(Library))
+                {
+                    return null;
+                }
+
+                return ReferenceNamed(project, Library) is not { } dropped ? project : dropped.IsUnremovable ? null : project.WithoutReference(dropped);
+
+            case ProjectChangeKind.ReplaceReference:
+                if (string.IsNullOrWhiteSpace(Library) || string.IsNullOrWhiteSpace(Replaces))
+                {
+                    return null;
+                }
+
+                if (ReferenceNamed(project, Replaces) is not { } replaced)
+                {
+                    return project;
+                }
+
+                if (replaced.IsUnremovable)
+                {
+                    return null;
+                }
+
+                if (project.ProjectInfo.References.Any(reference => !reference.Equals(replaced) && string.Equals(reference.Name, Library, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return project.WithoutReference(replaced);
+                }
+
+                if (!libraries.TryGet(Library, out var replacement))
+                {
+                    return null;
+                }
+
+                var replacementIdentity = LibraryIdentity.Of(replacement);
+                var taken = new RDCoreReference { Name = replacementIdentity.Name, Guid = replacementIdentity.Guid, Major = replacementIdentity.Major, Minor = replacementIdentity.Minor };
+                return project with
+                {
+                    ProjectInfo = project.ProjectInfo with { References = [.. project.ProjectInfo.References.Select(reference => reference.Equals(replaced) ? taken : reference)] },
+                    IsDirty = true,
+                };
+
             case ProjectChangeKind.SetDocumentClass:
                 if (DocumentClass is not { } documentClass || ListedModule(project, module) is not { } listed)
                 {
@@ -212,6 +298,10 @@ public sealed record class ProjectChange
                 return null;
         }
     }
+
+    // the first reference of the project of a name, whatever its case.
+    private static RDCoreReference? ReferenceNamed(ProjectFile project, string name)
+        => project.ProjectInfo.References.FirstOrDefault(reference => string.Equals(reference.Name, name, StringComparison.OrdinalIgnoreCase));
 
     // the module the project lists at the document's path: a project file written on one platform is read on another, so either separator is a separator.
     private static RDCoreModule? ListedModule(ProjectFile project, Uri module)
@@ -250,9 +340,13 @@ public static class ProjectFixText
     {
         ArgumentNullException.ThrowIfNull(change);
         culture ??= CultureInfo.CurrentUICulture;
-        var (key, subject) = change.Kind is ProjectChangeKind.AddReference
-            ? ("ProjectFix_Refused_AddReference", change.Library ?? string.Empty)
-            : ("ProjectFix_Refused_Module", module);
-        return string.Format(culture, Messages.GetString(key, culture) ?? key, subject);
+        var (key, subject, other) = change.Kind switch
+        {
+            ProjectChangeKind.AddReference => ("ProjectFix_Refused_AddReference", change.Library, null),
+            ProjectChangeKind.RemoveReference => ("ProjectFix_Refused_RemoveReference", change.Library, null),
+            ProjectChangeKind.ReplaceReference => ("ProjectFix_Refused_ReplaceReference", change.Library, change.Replaces),
+            _ => ("ProjectFix_Refused_Module", module, null),
+        };
+        return string.Format(culture, Messages.GetString(key, culture) ?? key, subject ?? string.Empty, other ?? string.Empty);
     }
 }
