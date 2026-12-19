@@ -166,6 +166,33 @@ public sealed class ProjectReferenceFixTests
     }
 
     [TestMethod]
+    public void TheAlternativeProjectFixes_AreReadBack_AfterTheFirst_InTheirOrder()
+    {
+        var fixes = new DiagnosticFixes
+        {
+            Project = new ProjectFix { Title = "Use Scripting", Changes = [ProjectChange.ReplaceReference("Scriptng", "Scripting")] },
+            ProjectAlternatives = [new ProjectFix { Title = "Remove the reference", Changes = [ProjectChange.RemoveReference("Scriptng")], ChangesBehavior = true }],
+        };
+
+        var read = DiagnosticFixes.Of(new OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic { Message = "finding", Data = fixes.ToData() });
+
+        Assert.AreEqual("Use Scripting", read!.Project!.Title);
+        Assert.AreEqual("Remove the reference", read.ProjectAlternatives.Single().Title);
+        Assert.IsTrue(read.ProjectAlternatives.Single().ChangesBehavior);
+        Assert.AreEqual(ProjectChange.RemoveReference("Scriptng"), read.ProjectAlternatives.Single().Changes.Single());
+    }
+
+    [TestMethod]
+    public void AFixWithNoAlternativeProjectFix_WritesNone_AndAFixOfAlternativesAlone_IsStillRead()
+    {
+        var plain = new DiagnosticFixes { Project = new ProjectFix { Changes = [ProjectChange.RemoveReference("Scriptng")] } }.ToData();
+        var alone = new DiagnosticFixes { ProjectAlternatives = [new ProjectFix { Changes = [ProjectChange.RemoveReference("Scriptng")] }] }.ToData();
+
+        Assert.IsNull(plain["projectAlternatives"]);
+        Assert.AreEqual(1, DiagnosticFixes.Of(new OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic { Message = "finding", Data = alone })!.ProjectAlternatives.Count);
+    }
+
+    [TestMethod]
     [DataRow("en", "The project cannot drop its reference to 'Core': the project cannot do without it.")]
     [DataRow("fr", "Le projet ne peut pas abandonner sa référence à « Core » : il ne peut pas s'en passer.")]
     public void WhyAReferenceIsNotDropped_NamesIt_InTheLanguageOfTheReader(string language, string expected)
