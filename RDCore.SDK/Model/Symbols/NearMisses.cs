@@ -24,7 +24,7 @@ public static class NearMisses
     /// </summary>
     /// <param name="length">The length of the name that is not known, in UTF-16 code units.</param>
     /// <returns>0 for a length of 2 or less, 1 up to 7, 2 up to 11, and 3 beyond.</returns>
-    public static int AllowedEdits(int length) => length switch
+    internal static int AllowedEdits(int length) => length switch
     {
         <= 2 => 0,
         <= 7 => 1,
