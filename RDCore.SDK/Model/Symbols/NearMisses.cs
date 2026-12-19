@@ -6,8 +6,8 @@ namespace RDCore.SDK.Model.Symbols;
 /// <remarks>
 /// <para>
 /// A name is a near miss of another when the two differ by a few edits: a character added, left out or changed, or two neighbouring characters swapped. The
-/// letter case does not count as an edit, as it does not in VBA. The number of edits a name allows grows with its length, so that a short name is not taken
-/// for any other:
+/// letter case does not count as an edit, as it does not in VBA, and is compared without regard to the culture. The number of edits allowed grows with the
+/// length of the name that is not known, counted in UTF-16 code units, so that a short name is not taken for any other:
 /// </para>
 /// <list type="table">
 /// <listheader><term>Length of the name</term><description>Edits allowed</description></listheader>
@@ -20,9 +20,10 @@ namespace RDCore.SDK.Model.Symbols;
 public static class NearMisses
 {
     /// <summary>
-    /// The number of edits a name of that length allows: the distance up to which a candidate is a near miss of it.
+    /// The number of edits a name of that length allows: the distance up to which a candidate is a near miss of it, as the table of the type gives it.
     /// </summary>
-    /// <param name="length">The length of the name, in characters.</param>
+    /// <param name="length">The length of the name that is not known, in UTF-16 code units.</param>
+    /// <returns>0 for a length of 2 or less, 1 up to 7, 2 up to 11, and 3 beyond.</returns>
     public static int AllowedEdits(int length) => length switch
     {
         <= 2 => 0,
@@ -35,13 +36,14 @@ public static class NearMisses
     /// The candidates that are near misses of a name, the nearest first.
     /// </summary>
     /// <remarks>
-    /// A candidate that is the name itself, character for character, is left out: it is no miss. A candidate that differs from the name in letter case only
+    /// A candidate that is the name itself, character for character, is left out: it is not a miss. A candidate that differs from the name in letter case only
     /// is the nearest there is. Candidates that are as near as each other are in alphabetical order, ignoring letter case, and a candidate that is listed
-    /// twice, in any letter case, is listed once, as it was first given.
+    /// twice, in any letter case, is listed once, as it was first given. A blank candidate is never a near miss.
     /// </remarks>
     /// <param name="name">The name that is not known.</param>
     /// <param name="candidates">The names that are known.</param>
-    /// <returns>The near misses; none when the name is blank or no candidate is near it.</returns>
+    /// <returns>The near misses, as the candidates wrote them; an empty list when the name is blank or no candidate is near it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="candidates"/> is <see langword="null"/>.</exception>
     public static IReadOnlyList<string> Of(string name, IEnumerable<string> candidates)
     {
         ArgumentNullException.ThrowIfNull(name);

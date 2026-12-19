@@ -98,14 +98,13 @@ public enum ProjectChangeKind
     SetDocumentClass,
 
     /// <summary>
-    /// The project no longer references the library or project named <see cref="ProjectChange.Library"/>: its reference is dropped from the project file's
-    /// <c>References</c>.
+    /// The reference to the library or project named <see cref="ProjectChange.Library"/> is dropped from the project file's <c>References</c>.
     /// </summary>
     RemoveReference,
 
     /// <summary>
-    /// The project references the library <see cref="ProjectChange.Library"/> in place of the reference named <see cref="ProjectChange.Replaces"/>, which keeps
-    /// its place in the list of references.
+    /// The project references the library <see cref="ProjectChange.Library"/> in place of the reference named <see cref="ProjectChange.Replaces"/>: the library
+    /// takes the place of that reference in the list of references.
     /// </summary>
     ReplaceReference,
 }
@@ -166,6 +165,7 @@ public sealed record class ProjectChange
     /// The project is to drop its reference to a library, or to another project of the workspace.
     /// </summary>
     /// <param name="reference">The name of the reference, as the project file writes it.</param>
+    /// <returns>The change of kind <see cref="ProjectChangeKind.RemoveReference"/>, whose <see cref="Library"/> is the name.</returns>
     public static ProjectChange RemoveReference(string reference) => new() { Kind = ProjectChangeKind.RemoveReference, Library = reference };
 
     /// <summary>
@@ -173,6 +173,10 @@ public sealed record class ProjectChange
     /// </summary>
     /// <param name="replaced">The name of the reference that is replaced, as the project file writes it.</param>
     /// <param name="library">The name of the library the project is to reference: <c>Scripting</c>.</param>
+    /// <returns>
+    /// The change of kind <see cref="ProjectChangeKind.ReplaceReference"/>, whose <see cref="Library"/> is the library and whose <see cref="Replaces"/> is the
+    /// replaced name.
+    /// </returns>
     public static ProjectChange ReplaceReference(string replaced, string library)
         => new() { Kind = ProjectChangeKind.ReplaceReference, Library = library, Replaces = replaced };
 
@@ -187,14 +191,19 @@ public sealed record class ProjectChange
     /// not changed. When no library description has the name, the change cannot be made.
     /// </para>
     /// <para>
-    /// A reference is dropped by its name, whatever its case, as the project file writes it (<see cref="ProjectChangeKind.RemoveReference"/>). A project that
-    /// does not reference it is not changed, and a reference the project cannot do without (<see cref="RDCoreReference.IsUnremovable"/>) cannot be dropped.
+    /// A reference is dropped by its name, whatever its case, as the project file writes it (<see cref="ProjectChangeKind.RemoveReference"/>), with each
+    /// entry that repeats it exactly. A project that does not reference it is not changed, and a reference the project cannot do without
+    /// (<see cref="RDCoreReference.IsUnremovable"/>) cannot be dropped. The change cannot be made when the name is blank.
     /// </para>
     /// <para>
-    /// A reference is replaced in its place of the list (<see cref="ProjectChangeKind.ReplaceReference"/>), so that the library keeps the precedence the
-    /// reference had (<strong>MS-VBAL §4.1</strong>), and refers to the type library the library's description was made from, as an added one does. A
-    /// project that references the library already drops the reference alone; one that does not reference the replaced name is not changed. When no library
-    /// description has the library's name, or the replaced reference cannot be dropped, the change cannot be made.
+    /// A reference is replaced where it is in the list (<see cref="ProjectChangeKind.ReplaceReference"/>), so that the library has the precedence the
+    /// reference had (<strong>MS-VBAL §4.1</strong>). The new reference is made as an added one is: to the type library the library's description was made
+    /// from, named as the description names it, so that replacing <c>scripting</c> by <c>Scripting</c> rewrites the name in the case of the description. An
+    /// entry that repeats the replaced reference exactly is replaced too, and the library is then referenced once for each. A project that references the
+    /// library already, in another entry, needs no description of it: the replaced reference is dropped, and the library keeps its own place. A project that
+    /// does not reference the replaced name is not changed. The change cannot be made when the replaced reference cannot be dropped
+    /// (<see cref="RDCoreReference.IsUnremovable"/>), when a name is blank, or when the project does not reference the library and no library description
+    /// has its name.
     /// </para>
     /// <para>
     /// The module is the one the project lists at the path of the document, relative to the project's folder (<see cref="ProjectFile.Uri"/>), whichever
@@ -333,9 +342,14 @@ public static class ProjectFixText
     /// <summary>
     /// Why a change cannot be made (<see cref="ProjectChange.ApplyTo"/>).
     /// </summary>
+    /// <remarks>
+    /// The text names the library of an added, dropped or replacing reference (and the reference a library replaces), or the module for any other change.
+    /// </remarks>
     /// <param name="change">The change.</param>
-    /// <param name="module">The module the finding is in, as the user knows it: the path of its file.</param>
+    /// <param name="module">The module the finding is in, as the user knows it: the path of its file. Used for a change of the module only.</param>
     /// <param name="culture">The language of the reader; the current UI culture by default.</param>
+    /// <returns>The reason, in the language of the reader, which falls back to the English text when the culture has none.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="change"/> is <see langword="null"/>.</exception>
     public static string Refused(ProjectChange change, string module, CultureInfo? culture = null)
     {
         ArgumentNullException.ThrowIfNull(change);

@@ -48,10 +48,15 @@ public sealed record class DiagnosticFixes
     public ProjectFix? Project { get; init; }
 
     /// <summary>
-    /// The other changes of the project that fix the finding, which the language server offers as quick fixes of their own after <see cref="Project"/>: a
-    /// finding that has two ways to change the project, such as a reference that cannot be loaded, which is replaced by a library of a near name or dropped.
-    /// Empty when there are none. Only <see cref="Project"/> may be the preferred fix.
+    /// The other changes of the project that fix the finding, best first, which the language server offers as quick fixes of their own after
+    /// <see cref="Project"/>: a finding that has two ways to change the project, such as a reference that cannot be loaded, which is replaced by a library of
+    /// a near name or dropped. Empty when there are none.
     /// </summary>
+    /// <remarks>
+    /// The project fixes are <see cref="Project"/>, when there is one, then these in their order. The first of them is the one a client may apply without
+    /// showing it (<strong>LSP 3.17</strong> <c>CodeAction.isPreferred</c>), unless it changes what the code does (<see cref="ProjectFix.ChangesBehavior"/>);
+    /// no other one is.
+    /// </remarks>
     [JsonProperty("projectAlternatives")]
     public IReadOnlyList<ProjectFix> ProjectAlternatives { get; init; } = [];
 
