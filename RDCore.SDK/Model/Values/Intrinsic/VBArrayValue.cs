@@ -383,25 +383,26 @@ public abstract record class VBArrayValue : VBTypedValue
     // is in the block, as its cell would be once made (ElementStore.TryLocateUnmade); one with a cell is where the record its cell holds is, when the cell is
     // known and can be read, and written when the record is. An element with no cell whose record is not all in the block (one with reference fields, which
     // are filled when its cell is made) is given its cell first, as any reader of it would. Nothing is made of an element that is not known.
+    // The element with no cell in the block is the path of every copy between arrays of records of bytes alone: it is inlined, and the rest is not.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal bool TryLocateRecord(int flatIndex, RecordShape shape, bool written, out RecordLocation at)
     {
-        at = default;
         if (IsIndeterminate || (uint)flatIndex >= (uint)_length || !ReferenceEquals(_store.Records, shape))
         {
+            at = default;
             return false;
         }
 
-        if (MadeCell(flatIndex) is null)
-        {
-            if (_store.TryLocateUnmade(flatIndex, out at))
-            {
-                return true;
-            }
+        return MadeCell(flatIndex) is null && _store.TryLocateUnmade(flatIndex, out at) || TryLocateRecordNotInBlock(flatIndex, shape, written, out at);
+    }
 
-            if (_store.Unmade.IsForgotten)
-            {
-                return false;
-            }
+    // where the record of an element of a known array of records of shape, at a flat index in range, is when TryLocateUnmade did not say.
+    private bool TryLocateRecordNotInBlock(int flatIndex, RecordShape shape, bool written, out RecordLocation at)
+    {
+        at = default;
+        if (MadeCell(flatIndex) is null && _store.Unmade.IsForgotten)
+        {
+            return false;
         }
 
         if (KnownRecordIn(Cell(flatIndex), written) is not { } record || !ReferenceEquals(record.Shape, shape))
@@ -1376,6 +1377,7 @@ public abstract record class VBArrayValue : VBTypedValue
         // where the record at index, which has no cell, is: the block at its offsets, which its cell would be a view of (RecordAt), when the elements with no
         // cell are known, start as records of the block's shape, and are records of bytes alone. A record with reference fields fills them when its cell is
         // made (VBUserDefinedTypeValue.ElementOf), so they are not in the block before.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TryLocateUnmade(int index, out RecordLocation at)
         {
             if (_making is RecordStart { Shape: { SlotCount: 0 } shape } start && !Unmade.IsForgotten && start.IsInBlock(elementDefault))

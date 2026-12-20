@@ -166,6 +166,32 @@ public sealed class ValueBlock
         }
     }
 
+    #region knowledge copied as a range
+
+    // the count places from place told what those of source from sourcePlace know, as Know told each in turn would: a block that forgets nothing stays
+    // so unless source forgets one of them. The two ranges may be the same block's, and overlap.
+    internal void CopyKnowledge(int place, ValueBlock source, int sourcePlace, int count)
+    {
+        if (_forgotten is not null)
+        {
+            if (source._forgotten is null)
+            {
+                Array.Clear(_forgotten, place, count);
+            }
+            else
+            {
+                Array.Copy(source._forgotten, sourcePlace, _forgotten, place, count);
+            }
+        }
+        else if (source._forgotten is not null && source._forgotten.AsSpan(sourcePlace, count).Contains(true))
+        {
+            _forgotten = new bool[_placeCount];
+            Array.Copy(source._forgotten, sourcePlace, _forgotten, place, count);
+        }
+    }
+
+    #endregion
+
     // what is made of the fields, on first need: a block whose fields are not read one by one makes none of it.
     internal object? MadeAt(int place) => _made?[place];
 

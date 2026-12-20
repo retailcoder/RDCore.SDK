@@ -627,7 +627,17 @@ public record class VBUserDefinedTypeValue : VBTypedValue
     {
         from.Block.Bytes.AsSpan(from.Offset, shape.ByteSize).CopyTo(to.Block.Bytes.AsSpan(to.Offset, shape.ByteSize));
         to.Block.Written();
-        CopyKnowledgeAndSlots(shape, to.Block, to.Slot, to.Place, from.Block, from.Slot, from.Place);
+
+        // a record of bytes alone has a place for each field, the fields of the records it nests included, side by side from its own, and only its bytes
+        // fields' places are ever forgotten: whether each is known is copied as one range.
+        if (shape.SlotCount == 0)
+        {
+            to.Block.CopyKnowledge(to.Place, from.Block, from.Place, shape.PlaceCount);
+        }
+        else
+        {
+            CopyKnowledgeAndSlots(shape, to.Block, to.Slot, to.Place, from.Block, from.Slot, from.Place);
+        }
     }
 
     private static void CopyKnowledgeAndSlots(RecordShape shape, ValueBlock block, int slot, int place, ValueBlock source, int sourceSlot, int sourcePlace)
