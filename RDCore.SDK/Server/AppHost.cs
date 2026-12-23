@@ -216,9 +216,9 @@ public abstract class AppHost<TApp>() : IDisposable
         }
 
         // and so are the settings of that file that can't be used, which keep their defaults.
-        foreach (var setting in PlatformSettingsConfiguration.LeftOutIn(builder.Configuration))
+        foreach (var leftOut in PlatformSettingsConfiguration.LeftOutIn(builder.Configuration))
         {
-            LogIfEnabled(LogLevel.Warning, $"⚠️ {setting}");
+            LogIfEnabled(LogLevel.Warning, $"⚠️ {leftOut}");
         }
 
         await BeforeAppStartAsync(_host.Services);
