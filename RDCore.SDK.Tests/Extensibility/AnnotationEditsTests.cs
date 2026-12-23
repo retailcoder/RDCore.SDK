@@ -1,3 +1,4 @@
+using RDCore.SDK.Extensibility.Annotations;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Abstract;
@@ -11,10 +12,11 @@ using RDCore.SDK.Server.ProtocolExtensions;
 namespace RDCore.Tests.Extensibility;
 
 /// <summary>
-/// The comment an annotation is written in, its text, and the edits that remove it or move it onto a line of its own, placed by the parse of a module.
+/// The comment an annotation is written in, its text, and the edits that remove it, move it onto a line of its own, or make the text left over after it a
+/// comment, placed by the parse of a module.
 /// </summary>
 /// <remarks>
-/// The parse is of this text, built as the parser builds it: each annotation inside the comment that holds it.
+/// The parse is of this text, built as the parser builds it: each annotation inside the comment that holds it. The tests of leftover text write their own.
 /// <code>
 /// 0 '@ModuleDescription("Shapes")
 /// 1 '@Folder("Tools") @IgnoreModule RDC00315
@@ -129,6 +131,49 @@ public sealed class AnnotationEditsTests
         Assert.IsNotNull(edit);
         Assert.AreEqual(Text.Replace("@IgnoreModule RDC00315", "@Ignore RDC00315", StringComparison.Ordinal), new[] { edit }.ApplyTo(Text));
     }
+
+    // the annotations of the rows below: '@Folder takes a name, and '@NoIndent nothing.
+    private static readonly AnnotationDeclaration FolderDeclaration = new()
+    {
+        Name = "Folder",
+        Targets = AnnotationTargets.Module,
+        Parameters = [new() { Name = "Path", Takes = AnnotationArgumentKind.Text }],
+    };
+    private static readonly AnnotationDeclaration NoIndentDeclaration = new() { Name = "NoIndent", Targets = AnnotationTargets.Module };
+
+    // the annotation of a comment on the second line of a text, with one name as its argument and, where one is given, the text left over after it, both
+    // found in the comment.
+    private static BoundAnnotation Bound(AnnotationDeclaration declaration, string comment, string argument, string? leftover)
+    {
+        SourceRange RangeOf(string part) => SyntaxEdits.Following(new SourcePosition(1, comment.IndexOf(part, StringComparison.Ordinal)), part.Length);
+
+        return declaration.Bind(new AnnotationTriviaNode(Id(), At(1, 1, 1, comment.IndexOf(argument, StringComparison.Ordinal) + argument.Length),
+            declaration.Name, [new SimpleNameExpressionNode(Id(), new() { Uri = Module, Range = RangeOf(argument) }, argument)])
+        {
+            Leftover = leftover is null ? null : new(RangeOf(leftover)) { StartsWithApostrophe = leftover.StartsWith('\'') },
+        });
+    }
+
+    private static string? WithTheTextACommentOf(BoundAnnotation annotation, string comment)
+        => AnnotationEdits.CommentLeftover(annotation) is { } edit ? new[] { edit }.ApplyTo("Option Explicit\r\n" + comment + "\r\n") : null;
+
+    [TestMethod]
+    [DataRow("'@Folder Tools for now", "for now", "'@Folder Tools : for now", DisplayName = "words: a colon before them")]
+    [DataRow("'@Folder Tools ' for now", "' for now", "'@Folder Tools : for now", DisplayName = "an apostrophe: a colon in its place")]
+    public void TheTextLeftOverAfterAnAnnotation_IsMadeAComment_ByAColon(string comment, string leftover, string expected)
+        => Assert.AreEqual($"Option Explicit\r\n{expected}\r\n", WithTheTextACommentOf(Bound(FolderDeclaration, comment, "Tools", leftover), comment));
+
+    // the parser reads some as an argument, and what is after it as left over: the declaration, which takes no argument, says the text starts at some.
+    [TestMethod]
+    [DataRow("'@NoIndent some words", "words", "'@NoIndent : some words", DisplayName = "words")]
+    [DataRow("'@NoIndent some ' words", "' words", "'@NoIndent : some ' words", DisplayName = "an apostrophe inside the text, which stays")]
+    [DataRow("'@NoIndent some", null, "'@NoIndent : some", DisplayName = "one word, with nothing left over by the parser")]
+    public void TheArgumentOfAnAnnotationThatTakesNone_IsMadeAComment_WithTheTextAfterIt(string comment, string? leftover, string expected)
+        => Assert.AreEqual($"Option Explicit\r\n{expected}\r\n", WithTheTextACommentOf(Bound(NoIndentDeclaration, comment, "some", leftover), comment));
+
+    [TestMethod]
+    public void AnAnnotationWithNoTextLeftOver_HasNothingToMakeAComment()
+        => Assert.IsNull(AnnotationEdits.CommentLeftover(Bound(FolderDeclaration, "'@Folder Tools", "Tools", null)));
 
     // a range that does not start at the annotation's own name: nothing is renamed rather than the wrong characters.
     [TestMethod]
