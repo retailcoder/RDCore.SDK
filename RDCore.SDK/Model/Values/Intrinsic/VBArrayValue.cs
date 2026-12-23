@@ -69,6 +69,7 @@ public abstract record class VBArrayValue : VBTypedValue
     /// <paramref name="itemType"/> in cells of its own (<see cref="IVariableDefaults.ElementCellOf"/>); <see langword="null"/> for a cell that holds the
     /// default value as it is. Not used for an element that is a record, which starts as <paramref name="elementDefault"/> says, nor for an element held as
     /// bytes (<see cref="ElementEncoding"/>).</param>
+    /// <exception cref="InsufficientMemoryException">The bounds are those of more elements than any array holds (<see cref="Array.MaxLength"/>).</exception>
     protected VBArrayValue((int lBound, int uBound)[] dimensions, VBType itemType, Func<VBTypedValue>? elementDefault = null, Func<IBindingHandle>? elementCell = null)
         : base(VBArrayType.TypeInfo)
     {
@@ -949,9 +950,27 @@ public abstract record class VBArrayValue : VBTypedValue
     /// An element of an array of a type other than a fixed-width intrinsic one can be a cell of its own (<see cref="IBindingHandle"/>), where an element of an
     /// MS-VBA array is the bytes of its data type in one block of memory: MS-VBA (64-bit) allocates <c>ReDim b(2147483647) As Byte</c> as long as the
     /// memory is there, and RD-VBA refuses an array that size, of any element type, before making a cell or a byte of it. A <c>ReDim</c> of more elements
-    /// is run-time error 7, <em>Out of memory</em> (<strong>RD-VBAL §5.4.3.3</strong>).
+    /// is run-time error 7, <em>Out of memory</em> (<strong>RD-VBAL §5.4.3.3</strong>). <see cref="MaximumLengthOf(VBType)"/> is the limit for an element
+    /// type, and the one to compare a number of elements with.
     /// </remarks>
     public const long MaximumLength = 1 << 24;
+
+    /// <summary>
+    /// The most elements an array of <paramref name="itemType"/> holds in RD-VBA, in every dimension together.
+    /// </summary>
+    /// <remarks>
+    /// It is <see cref="MaximumLength"/>, or fewer for a user-defined type of which that many records are more bytes than one block holds
+    /// (<see cref="Array.MaxLength"/>, 2,147,483,591). The flat index of an element, and the offset of its bytes in the block, are therefore always an
+    /// <see cref="int"/>.
+    /// </remarks>
+    /// <param name="itemType">The element type.</param>
+    /// <returns>The number of elements.</returns>
+    public static long MaximumLengthOf(VBType itemType) => itemType switch
+    {
+        VBUserDefinedType record when RecordShape.Of(record) is var shape
+            => Math.Min(MaximumLength, Array.MaxLength / Math.Max(1, Math.Max(shape.ByteSize, Math.Max(shape.SlotCount, shape.PlaceCount)))),
+        _ => MaximumLength,
+    };
 
     /// <summary>
     /// The number of elements an array of the given bounds has, which may be more than an <see cref="int"/> holds: <c>(0, 2147483647)</c> is
@@ -959,8 +978,8 @@ public abstract record class VBArrayValue : VBTypedValue
     /// </summary>
     /// <param name="bounds">The lower and upper bound of each dimension.</param>
     /// <returns>
-    /// The product of the lengths of the dimensions, or <see cref="MaximumLength"/> + 1 for any product greater than that (which three dimensions of
-    /// 2<sup>31</sup> elements would overflow); <c>0</c> when a dimension has an upper bound below its lower bound.
+    /// The product of the lengths of the dimensions, or 2,147,483,648 (<see cref="int.MaxValue"/> + 1), more than any array holds, for any product greater
+    /// than that (which three dimensions of 2<sup>31</sup> elements would overflow); <c>0</c> when a dimension has an upper bound below its lower bound.
     /// </returns>
     public static long LengthOf(IEnumerable<(int LBound, int UBound)> bounds)
     {
@@ -973,14 +992,14 @@ public abstract record class VBArrayValue : VBTypedValue
         var total = 1L;
         foreach (var length in lengths)
         {
-            total = Math.Min(total * length, MaximumLength + 1);
+            total = Math.Min(total * length, int.MaxValue + 1L);
         }
 
         return total;
     }
 
     /// <inheritdoc/>
-    public override int Size => _length == 0 ? 0 : ItemType.DefaultValue.Size * _length;
+    public override int Size => _length == 0 ? 0 : (int)Math.Min(int.MaxValue, (long)ItemType.DefaultValue.Size * _length);
 
     /// <summary>
     /// Gets the element at the given subscripts, or <c>null</c> when any subscript is out of bounds
@@ -1308,7 +1327,8 @@ public abstract record class VBArrayValue : VBTypedValue
         return index;
     }
 
-    // the number of elements of the given dimensions: 0 for none, or where a dimension has none.
+    // the number of elements of the given dimensions: 0 for none, or where a dimension has none. A caller compares the bounds a program gives with the limit
+    // of the element type first (MaximumLengthOf); more elements than any array has is no array, rather than one of another length.
     private static int LengthOf(ImmutableArray<VBArrayDimension> dimensions)
     {
         if (dimensions.Length == 0)
@@ -1316,13 +1336,15 @@ public abstract record class VBArrayValue : VBTypedValue
             return 0;
         }
 
-        var total = 1;
+        var total = 1L;
         foreach (var dimension in dimensions)
         {
-            total *= Math.Max(0, dimension.Length);
+            total = Math.Min(total * Math.Max(0L, (long)dimension.UpperBound - dimension.LowerBound + 1), int.MaxValue + 1L);
         }
 
-        return total;
+        return total <= Array.MaxLength
+            ? (int)total
+            : throw new InsufficientMemoryException($"An array of more than {Array.MaxLength} elements cannot be made.");
     }
 
     // the cells of an array and of the views a `with` makes of it, each made the first time it is needed, as the array's constructor was told to make

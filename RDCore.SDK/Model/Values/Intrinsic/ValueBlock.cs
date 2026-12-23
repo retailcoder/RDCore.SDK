@@ -51,17 +51,18 @@ public sealed class ValueBlock
     {
     }
 
-    // the block of the elements of an array, each one place of width bytes, all zero.
+    // the block of the elements of an array, each one place of width bytes, all zero. An array whose bytes are more than an int counts is refused before
+    // its block is made (VBArrayValue.MaximumLengthOf): the count is checked, so that a block is never shorter than its elements.
     internal ValueBlock(int length, int width)
-        : this(null, NewBytes(length * width), [], length)
+        : this(null, NewBytes(checked(length * width)), [], length)
     {
         HoldsElements = true;
     }
 
     // the block of the elements of an array of records of shape, laid end to end: their bytes zero and their slots empty.
     internal ValueBlock(RecordShape shape, int length)
-        : this(null, NewBytes(length * shape.ByteSize), length * shape.SlotCount == 0 ? [] : new VBTypedValue[length * shape.SlotCount],
-            length * shape.PlaceCount)
+        : this(null, NewBytes(checked(length * shape.ByteSize)), shape.SlotCount == 0 ? [] : new VBTypedValue[checked(length * shape.SlotCount)],
+            checked(length * shape.PlaceCount))
     {
     }
 
