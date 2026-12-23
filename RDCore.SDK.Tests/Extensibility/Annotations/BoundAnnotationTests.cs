@@ -379,6 +379,58 @@ public sealed class BoundAnnotationTests
     }
 
     [TestMethod]
+    [DataRow("-4")]
+    [DataRow("\"a\"")]
+    [DataRow("True")]
+    [DataRow("#2026-01-01#")]
+    [DataRow("Nothing")]
+    [DataRow("2 * 3")]
+    [DataRow("\"a\" & \"b\"")]
+    [DataRow("(1)")]
+    [DataRow("MY_CONSTANT")]
+    public void AnExpressionArgument_IsAnyConstantExpression_ReadByNoAccessor(string written)
+    {
+        Func<SourceLocation, ExpressionNode> argument = written switch
+        {
+            "-4" => Lit(new VBIntegerValue(-4)),
+            "\"a\"" => Str("a"),
+            "True" => Lit(VBBooleanValue.True),
+            "#2026-01-01#" => Lit(new VBDateValue(46023d)),
+            "Nothing" => Lit(VBObjectValue.Nothing),
+            "2 * 3" => Binary(Tokens.MultiplicationOp, Lit(new VBIntegerValue(2)), Lit(new VBIntegerValue(3))),
+            "\"a\" & \"b\"" => Binary(Tokens.ConcatOp, Str("a"), Str("b")),
+            "(1)" => Unary(OperatorSymbolNames.UnaryLetCoerceOp, Lit(new VBIntegerValue(1))),
+            _ => Name(written),
+        };
+
+        var bound = Declared("TestCase", Required("Value", AnnotationArgumentKind.Expression)).Bind(Annotation("TestCase", argument));
+
+        Assert.IsTrue(bound.IsValid);
+        var read = bound.ArgumentOf("Value")!;
+        Assert.ThrowsExactly<InvalidOperationException>(() => read.Text);
+        Assert.ThrowsExactly<InvalidOperationException>(() => read.Value);
+        Assert.ThrowsExactly<InvalidOperationException>(() => read.ErrorNumber);
+    }
+
+    [TestMethod]
+    [DataRow("a member access")]
+    [DataRow("a sum with a member access")]
+    [DataRow("a literal the parser could not read")]
+    public void AnExpressionArgument_ThatIsNotAConstantExpression_IsOfTheWrongKind(string written)
+    {
+        var argument = written switch
+        {
+            "a member access" => Member("Foo", "Bar"),
+            "a sum with a member access" => Binary(Tokens.AdditionOp, Lit(new VBIntegerValue(1)), Member("Foo", "Bar")),
+            _ => Lit(VBUnknownValue.DefaultValue),
+        };
+
+        var bound = Declared("TestCase", Required("Value", AnnotationArgumentKind.Expression)).Bind(Annotation("TestCase", argument));
+
+        Assert.AreEqual(AnnotationArgumentMismatchKind.WrongKind, bound.Errors.Single().Kind);
+    }
+
+    [TestMethod]
     public void TheCatalogue_BindsAnAnnotationByItsNameOrAlias_AndNothingItDoesNotDeclare()
     {
         var catalogue = new AnnotationCatalogue([new AnnotationSet { Declarations = [Authorize with { Aliases = ["Authorise"] }] }]);

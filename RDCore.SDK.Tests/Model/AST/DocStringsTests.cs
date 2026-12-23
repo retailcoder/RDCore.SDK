@@ -227,7 +227,8 @@ public sealed class DocStringsTests
     {
         // '@Description "Runs." and stops: the text after the string leaves the annotation without effect.
         var at = Lines(1, 1);
-        var followed = new AnnotationTriviaNode(Id(), at, DocStrings.MemberDescriptionAnnotation, [new LiteralExpressionNode(Id(), at, new VBStringValue("Runs."))])
+        var followed = new AnnotationTriviaNode(
+            Id(), at, DocStrings.MemberDescriptionAnnotation, [new LiteralExpressionNode(Id(), at, new VBStringValue("Runs."))])
         {
             Leftover = new(new SourceRange(1, 22, 1, 31)),
         };
