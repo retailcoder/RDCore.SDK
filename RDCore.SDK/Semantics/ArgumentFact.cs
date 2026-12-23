@@ -25,9 +25,8 @@ namespace RDCore.SDK.Semantics;
 /// declares it by reference, and <see cref="ParameterKind.ExplicitByVal"/> otherwise.
 /// </param>
 /// <param name="ParameterType">
-/// The name of the parameter's declared type, as <see cref="Platform.Protocol.ExpressionFactDto.DeclaredType"/> names a type; the name of the unknown type for a parameter declared
-/// <c>As Any</c>, and for one whose type did not resolve. <c>Array</c> for an array and for a <c>ParamArray</c>;
-/// <see cref="ArgumentFact.ParameterDeclaredType"/> names the type of their elements.
+/// The name of the parameter's declared type; the name of the unknown type for a parameter declared <c>As Any</c>, and for one whose type did not resolve.
+/// <c>Array</c> for an array and for a <c>ParamArray</c>, whose elements' type <see cref="ArgumentFact.ParameterDeclaredType"/> names.
 /// </param>
 /// <param name="IsOptional">Whether the parameter is declared <c>Optional</c>.</param>
 /// <param name="HasDefaultValue">Whether the parameter is declared with a default value (<c>Optional n As Long = 1</c>).</param>
