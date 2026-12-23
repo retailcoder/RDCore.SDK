@@ -82,6 +82,11 @@ public interface IFileChannel
     /// The current <em>file-pointer-position</em>, one-based: counted in <em>records</em> when the channel
     /// was opened <see cref="VBFileMode.Random"/> and in bytes otherwise (<strong>MS-VBAL §5.4.5.3</strong>).
     /// </summary>
+    /// <remarks>
+    /// It can be past the end of the file, and ahead of where the next record is read or written. A record read that runs past the end counts the
+    /// whole record here, and leaves the file no further than its end, or where the read began when that is past the end already. A record read or
+    /// write with no <see cref="Seek"/> or <see cref="SeekRecord"/> before it then happens where the file was left, as in MS-VBA.
+    /// </remarks>
     long Position { get; }
 
     /// <summary>
@@ -99,17 +104,18 @@ public interface IFileChannel
     /// Whether the last record read (<see cref="TryReadRecord"/>, <see cref="TryReadRecordInto(Model.Values.Intrinsic.VBUserDefinedTypeValue)"/>,
     /// <see cref="TryReadRecordInto(Model.Values.Intrinsic.VBArrayValue)"/>) ran past the end of the file: what <c>EOF</c> is for a channel
     /// opened <see cref="VBFileMode.Random"/> or <see cref="VBFileMode.Binary"/> (<strong>MS-VBAL §6.1.2.5.1.3</strong>), <c>False</c> until a read does.
+    /// A <see cref="Seek"/> that succeeds makes it <c>False</c> again, past the end of the file too. <see cref="SeekRecord"/> and a write leave it as
+    /// it was.
     /// </summary>
     bool IsPastEndOfRecords { get; }
 
     /// <summary>
-    /// Repositions the channel so the next operation happens at <paramref name="position"/>
-    /// (<strong>MS-VBAL §5.4.5.3</strong>).
+    /// Repositions the channel so the next operation happens at <paramref name="position"/>, and sets <see cref="IsPastEndOfRecords"/> to
+    /// <c>False</c>: what a <c>Seek</c> statement does (<strong>MS-VBAL §5.4.5.3</strong>).
     /// </summary>
     /// <remarks>
-    /// A position past the end of the file extends it ("the extended content of the file is implementation
-    /// defined and can be undefined") except on a channel whose access is
-    /// <see cref="VBFileAccessMode.Read"/>, which the specification exempts.
+    /// A position past the end of the file does not make the file longer. A later write there does, and the bytes in between read as zeros, as in
+    /// MS-VBA; <strong>MS-VBAL §5.4.5.3</strong> has the file extended at once.
     /// </remarks>
     /// <param name="position">The new position, in the same units <see cref="Position"/> is counted in.</param>
     /// <returns>
@@ -117,6 +123,15 @@ public interface IFileChannel
     /// says "an error is raised" without naming it, and MS-VBA raises <c>63</c>, <c>Bad record number</c>.
     /// </returns>
     Extensibility.Diagnostics.RDCoreDiagnosticCode? Seek(long position);
+
+    /// <summary>
+    /// Repositions the channel for a <c>Get</c> or <c>Put</c> statement that gives a record number (<strong>MS-VBAL §5.4.5.11</strong>,
+    /// <strong>§5.4.5.12</strong>): as <see cref="Seek"/>, except that <see cref="IsPastEndOfRecords"/> keeps its value, as in MS-VBA.
+    /// </summary>
+    /// <param name="position">The record number, or the byte number on a <see cref="VBFileMode.Binary"/> channel, counted as
+    /// <see cref="Position"/> is.</param>
+    /// <returns>The error that stopped it, or <c>null</c>, as <see cref="Seek"/> returns it.</returns>
+    Extensibility.Diagnostics.RDCoreDiagnosticCode? SeekRecord(long position);
 
     /// <summary>
     /// The ranges of this channel's file currently locked against other agents
@@ -163,6 +178,11 @@ public interface IFileChannel
     /// Record I/O is bytes rather than characters, so it does not go through <see cref="Output"/>: a record's
     /// width comes from the value's declared type and not from how it prints, and nothing about it is relative
     /// to a line.
+    /// <para>
+    /// After a read that ran past the end of the file, the record is written where the file was left (see <see cref="Position"/>). On a
+    /// <see cref="VBFileMode.Random"/> channel, <see cref="Position"/> then moves on one record and the file catches up with it. On a
+    /// <see cref="VBFileMode.Binary"/> channel the file stays behind: the next record goes where this one ended, as in MS-VBA.
+    /// </para>
     /// </remarks>
     /// <param name="value">The value to write.</param>
     /// <param name="isVariant">Whether the <c>data</c> expression's declared type is <c>Variant</c>, which the
