@@ -129,7 +129,7 @@ internal static class PlatformSettingsFile
 
     // the values by the path the configuration gives them (their keys joined by ':', without regard to case), as its JSON provider has them: a number and a
     // switch as their text, an empty object as null and an empty list as an empty text. The provider loads nothing of a file that has two values at one
-    // path; here the first is kept, and the path is said. What is empty is no second value: it is set aside for the one that is not.
+    // path; here the first is kept, and the path is said. Something empty doesn't count as one of the two: the other value is taken.
     private static void Flatten(JsonElement element, string? key, Dictionary<string, string?> values, List<string> twice)
     {
         var isEmpty = true;

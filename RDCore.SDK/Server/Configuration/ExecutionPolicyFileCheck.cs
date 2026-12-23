@@ -6,7 +6,7 @@ namespace RDCore.SDK.Server.Configuration;
 // refuses what a settings file says of the execution policy and the binder would drop or fail on, where a restriction may be lost with it: a section of the
 // wrong shape, a key that is not a setting of the policy, a value that is none of its setting's, a section at the wrong level. A rule of a library or
 // member, or a withdrawn trust, that the policy would do without is refused for the same reason. What restricts nothing is left out and said: a key with
-// nothing written in it, and a list of trusted libraries that is no list, which can only grant.
+// nothing written in it, and trusted libraries that are not written as a list, which only grant.
 internal static class ExecutionPolicyFileCheck
 {
     private const string Configuration = SettingsSchema.Root;
@@ -156,7 +156,7 @@ internal static class ExecutionPolicyFileCheck
     {
         foreach (var property in element.EnumerateObject())
         {
-            // a ':' in a name is a level of the configuration, in the key of a rule too: the path of a file on a drive is no key.
+            // a ':' in a name is a level of the configuration, in the key of a rule too: a key can't be the path of a file on a drive.
             var segments = property.Name.Split(':');
             List<string> here = [.. keys];
             var kind = Kind.Other;
