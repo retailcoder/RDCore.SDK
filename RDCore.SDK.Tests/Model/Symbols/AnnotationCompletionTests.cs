@@ -50,6 +50,7 @@ public sealed class AnnotationCompletionTests
     [DataRow("    '@Desc", "Desc")]
     [DataRow("x = 1 '@Desc", "Desc")]
     [DataRow("s = \"it's\" '@Pre", "Pre")]
+    [DataRow("[it's] = 1 '@Pre", "Pre")]
     [DataRow("Dim x@", null)]
     [DataRow("s = \"'@", null)]
     [DataRow("' some text '@", null)]

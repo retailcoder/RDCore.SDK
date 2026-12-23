@@ -119,7 +119,7 @@ public static class ModuleBlocks
     /// <param name="line">The line the break starts, from 0. All that is on it was after the caret; the overload that takes the caret tells the indentation an
     /// editor gave the line from the text of a string literal the break is in.</param>
     /// <param name="options">How code is indented, and what a line break does (<see cref="CodeFormattingOptions.FormatOnType"/>,
-    /// <see cref="CodeFormattingOptions.CompleteBlocks"/>).</param>
+    /// <see cref="CodeFormattingOptions.CompleteBlocks"/>, <see cref="CodeFormattingOptions.SplitStrings"/>).</param>
     /// <param name="reparse">Parses a text of the module with the closer in it: the procedure the line is in, from its first line to its closer, or the whole
     /// module.</param>
     /// <param name="token">A token that cancels the parse.</param>
@@ -143,13 +143,17 @@ public static class ModuleBlocks
     /// is parsed again whole.
     /// </para>
     /// <para>
-    /// A literal is not split in a directive, an <c>Attribute</c> line or a <c>Declare</c>, nor in a logical line of 25 lines, which takes no other
-    /// continuation. One that is not closed, on a line that ends with <c> _</c>, does not get a quote. A <c>&amp;</c> binds less tightly than an arithmetic
-    /// operator: a literal that is an operand of one is split without parentheses.
+    /// Between the two quotes of a doubled one, which are one character of the text, the literal is split after them: <c>"a""b"</c> is <c>"a""" &amp; _</c> and
+    /// <c>"b"</c>.
     /// </para>
     /// <para>
-    /// The quote that starts the second literal is the last character of the edit of the new line, which replaces what is before the caret: an editor that
-    /// puts the caret after what such an edit writes has it in the literal.
+    /// A literal is not split in a directive, an <c>Attribute</c> line or a <c>Declare</c>, nor in a logical line of 25 lines, which takes no other
+    /// continuation, nor when <see cref="CodeFormattingOptions.SplitStrings"/> is not set. One that is not closed, on a line that ends with <c> _</c>, does not
+    /// get a quote. A <c>&amp;</c> binds less tightly than an arithmetic operator: a literal that is an operand of one is split without parentheses.
+    /// </para>
+    /// <para>
+    /// The quote that starts the second literal is the last character of the edit of the new line, which replaces what is before the caret, and the quote after
+    /// it when the break was between the two of a doubled one: an editor that puts the caret after what such an edit writes has it in the literal.
     /// </para>
     /// </remarks>
     /// <param name="parse">The module, as it was parsed from <paramref name="text"/>, the line break in it.</param>
@@ -157,8 +161,9 @@ public static class ModuleBlocks
     /// Protocol counts them.</param>
     /// <param name="caret">Where the caret is after the break, on the line the break starts: the spaces and tabs before it are the indentation the editor gave
     /// the line, and what is after it is the rest of the line the break was typed in.</param>
-    /// <param name="options">How code is indented, and what a line break does: nothing when <see cref="CodeFormattingOptions.FormatOnType"/> is not set, and no
-    /// block is closed when <see cref="CodeFormattingOptions.CompleteBlocks"/> is not.</param>
+    /// <param name="options">How code is indented, and what a line break does: nothing when <see cref="CodeFormattingOptions.FormatOnType"/> is not set, no
+    /// block is closed when <see cref="CodeFormattingOptions.CompleteBlocks"/> is not, and no string literal is split when
+    /// <see cref="CodeFormattingOptions.SplitStrings"/> is not.</param>
     /// <param name="reparse">Parses a text of the module with what the break adds in it: the procedure the line is in, from its first line to its closer, or
     /// the whole module.</param>
     /// <param name="token">A token that cancels the parse.</param>
@@ -182,7 +187,7 @@ public static class ModuleBlocks
 
         // what is before the caret on the new line is the editor's only when it is blank: the text of the line is the user's.
         var character = caret.Character > 0 && caret.Character <= lines[line].Length && Blanks.IsAll(lines[line][..caret.Character]) ? caret.Character : 0;
-        if (StringLineBreak.Break(lines, line, character) is not { } broken)
+        if (StringLineBreak.Break(lines, line, character, options.SplitStrings) is not { } broken)
         {
             return await FormattedAsync(parse, text, lines, line, options, reparse, token);
         }
@@ -197,24 +202,26 @@ public static class ModuleBlocks
     }
 
     // the edits of the text with a string literal closed or split in it, as edits of the text without: what is written in the literal is an edit of its own at
-    // the end of the line the break ends, and the quote that starts the new line is written with the line's indentation, up to the caret.
+    // the end of the line the break ends, and the quote that starts the new line is written with the line's indentation: before the caret, or over the quote
+    // after it, which opens the second literal when the break was between the two of a doubled one.
     private static List<TextEdit> WithTheBreak(IReadOnlyList<TextEdit> edits, string[] lines, int line, int character, (string Ended, string Started) broken)
     {
         var end = lines[line - 1].Length;
-        List<TextEdit> made = [.. edits.Where(edit => edit.Range.Start.Line < line && edit.Range.End.Character <= end),
+        List<TextEdit> made = [.. edits.Where(edit => edit.Range.Start.Line < line - 1 || (edit.Range.Start.Line == line - 1 && edit.Range.End.Character <= end)),
             new TextEdit { Range = new Range(line - 1, end, line - 1, end), NewText = broken.Ended[end..] }];
-        if (broken.Started.Length == lines[line].Length)
+        if (broken.Ended.EndsWith('"'))
         {
             made.AddRange(edits.Where(edit => edit.Range.Start.Line >= line));
             return made;
         }
 
+        var added = broken.Started.Length - lines[line].Length;
         var started = edits.Where(edit => edit.Range.Start.Line == line).ToList();
         var indentation = started.Find(edit => edit.Range.End.Character <= character)?.NewText ?? lines[line][..character];
-        made.Add(new TextEdit { Range = new Range(line, 0, line, character), NewText = indentation + '"' });
+        made.Add(new TextEdit { Range = new Range(line, 0, line, character + 1 - added), NewText = indentation + '"' });
         made.AddRange(started.Where(edit => edit.Range.Start.Character > character).Select(edit => new TextEdit
         {
-            Range = new Range(line, edit.Range.Start.Character - 1, line, edit.Range.End.Character - 1),
+            Range = new Range(line, edit.Range.Start.Character - added, line, edit.Range.End.Character - added),
             NewText = edit.NewText,
         }));
         made.AddRange(edits.Where(edit => edit.Range.Start.Line > line));
@@ -230,7 +237,7 @@ public static class ModuleBlocks
         // in a file of blocks, the blocks and the procedure are those of the module the line the break ends is in.
         var module = ModuleIndenter.ModuleAt(parse, line - 1);
         var procedure = ModuleIndenter.ProcedureAround(module, lines, line - 1, line);
-        if (!options.CompleteBlocks || !Blanks.IsAll(lines[line])
+        if (!Blanks.IsAll(lines[line])
             || OpenAt(module, lines, line - 1, procedure) is not [{ Opener: var opener, HasBody: false } block, ..]
             || opener != line - 1)
         {
@@ -241,6 +248,7 @@ public static class ModuleBlocks
         }
 
         // the closer after the new line, as the opener is indented: the text with it in it is parsed and indented again, the closer's line with the others.
+        // The new line is in the block's body whether the closer is written or not.
         // That text is the procedure the line is in, from its first line to its closer, when nothing outside it reaches into it; the whole module otherwise.
         var ends = ModuleIndenter.LineEndsIn(text);
         var written = lines[opener][..(lines[opener].Length - lines[opener].TrimStart(Blanks.Characters).Length)] + block.Closer;
@@ -256,9 +264,14 @@ public static class ModuleBlocks
                 inserted.Text));
         var closedLines = ModuleIndenter.LinesIn(closed);
         var indentation = ModuleIndenter.IndentLines(await reparse(closed, token), closed, closedLines, indenting, line - 1 - first, line + 1 - first);
-        var closer = ModuleIndenter.LinesIn(ModuleIndenter.Apply(closed, indentation))[line + 1 - first];
-        return [.. indentation.Where(edit => edit.Line <= line - first).Select(edit => Edit(edit, first)),
-            new TextEdit { Range = inserted.At, NewText = line + 1 < lines.Length ? closer + ends[line] : ends[line - 1] + closer }];
+        List<TextEdit> edited = [.. indentation.Where(edit => edit.Line <= line - first).Select(edit => Edit(edit, first))];
+        if (options.CompleteBlocks)
+        {
+            var closer = ModuleIndenter.LinesIn(ModuleIndenter.Apply(closed, indentation))[line + 1 - first];
+            edited.Add(new TextEdit { Range = inserted.At, NewText = line + 1 < lines.Length ? closer + ends[line] : ends[line - 1] + closer });
+        }
+
+        return edited;
     }
 
     // an indentation edit as an edit of the module, its lines from the line of the module that is the first of the text it was made in.
