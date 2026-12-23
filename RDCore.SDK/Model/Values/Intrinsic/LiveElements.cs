@@ -15,8 +15,11 @@ namespace RDCore.SDK.Model.Values.Intrinsic;
 /// </para>
 /// <para>
 /// The elements are of a fixed-width intrinsic type (<see cref="VBArrayValue.ElementEncoding"/>) or of a user-defined type. A member that is given a flat index
-/// is given one from 0 to <see cref="Length"/> minus 1, in the order <see cref="VBArrayValue.ElementAt"/> reads the elements. The exception is a reset of
-/// an array with no element, which gives <see cref="TryWriteBytes"/> the index 0 and no bytes.
+/// is given one from 0 to <see cref="Length"/> minus 1, in the order <see cref="VBArrayValue.ElementAt"/> reads the elements.
+/// </para>
+/// <para>
+/// There can be more elements than an ordinary array holds (<see cref="VBArrayValue.MaximumLengthOf(VBType)"/>), and more bytes of them than an
+/// <see cref="int"/> counts. A reset of the array writes them in several calls of <see cref="TryWriteBytes"/>.
 /// </para>
 /// </remarks>
 internal abstract class LiveElements

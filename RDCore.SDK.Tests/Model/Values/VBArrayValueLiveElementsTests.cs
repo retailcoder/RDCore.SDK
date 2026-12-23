@@ -466,6 +466,90 @@ public sealed class VBArrayValueLiveElementsTests
         Assert.IsFalse(live.TryCopyElementBytesTo([]), "it has elements still");
     }
 
+    // so many elements of so many bytes, with no memory for them: each byte reads as 1, and the elements are written in order, none twice and none skipped.
+    private sealed class Many(int count, int width) : LiveElements
+    {
+        public long BytesWritten { get; private set; }
+
+        public bool WroteOnlyZeros { get; private set; } = true;
+
+        public override ImmutableArray<VBArrayValue.VBArrayDimension> Dimensions => [new(0, count - 1)];
+
+        public override int Length => count;
+
+        public override Func<VBTypedValue>? ElementDefault => null;
+
+        public override int IndexOf(ReadOnlySpan<int> subscripts) => throw new NotSupportedException();
+
+        public override bool TryReadBytes(int flatIndex, Span<byte> destination)
+        {
+            AssertInBounds(flatIndex, destination.Length);
+            destination.Fill(1);
+            return true;
+        }
+
+        public override bool TryWriteBytes(int flatIndex, ReadOnlySpan<byte> source)
+        {
+            AssertInBounds(flatIndex, source.Length);
+            Assert.AreEqual(BytesWritten, (long)flatIndex * width, "the elements before are written");
+            BytesWritten += source.Length;
+            WroteOnlyZeros &= !source.ContainsAnyExcept((byte)0);
+            return true;
+        }
+
+        public override IBindingHandle? CellAt(int flatIndex) => throw new NotSupportedException();
+
+        public override bool IsCellOf(IBindingHandle handle) => false;
+
+        private void AssertInBounds(int flatIndex, int bytes)
+            => Assert.IsTrue((uint)flatIndex < (uint)count && bytes % width == 0 && (long)flatIndex * width + bytes <= (long)count * width,
+                $"{bytes} bytes from element {flatIndex}");
+    }
+
+    private static LiveArray ManyLongs(int count) => new(new Many(count, sizeof(int)), VBLongType.TypeInfo);
+
+    // a runtime asks whether an array is large before it copies it: the copy of a live one is an ordinary array of as many bytes.
+    [TestMethod]
+    [DynamicData(nameof(ItemTypes))]
+    public void AnArrayIsLarge_WhenAnOrdinaryOneOfItsBoundsIs(string itemType)
+    {
+        var type = TypeOf(itemType);
+        foreach (var count in (int[])[1, (1 << 21) - 1, 1 << 21, (1 << 22) - 1, 1 << 22, (1 << 23) - 1, 1 << 23, (1 << 24) - 1, 1 << 24])
+        {
+            var ordinary = new VBFixedSizeArrayValue([(0, count - 1)], type);
+
+            Assert.AreEqual(ordinary.IsLarge, new LiveArray(new Many(count, 1), type).IsLarge, $"{count} elements");
+        }
+
+        Assert.IsTrue(new LiveArray(new Many(1 << 24, 1), type).IsLarge);
+    }
+
+    // native code can write any number of elements in a descriptor. An ordinary array of 2^30 Longs is one there is no memory for.
+    [TestMethod]
+    public void MoreElementsThanAnOrdinaryArrayHolds_AreNotCopied_AsWhenThereIsNoMemoryForThem()
+    {
+        var live = ManyLongs(1 << 30);
+
+        Assert.IsFalse(live.TryDataCopy(out var copy));
+        Assert.IsNull(copy);
+        Assert.AreEqual(int.MaxValue, live.Size);
+    }
+
+    // the elements are reset 64 KB at a time: none, a little more than one piece, and more bytes than an int counts.
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow((1 << 14) + 3)]
+    [DataRow((1 << 29) + 1)]
+    public void EveryElementIsReset_HoweverManyThereAre(int count)
+    {
+        var elements = new Many(count, sizeof(int));
+
+        new LiveArray(elements, VBLongType.TypeInfo).ResetElements();
+
+        Assert.AreEqual(4L * count, elements.BytesWritten);
+        Assert.IsTrue(elements.WroteOnlyZeros);
+    }
+
     // an array that holds no element, dimensioned or not, is asked whether its elements are elsewhere: they are not.
     [TestMethod]
     [DataRow(false, "()", 0)]

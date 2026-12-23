@@ -186,11 +186,16 @@ public abstract record class VBArrayValue : VBTypedValue
     {
         var copy = this with { Handle = InvalidBindingHandle.Default };
         copy._dimensions = live.Dimensions;
-        copy._length = live.Length;
+        copy._length = HeldLength(live.Length);
         copy._store = new ElementStore(copy._length, ItemType, live.ElementDefault, elementCell: null);
         _ = copy.LetEachFrom(this);
         return copy;
     }
+
+    // a number of elements an array of this one's element type holds itself: one read elsewhere, which can be any, is no memory for more.
+    private int HeldLength(int length) => length <= MaximumLengthOf(ItemType)
+        ? length
+        : throw new InsufficientMemoryException($"An array of {length} elements of this type cannot be made.");
 
     // the elements of this array let what those of source hold, an array of the same element type and bounds, where the elements of either are elsewhere:
     // the bytes at once, or each record in place.
@@ -347,11 +352,21 @@ public abstract record class VBArrayValue : VBTypedValue
         }
     }
 
+    // how many zero bytes at a time elements that are elsewhere are reset with: a whole number of elements of any width.
+    private const int ResetPiece = 1 << 16;
+
     private void ResetEach(LiveElements live)
     {
         if (_store.IsBytes)
         {
-            _ = live.TryWriteBytes(0, new byte[checked(live.Length * _store.Width)]);
+            // counted in long: elements that are elsewhere can have more bytes than an int counts.
+            var size = (long)live.Length * _store.Width;
+            var zeros = new byte[Math.Min(ResetPiece, size)];
+            for (var at = 0L; at < size; at += zeros.Length)
+            {
+                _ = live.TryWriteBytes((int)(at / _store.Width), zeros.AsSpan(0, (int)Math.Min(zeros.Length, size - at)));
+            }
+
             return;
         }
 
@@ -1244,7 +1259,7 @@ public abstract record class VBArrayValue : VBTypedValue
     /// Whether the elements of this array are, or will be, a block of 16 MB or more, whose memory a runtime reserves when it makes the array
     /// (<see cref="TryReserveElements"/>).
     /// </summary>
-    public bool IsLarge => _store.BytesOfAnElement * _length >= LargeBlock;
+    public bool IsLarge => _store.BytesOfAnElement * Length >= LargeBlock;
 
     /// <summary>
     /// Reserves the memory of the elements of an array that is large (<see cref="IsLarge"/>), which is otherwise asked for when the first element is written.
@@ -1676,8 +1691,11 @@ public abstract record class VBArrayValue : VBTypedValue
 
         public void LetGo() => (_block, Unmade) = (null, new UnmadeKnowledge(IsForgotten: true, UnlessHolding: null));
 
-        // how many bytes an element takes in the block, the references of a record's other fields included: none of an element held in a cell.
-        public long BytesOfAnElement => Records is { } shape ? shape.ByteSize + (long)shape.SlotCount * IntPtr.Size : Width;
+        // how many bytes an element takes in the block, the references of a record's other fields included: none of an element held in a cell. Records that
+        // are elsewhere take as many in the block of a copy.
+        public long BytesOfAnElement => (Records ?? (itemType is VBUserDefinedType record ? RecordShape.Of(record) : null)) is { } shape
+            ? shape.ByteSize + (long)shape.SlotCount * IntPtr.Size
+            : Width;
 
         // how many places, and how many bytes, the first count elements take in the block: none of an element held in a cell.
         public int PlacesOf(int count) => Records is { } shape ? count * shape.PlaceCount : IsBytes ? count : 0;
