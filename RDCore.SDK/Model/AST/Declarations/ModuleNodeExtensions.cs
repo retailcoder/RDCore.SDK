@@ -3,6 +3,7 @@ using RDCore.SDK.Model.AST.Directives;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Intrinsic;
 using System.Collections.Immutable;
 
@@ -219,28 +220,74 @@ public static class ModuleNodeExtensions
     public static bool IsExtensible(this ModuleNode module)
         => AttributeSaysTrue(module, Tokens.VB_Extensible);
 
-    // whether the module's own Attribute <name> directive says True; false when the module declares none.
+    /// <summary>
+    /// Whether the value of an <c>Attribute</c> directive is true: the word <c>True</c>, or an integer literal of any number but <c>0</c>
+    /// (<c>Attribute VB_PredeclaredId = -1</c>).
+    /// </summary>
+    /// <param name="attribute">The directive, module-level or member-level.</param>
+    public static bool SaysTrue(this AttributeDirectiveNode attribute)
+    {
+        ArgumentNullException.ThrowIfNull(attribute);
+        return string.Equals(attribute.Value.Trim(), Tokens.True, StringComparison.OrdinalIgnoreCase)
+            || IntegerOf(attribute.Value) is { } number && number != 0;
+    }
+
+    // whether the module's own Attribute <name> directive says true; false when the module declares none.
     private static bool AttributeSaysTrue(ModuleNode module, string name)
         => module.Children.OfType<AttributeDirectiveNode>().FirstOrDefault(attribute => attribute.Binding is null
             && string.Equals(attribute.Name, name, StringComparison.OrdinalIgnoreCase)) is { } declared
-                && string.Equals(declared.Value.Trim(), "True", StringComparison.OrdinalIgnoreCase);
+                && declared.SaysTrue();
+
+    // the number an attribute's value writes: an integer literal (MS-VBAL §3.3.2), with a sign before it or none. A &H or &O literal is two's complement,
+    // of 16 bits when they hold it and no & suffix says otherwise, else of 32. null for anything else, and for a number no Long holds.
+    private static int? IntegerOf(string? value)
+    {
+        if (value?.Trim() is not { Length: > 0 } text)
+        {
+            return null;
+        }
+
+        var sign = text[0] == '-' ? -1 : 1;
+        if (text[0] is '-' or '+')
+        {
+            text = text[1..].TrimStart();
+        }
+
+        if (!VBFixedStringType.TryParseLengthLiteral(text, out var number))
+        {
+            return null;
+        }
+
+        if (text[0] == '&' && !text.EndsWith('^'))
+        {
+            number = number switch
+            {
+                >= 0 and <= ushort.MaxValue when !text.EndsWith('&') => unchecked((short)number),
+                >= 0 and <= uint.MaxValue => unchecked((int)number),
+                _ => number,
+            };
+        }
+
+        number *= sign;
+        return number is >= int.MinValue and <= int.MaxValue ? (int)number : null;
+    }
 
     /// <summary>
-    /// The value of a member's own <c>Attribute &lt;member&gt;.VB_UserMemId</c> directive, or
-    /// <c>null</c> when the module declares none for that member. RD-VBA's own use of the value:
-    /// <c>WellKnownDispIds.Value</c> (<c>0</c>) denotes the class's default member,
+    /// The value of a member's own <c>Attribute &lt;member&gt;.VB_UserMemId</c> directive, or of a module variable's
+    /// <c>Attribute &lt;variable&gt;.VB_VarUserMemId</c>; <c>null</c> when the module declares neither for that name, or writes a value that is not
+    /// an integer literal. RD-VBA's own use of the value: <c>WellKnownDispIds.Value</c> (<c>0</c>) denotes the class's default member,
     /// <c>WellKnownDispIds.NewEnum</c> (<c>-4</c>) its enumeration member.
     /// </summary>
     /// <remarks>
-    /// Unlike a module-level attribute (<c>VB_Name</c>, <c>VB_Creatable</c>, ...), a member-qualified
-    /// attribute statement is written lexically inside the member's own body — the parser attaches it
-    /// as a child of that member's own <see cref="MemberDeclarationNode"/>, not the module's — so this
-    /// searches the named member's <c>Children</c>, not the module's own <see cref="Abstract.SyntaxNode.Children"/> directly.
+    /// A procedure's attribute is written in its body, so it is a child of that member's <see cref="MemberDeclarationNode"/>. A variable's is written
+    /// at module level, so it is a child of the module. The value is an integer literal, <c>&amp;H</c> and <c>&amp;O</c> included
+    /// (<strong>MS-VBAL §3.3.2</strong>).
     /// </remarks>
-    /// <param name="module">The module that declares the member.</param>
-    /// <param name="memberName">The name of the member.</param>
+    /// <param name="module">The module that declares the member or variable.</param>
+    /// <param name="memberName">The name of the member or variable, compared without regard to case.</param>
     public static int? GetMemberUserMemId(this ModuleNode module, string memberName)
-        => int.TryParse(module.GetMemberAttribute(memberName, Tokens.VB_UserMemId)?.Trim(), out var value) ? value : null;
+        => IntegerOf(module.GetMemberAttribute(memberName, Tokens.VB_UserMemId)
+            ?? module.GetMemberAttribute(memberName, Tokens.VB_VarUserMemId));
 
     /// <summary>
     /// The text of the module's own <c>Attribute VB_Description</c> directive (<strong>RD-VBAL §3.1.1.7</strong>): what the module is, as the VBE's Object
@@ -303,8 +350,8 @@ public static class ModuleNodeExtensions
             ? text
             : null;
 
-    // the value of a member's own attribute, as it is written; the attribute is written in the member's body (see GetMemberUserMemId). The first a module
-    // writes for that member, of the first member of that name that writes one.
+    // the value of a member's own attribute, as it is written; the attribute is written in the member's body, a variable's VB_VarUserMemId at module level
+    // (see GetMemberUserMemId). The first a module writes for that name.
     private static string? GetMemberAttribute(this ModuleNode module, string memberName, string attributeName)
         => MemberAttributesOf(module).TryGetValue((memberName, attributeName), out var value) ? value : null;
 
@@ -325,6 +372,14 @@ public static class ModuleNodeExtensions
                     {
                         _ = attributes.TryAdd((binding, attribute.Name), attribute.Value);
                     }
+                }
+            }
+
+            foreach (var attribute in node.Children.OfType<AttributeDirectiveNode>())
+            {
+                if (attribute.Binding is { } binding && string.Equals(attribute.Name, Tokens.VB_VarUserMemId, StringComparison.OrdinalIgnoreCase))
+                {
+                    _ = attributes.TryAdd((binding, attribute.Name), attribute.Value);
                 }
             }
 
