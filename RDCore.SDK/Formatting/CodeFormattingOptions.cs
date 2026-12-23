@@ -151,7 +151,7 @@ public sealed record class CodeFormattingOptions
 
     /// <summary>
     /// Whether pressing Enter formats the line just finished, indents the new one, and closes a string literal that is not closed. When not set, pressing
-    /// Enter brings no edit: no block is closed, and no string literal is split.
+    /// Enter brings no edit: no block is closed, and no string literal is split. A typed quote brings no edit either (<see cref="KeyEdits.OnQuote"/>).
     /// </summary>
     public bool FormatOnType { get; init; } = true;
 

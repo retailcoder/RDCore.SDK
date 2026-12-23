@@ -26,8 +26,8 @@ public static class KeyEdits
     /// across a line continuation: the first one's closing quote and what follows it, up to the caret, are deleted, with the <c>vbNewLine</c>, <c>vbCrLf</c>,
     /// <c>vbCr</c> or <c>vbLf</c> between the two; nothing when either literal is an operand of an arithmetic operator, which binds tighter than
     /// <c>&amp;</c> (<strong>§5.6.9</strong>): the value would be another. Any other opener: its closer is deleted, with the line and the line continuation
-    /// it leaves empty. Nothing when a <c>(</c> around the deleted one has no closer, or the deleted quote left the line in an open string literal: the
-    /// closer found may not be the deleted one's.</description></item>
+    /// it leaves empty. Nothing when a <c>(</c> around a deleted <c>(</c> has no closer, or when the line ended in an open string literal before a quote was
+    /// deleted: the closer found may not be the deleted one's.</description></item>
     /// <item><term><see cref="KeyEditsKind.BreakString"/></term><description>The string literal at the caret is split in two, joined with
     /// <c>&amp; vbNewLine &amp;</c> on a continued line. Nothing where <see cref="ModuleBlocks"/> does not split one, nor in a literal that is not
     /// closed.</description></item>

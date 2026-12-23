@@ -119,7 +119,7 @@ public static class ModuleBlocks
     /// <param name="line">The line the break starts, from 0. All that is on it was after the caret; the overload that takes the caret tells the indentation an
     /// editor gave the line from the text of a string literal the break is in.</param>
     /// <param name="options">How code is indented, and what a line break does (<see cref="CodeFormattingOptions.FormatOnType"/>,
-    /// <see cref="CodeFormattingOptions.CompleteBlocks"/>).</param>
+    /// <see cref="CodeFormattingOptions.CompleteBlocks"/>, <see cref="CodeFormattingOptions.SplitStrings"/>).</param>
     /// <param name="reparse">Parses a text of the module with the closer in it: the procedure the line is in, from its first line to its closer, or the whole
     /// module.</param>
     /// <param name="token">A token that cancels the parse.</param>
@@ -152,8 +152,8 @@ public static class ModuleBlocks
     /// get a quote. A <c>&amp;</c> binds less tightly than an arithmetic operator: a literal that is an operand of one is split without parentheses.
     /// </para>
     /// <para>
-    /// The quote that starts the second literal is the last character of the edit of the new line, which replaces what is before the caret: an editor that
-    /// puts the caret after what such an edit writes has it in the literal.
+    /// The quote that starts the second literal is the last character of the edit of the new line, which replaces what is before the caret, and the quote after
+    /// it when the break was between the two of a doubled one: an editor that puts the caret after what such an edit writes has it in the literal.
     /// </para>
     /// </remarks>
     /// <param name="parse">The module, as it was parsed from <paramref name="text"/>, the line break in it.</param>
