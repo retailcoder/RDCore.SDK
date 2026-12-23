@@ -221,8 +221,8 @@ public static class ModuleNodeExtensions
         => AttributeSaysTrue(module, Tokens.VB_Extensible);
 
     /// <summary>
-    /// Whether the value of an <c>Attribute</c> directive is true: the word <c>True</c>, or an integer literal of any number but <c>0</c>
-    /// (<c>Attribute VB_PredeclaredId = -1</c>).
+    /// Whether the value of an <c>Attribute</c> directive is true: the word <c>True</c>, or an integer literal that a <c>Long</c> holds and
+    /// that is not <c>0</c> (<c>Attribute VB_PredeclaredId = -1</c>).
     /// </summary>
     /// <param name="attribute">The directive, module-level or member-level.</param>
     public static bool SaysTrue(this AttributeDirectiveNode attribute)
@@ -275,7 +275,7 @@ public static class ModuleNodeExtensions
     /// <summary>
     /// The value of a member's own <c>Attribute &lt;member&gt;.VB_UserMemId</c> directive, or of a module variable's
     /// <c>Attribute &lt;variable&gt;.VB_VarUserMemId</c>; <c>null</c> when the module declares neither for that name, or writes a value that is not
-    /// an integer literal. RD-VBA's own use of the value: <c>WellKnownDispIds.Value</c> (<c>0</c>) denotes the class's default member,
+    /// an integer literal a <c>Long</c> holds. RD-VBA's own use of the value: <c>WellKnownDispIds.Value</c> (<c>0</c>) denotes the class's default member,
     /// <c>WellKnownDispIds.NewEnum</c> (<c>-4</c>) its enumeration member.
     /// </summary>
     /// <remarks>
