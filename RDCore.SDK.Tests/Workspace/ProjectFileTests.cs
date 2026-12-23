@@ -334,11 +334,11 @@ public sealed class ProjectFileTests
     [TestMethod]
     public void TheProjectsName_IsWhereItsFileWritesIt_AndNotTheNameOfAReference()
     {
-        const string text = "﻿{\r\n  \"Version\": \"1.1\",\r\n  \"References\": [ { \"Name\": \"VBA\" } ],\r\n  \"Name\": \"Café\",\r\n  \"Modules\": []\r\n}";
+        const string text = "﻿{\r\n  \"Version\": \"1.4\",\r\n  \"ProjectInfo\": {\r\n    \"References\": [ { \"Name\": \"VBA\" } ],\r\n    \"Name\": \"Café\",\r\n    \"Modules\": []\r\n  }\r\n}";
 
         var range = ProjectFile.NameRangeIn(text);
 
-        Assert.AreEqual(new RDCore.SDK.Model.Source.SourceRange(new RDCore.SDK.Model.Source.SourcePosition(3, 11), new RDCore.SDK.Model.Source.SourcePosition(3, 15)), range);
+        Assert.AreEqual(new RDCore.SDK.Model.Source.SourceRange(new RDCore.SDK.Model.Source.SourcePosition(4, 13), new RDCore.SDK.Model.Source.SourcePosition(4, 17)), range);
     }
 
     [TestMethod]

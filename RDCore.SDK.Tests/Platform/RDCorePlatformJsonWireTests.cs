@@ -46,7 +46,7 @@ public sealed class RDCorePlatformJsonWireTests
             FormsLoaded = 1,
             Memory = new SessionMemoryStatus { ReservedBytes = 1, AvailableBytes = 2, AllocatedBytes = 3, FreeBytes = 4, CommittedBytes = 5, LargestFreeBlock = 6 },
         });
-        yield return Same(new SessionExecuteParams { Source = "Debug.Print 1", ModuleName = "Module1", EntryPoint = "Main", Debug = true, Immediate = true, SessionModule = true });
+        yield return Same(new SessionExecuteParams { Source = "Debug.Print 1", ModuleName = "Module1", EntryPoint = "Main", Debug = true, SessionModule = true });
         yield return Same(new ExecuteResult
         {
             Outcome = ExecutionOutcome.Suspended,
@@ -296,7 +296,7 @@ public sealed class RDCorePlatformJsonWireTests
     [
         ("SessionStatusParams", """{"waitMilliseconds":250}"""),
         ("SessionStatusResult", """{"isComposed":true,"projectName":"VBAProject","moduleCount":3,"referenceCount":2,"formsLoaded":1,"memory":{"reservedBytes":1,"availableBytes":2,"allocatedBytes":3,"freeBytes":4,"committedBytes":5,"largestFreeBlock":6}}"""),
-        ("SessionExecuteParams", """{"source":"Debug.Print 1","moduleName":"Module1","entryPoint":"Main","debug":true,"immediate":true,"sessionModule":true}"""),
+        ("SessionExecuteParams", """{"source":"Debug.Print 1","moduleName":"Module1","entryPoint":"Main","debug":true,"sessionModule":true}"""),
         ("ExecuteResult", """{"outcome":7,"exitCode":4,"formsShown":true,"output":["1"],"durationMilliseconds":42,"streamedLines":7,"diagnostics":["RDC00001"],"errorNumber":13,"errorMessage":"Type mismatch","errorVerbose":"Form1 is still loaded","errorCode":"VBR00013","errorTitle":"Type mismatch","errorSource":"VBAProject","errorLine":3,"errorCharacter":4,"errorModule":"Module1","errorLineNumber":100,"conditionError":"x","stackTrace":[{"procedure":"Main","line":1,"character":2,"returnLines":[5,6],"module":"Module1"}],"errorDetails":null,"returnValue":{"typeName":"Long","value":"5"},"byRef":{"total":{"typeName":"Double","value":"7.5"}},"dialogs":[{"kind":1,"title":"Calc","prompt":"Name?","style":4,"answered":true,"result":6,"value":"Ada"}],"waitedOnUserMilliseconds":700,"refusedCalls":[{"call":"CreateObject","reason":"automation is off","module":"Module1","line":3,"character":8}],"stoppedAtTimeLimit":true}"""),
         ("ExecuteResult", """{"outcome":3,"exitCode":0,"formsShown":false,"output":[],"durationMilliseconds":0,"streamedLines":0,"diagnostics":[],"errorNumber":6,"errorMessage":"","errorVerbose":null,"errorCode":"","errorTitle":"","errorSource":"","errorLine":-1,"errorCharacter":-1,"errorModule":"","errorLineNumber":0,"conditionError":"","stackTrace":[],"errorDetails":{"message":"Overflow","expression":{"kind":"Binary","semanticId":"Module1.Main.x","location":{"uri":"file:///c:/workspace/Module1.bas","range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false}}},"frames":[{"nodeId":"node-1","inputs":[{"typeName":"Long","value":"40000"},{"typeName":"Variant","value":null}],"coercion":{"source":{"typeName":"Long","value":"40000"},"destinationTypeName":"Integer"}}],"framesTruncated":true},"returnValue":null,"byRef":{},"dialogs":[],"waitedOnUserMilliseconds":0,"refusedCalls":[],"stoppedAtTimeLimit":false}"""),
         ("SessionDiscardParams", """{"moduleName":"Module1","endProgram":true}"""),
