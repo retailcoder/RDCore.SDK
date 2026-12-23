@@ -55,6 +55,62 @@ public sealed class VBArrayValueLimitTests
     }
 
     [TestMethod]
+    [DataRow(16_777_215, false, DisplayName = "one byte less than 16 MB")]
+    [DataRow(16_777_216, true, DisplayName = "16 MB")]
+    public void AnArray_IsLarge_FromSixteenMegabytesOfElements(int bytes, bool expected)
+    {
+        Assert.AreEqual(expected, new VBResizableArrayValue([(1, bytes)], VBByteType.TypeInfo).IsLarge);
+        Assert.AreEqual(expected, new VBResizableArrayValue([(1, bytes / 2)], VBIntegerType.TypeInfo).IsLarge);
+        Assert.IsFalse(new VBResizableArrayValue([(1, bytes)], VBStringType.TypeInfo).IsLarge, "the elements are held in cells, made one by one");
+    }
+
+    // the memory a thread was given says when the block is made.
+    [TestMethod]
+    public void TheElementsReserved_AreNotMadeAgainByTheFirstWrite()
+    {
+        var array = new VBResizableArrayValue([(1, 1 << 24)], VBByteType.TypeInfo);
+        var start = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.IsTrue(array.TryReserveElements());
+        var reserved = GC.GetAllocatedBytesForCurrentThread();
+        Assert.IsTrue(array.TryWriteElementAt((1 << 24) - 1, RecordFieldEncoding.Byte, 7, 0));
+        var written = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.IsGreaterThanOrEqualTo(1L << 24, reserved - start);
+        Assert.IsLessThan(1L << 20, written - reserved);
+        Assert.AreEqual((byte)7, array.ElementAt((1 << 24) - 1)!.RuntimeValue.BoxedValue);
+    }
+
+    [TestMethod]
+    public void AnArrayThatIsNotLarge_ReservesNothing()
+    {
+        var array = new VBResizableArrayValue([(1, (1 << 24) - 1)], VBByteType.TypeInfo);
+        var start = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.IsTrue(array.TryReserveElements());
+
+        Assert.IsLessThan(1L << 20, GC.GetAllocatedBytesForCurrentThread() - start);
+    }
+
+    [TestMethod]
+    [DataRow(16)]
+    [DataRow(33)]
+    public void TheElementsOfMoreRecordsThanOneBlockHolds_AreNotReserved(int doubles)
+        => Assert.IsFalse(new VBResizableArrayValue([(1, 1 << 24)], RecordOfDoubles(doubles)).TryReserveElements());
+
+    [TestMethod]
+    public void ACopyThatHasItsMemory_IsTheCopyAnAssignmentMakes()
+    {
+        var array = new VBResizableArrayValue([(1, 3)], VBLongType.TypeInfo);
+        Assert.IsTrue(array.TryWriteElementAt(1, RecordFieldEncoding.Int32, 5, 0));
+
+        Assert.IsTrue(array.TryDataCopy(out var copy));
+        Assert.IsTrue(array.TryWriteElementAt(1, RecordFieldEncoding.Int32, 6, 0));
+
+        Assert.AreEqual(5, copy.ElementAt(1)!.RuntimeValue.BoxedValue);
+    }
+
+    [TestMethod]
     public void TheSizeOfAnArray_IsNeverLessThanItsBytes()
         => Assert.AreEqual(int.MaxValue, new VBResizableArrayValue([(1, 1 << 24)], RecordOfDoubles(33)).Size);
 

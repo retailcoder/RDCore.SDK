@@ -998,6 +998,46 @@ public abstract record class VBArrayValue : VBTypedValue
         return total;
     }
 
+    // the bytes from which an array's block is one whose memory may not be there.
+    private const long LargeBlock = 1 << 24;
+
+    /// <summary>
+    /// Whether the elements of this array are, or will be, a block of 16 MB or more, whose memory a runtime reserves when it makes the array
+    /// (<see cref="TryReserveElements"/>).
+    /// </summary>
+    public bool IsLarge => _store.BytesOfAnElement * _length >= LargeBlock;
+
+    /// <summary>
+    /// Reserves the memory of the elements of an array that is large (<see cref="IsLarge"/>), which is otherwise asked for when the first element is written.
+    /// </summary>
+    /// <remarks>
+    /// A runtime calls it when a program makes the array, so that memory that is not there is run-time error 7, <em>Out of memory</em>, at the statement that
+    /// makes the array (<strong>RD-VBAL §5.4.3.3</strong>). It makes nothing of an array that is not large, nor of one whose elements are held in cells, and
+    /// each element holds what it held. An analysis of the code, which runs none of it, has no reason to call it.
+    /// </remarks>
+    /// <returns><see langword="false"/> when the memory is not there, or the array has more elements than one of its element type holds
+    /// (<see cref="MaximumLengthOf(VBType)"/>): the array is not one a program can use.</returns>
+    public bool TryReserveElements() => !IsLarge || (_length <= MaximumLengthOf(ItemType) && _store.TryMakeBlock());
+
+    /// <summary>
+    /// Copies this array as <see cref="DataCopy"/> does, when the memory of the copy is there.
+    /// </summary>
+    /// <param name="copy">The copy.</param>
+    /// <returns><see langword="false"/> when there is no memory for it.</returns>
+    public bool TryDataCopy([NotNullWhen(true)] out VBArrayValue? copy)
+    {
+        try
+        {
+            copy = DataCopy();
+            return true;
+        }
+        catch (OutOfMemoryException)
+        {
+            copy = null;
+            return false;
+        }
+    }
+
     /// <inheritdoc/>
     public override int Size => _length == 0 ? 0 : (int)Math.Min(int.MaxValue, (long)ItemType.DefaultValue.Size * _length);
 
@@ -1377,6 +1417,22 @@ public abstract record class VBArrayValue : VBTypedValue
         private ValueBlock MakeBlock() => _block = Records is { } shape ? new ValueBlock(shape, length) : new ValueBlock(length, Width);
 
         public ValueBlock? BlockOrNone => _block;
+
+        // makes the block, unless its memory is not there.
+        public bool TryMakeBlock()
+        {
+            try
+            {
+                return Block is not null;
+            }
+            catch (OutOfMemoryException)
+            {
+                return false;
+            }
+        }
+
+        // how many bytes an element takes in the block, the references of a record's other fields included: none of an element held in a cell.
+        public long BytesOfAnElement => Records is { } shape ? shape.ByteSize + (long)shape.SlotCount * IntPtr.Size : Width;
 
         // how many places, and how many bytes, the first count elements take in the block: none of an element held in a cell.
         public int PlacesOf(int count) => Records is { } shape ? count * shape.PlaceCount : IsBytes ? count : 0;
