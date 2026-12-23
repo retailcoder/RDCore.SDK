@@ -348,7 +348,7 @@ public static class ModuleNodeExtensions
     /// (<strong>MS-VBAL §5.2.4.2</strong>), exactly as written: unresolved, in source order. The name is a
     /// <c>defined-type-expression</c>, so a qualified one (<c>Implements Lib.IFoo</c>) keeps its qualifier and yields <c>Lib.IFoo</c>:
     /// <see cref="VBProjectSymbol.ResolveWrittenType"/> binds it the way it binds <c>As Lib.IFoo</c>. A half-typed
-    /// <c>Implements</c> with no name at all is skipped.
+    /// <c>Implements</c> with no name at all is skipped, and so is one that is <see cref="DirectiveNode.IsExcluded"/> (<strong>MS-VBAL §3.4</strong>).
     /// </summary>
     /// <param name="module">The module whose directives are read.</param>
     public static ImmutableArray<string> GetImplementedInterfaceNames(this ModuleNode module)
@@ -356,7 +356,8 @@ public static class ModuleNodeExtensions
 
     /// <summary>
     /// Where each of <see cref="GetImplementedInterfaceNames"/> is written: the file and the range of its <c>Implements</c> directive,
-    /// one for each name and in the same order. Each location's file is the one its directive is written in.
+    /// one for each name and in the same order. Each location's file is the one its directive is written in. A directive that is
+    /// <see cref="DirectiveNode.IsExcluded"/> has neither a name nor a location here (<strong>MS-VBAL §3.4</strong>).
     /// </summary>
     /// <param name="module">The module whose directives are read.</param>
     public static ImmutableArray<SourceLocation> GetImplementedInterfaceLocations(this ModuleNode module)
@@ -364,7 +365,7 @@ public static class ModuleNodeExtensions
 
     private static IEnumerable<(string Name, SourceLocation Location)> ImplementsDirectivesOf(ModuleNode module)
     {
-        foreach (var directive in module.Children.OfType<ImplementsDirectiveNode>())
+        foreach (var directive in module.Children.OfType<ImplementsDirectiveNode>().Where(directive => !directive.IsExcluded))
         {
             if (WrittenNameOf(directive.NameExpression) is { } name)
             {

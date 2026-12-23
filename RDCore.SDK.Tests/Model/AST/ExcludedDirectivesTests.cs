@@ -3,6 +3,7 @@ using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.AST.Directives;
+using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
 using System.Text.Json;
@@ -68,6 +69,17 @@ public sealed class ExcludedDirectivesTests
         var covering = TypeDefDirectiveNode.Covering(module.Children.OfType<TypeDefDirectiveNode>(), "x");
 
         Assert.AreSame(module.Children[1], covering);
+    }
+
+    [TestMethod]
+    public void TheLiveImplementsAfterADeadOne_IsTheOnlyInterface()
+    {
+        var live = new ImplementsDirectiveNode(Id(), At(2), new SimpleNameExpressionNode(Id(), At(2), "ILive"));
+        var module = ModuleOf(new ImplementsDirectiveNode(Id(), At(1), new SimpleNameExpressionNode(Id(), At(1), "IDead")), live)
+            .WithExcludedDirectives([Branch(1)]);
+
+        CollectionAssert.AreEqual(new[] { "ILive" }, module.GetImplementedInterfaceNames().ToArray());
+        CollectionAssert.AreEqual(new[] { live.SourceLocation }, module.GetImplementedInterfaceLocations().ToArray());
     }
 
     [TestMethod]

@@ -21,8 +21,8 @@ public abstract record class DirectiveNode(SyntaxNodeId Identity, SourceLocation
     /// <remarks>
     /// The parser never sets it: whoever chooses a module's parse does, once it knows the dead branches
     /// (<see cref="Declarations.ModuleNodeExtensions.WithExcludedDirectives"/>). Only a directive that is a direct child of its module is ever marked.
-    /// The readers of <c>Option</c> and <c>Def&lt;Type&gt;</c> directives skip a marked one; the readers of <c>Attribute</c> and <c>Implements</c>
-    /// directives do not.
+    /// The readers of <c>Option</c> and <c>Def&lt;Type&gt;</c> directives and of the interfaces that <c>Implements</c> directives name skip a marked
+    /// one; the readers of <c>Attribute</c> directives do not.
     /// </remarks>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IsExcluded { get; init; }
