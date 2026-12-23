@@ -8,21 +8,25 @@ namespace RDCore.SDK.Server.Configuration;
 // file says. A field a rule of a library or member does not have is an issue, as the other faults of such a rule are (ExecutionPolicyIssue).
 internal static class ExecutionPolicyFileCheck
 {
-    private const string Configuration = "Configuration";
-    private const string Environment = "Environment";
-    private const string ExecutionPolicySection = "ExecutionPolicy";
+    private const string Configuration = SettingsSchema.Root;
+    private const string Environment = nameof(SdkAppOptions.Environment);
+    private const string ExecutionPolicySection = nameof(SdkEnvironmentOptions.ExecutionPolicy);
+    private const string PolicyPath = $"{Configuration}:{Environment}:{ExecutionPolicySection}";
     private const string Rules = nameof(SdkExecutionRuleOptions.Rules);
     private const string Mode = nameof(SdkExecutionRuleOptions.Mode);
     private const string Audit = nameof(SdkExecutionRuleOptions.Audit);
 
-    private static readonly HashSet<string> Categories = new(StringComparer.OrdinalIgnoreCase)
-    {
-        nameof(SdkExecutionPolicyOptions.LibraryImports), nameof(SdkExecutionPolicyOptions.Automation),
-        nameof(SdkExecutionPolicyOptions.ProcessLaunch), nameof(SdkExecutionPolicyOptions.Keystrokes),
-        nameof(SdkExecutionPolicyOptions.FileSystemWrite), nameof(SdkExecutionPolicyOptions.FileSystemRead),
-        nameof(SdkExecutionPolicyOptions.Registry), nameof(SdkExecutionPolicyOptions.Environment),
-        nameof(SdkExecutionPolicyOptions.Network), nameof(SdkExecutionPolicyOptions.FileIO),
-    };
+    // the keys of the platform's settings, as the options declare them.
+    private static readonly string[] SettingKeys = [.. SettingsSchema.Platform.Settings.Select(setting => setting.Key)];
+
+    private static readonly HashSet<string> Categories = new(
+        SettingKeys.Select(key => key.Split('.'))
+            .Where(names => names is [Environment, ExecutionPolicySection, _, ..])
+            .Select(names => names[2]),
+        StringComparer.OrdinalIgnoreCase);
+
+    // every name of the policy, and the path it is written at; null for a field of a rule, which goes in any category.
+    private static readonly Dictionary<string, string?> Places = PlacesOfThePolicy();
 
     private enum Kind
     {
@@ -129,9 +133,10 @@ internal static class ExecutionPolicyFileCheck
                 }
             }
 
-            // Environment is a category's name and the settings section's: it is not taken for a category out of its place.
-            return above && (Same(name, ExecutionPolicySection) || Categories.Contains(name) && !Same(name, Environment))
-                ? Kind.WrongLevel : Kind.Other;
+            // Environment is a category's name and the settings section's: it is taken for the category only directly under the section, and elsewhere
+            // what it holds is checked.
+            var isSectionName = Same(name, Environment) && !(keys is [var head, var parent, _] && Same(head, Configuration) && Same(parent, Environment));
+            return above && !isSectionName && Places.ContainsKey(name) && !IsSetting(keys) ? Kind.WrongLevel : Kind.Other;
         }
 
         // under the policy: a category, its fields, then any number of rules and their fields.
@@ -197,6 +202,41 @@ internal static class ExecutionPolicyFileCheck
         return Kind.Unknown;
     }
 
+    private static Dictionary<string, string?> PlacesOfThePolicy()
+    {
+        var places = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+        {
+            [ExecutionPolicySection] = PolicyPath,
+            [nameof(SdkEnvironmentOptions.AllowDllImports)] = $"{Configuration}:{Environment}:{nameof(SdkEnvironmentOptions.AllowDllImports)}",
+            [nameof(SdkEnvironmentOptions.AllowAutomation)] = $"{Configuration}:{Environment}:{nameof(SdkEnvironmentOptions.AllowAutomation)}",
+            [Rules] = null,
+        };
+
+        foreach (var key in SettingKeys)
+        {
+            if (key.Split('.') is [Environment, ExecutionPolicySection, var category, var field])
+            {
+                places[category] = $"{PolicyPath}:{category}";
+                // a list of grants has one category; Mode and Audit are in every one.
+                places[field] = IsGrantList(field) ? $"{PolicyPath}:{category}:{field}" : null;
+            }
+        }
+
+        return places;
+    }
+
+    // whether a path is a setting of the platform, or a section of them.
+    private static bool IsSetting(List<string> keys)
+    {
+        if (keys.Count < 2 || !Same(keys[0], Configuration))
+        {
+            return false;
+        }
+
+        var path = string.Join('.', keys.Skip(1));
+        return SettingKeys.Any(key => Same(key, path) || key.StartsWith(path + ".", StringComparison.OrdinalIgnoreCase));
+    }
+
     private static bool IsGrantList(string name)
         => Same(name, nameof(SdkLibraryImportsRuleOptions.TrustedLibraries)) || Same(name, nameof(SdkLibraryImportsRuleOptions.UntrustedFunctions));
 
@@ -220,7 +260,9 @@ internal static class ExecutionPolicyFileCheck
             Kind.Switch => string.Format(Exceptions.PolicyFile_UnknownValue, path, setting, written, "true, false"),
             Kind.Names => string.Format(Exceptions.PolicyFile_NotAList, path, setting, written),
             Kind.Name => string.Format(Exceptions.PolicyFile_NotAList, path, setting, written),
-            Kind.WrongLevel => string.Format(Exceptions.PolicyFile_WrongLevel, path, setting),
+            Kind.WrongLevel => Places[keys[^1]] is { } place
+                ? string.Format(Exceptions.PolicyFile_WrongLevel, path, setting, place)
+                : string.Format(Exceptions.PolicyFile_FieldWrongLevel, path, setting, PolicyPath),
             Kind.Unknown => string.Format(Exceptions.PolicyFile_UnknownKey, path, setting),
             _ => string.Format(Exceptions.PolicyFile_NotAnObject, path, setting, written),
         });

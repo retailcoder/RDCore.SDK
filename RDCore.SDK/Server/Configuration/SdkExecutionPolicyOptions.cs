@@ -71,15 +71,16 @@ public record class SdkExecutionPolicyOptions
     /// </summary>
     /// <remarks>
     /// <para>
-    /// A file that is not there, and one with no policy, give a policy that allows everything (<see cref="ExecutionPolicy.Default"/>). The policy is the
-    /// <c>Configuration:Environment:ExecutionPolicy</c> section, with <c>Configuration:Environment:AllowDllImports</c> and <c>AllowAutomation</c> applied
-    /// (<see cref="ExecutionPolicy.Allowing"/>). The other settings of the file are not read. The file is read when this is called, and a later change to it
-    /// has no effect on the policy.
+    /// A file that is not there (the file or one of its folders is not found), and one with no policy, give a policy that allows everything (<see
+    /// cref="ExecutionPolicy.Default"/>). The policy is the <c>Configuration:Environment:ExecutionPolicy</c> section, with
+    /// <c>Configuration:Environment:AllowDllImports</c> and <c>AllowAutomation</c> applied (<see cref="ExecutionPolicy.Allowing"/>). The other
+    /// settings of the file are not read. The file is read when this is called, and a later change to it has no effect on the policy.
     /// </para>
     /// <para>
-    /// These are refused: a file that cannot be opened, or is not a JSON object; a setting written twice; a section or a list written as something else,
-    /// <see langword="null"/> included; a key that is not a setting of the policy; a mode, an audit level or a switch that is not one of its names, a number
-    /// included; and the policy or one of its categories written at another level.
+    /// These are refused: a file that is there and cannot be opened or read, or that the caller may not read, or is not a JSON object; a setting
+    /// written twice; a section or a list written as something else, <see langword="null"/> included; a key that is not a setting of the policy; a
+    /// mode, an audit level or a switch that is not one of its names, a number included; and a key of the policy (a category, a switch, a field of a
+    /// rule) written at another level, where it is no setting of the platform.
     /// </para>
     /// </remarks>
     /// <param name="settingsPath">The full path of the file (<see cref="Platform.IPlatformEnvironment.SettingsPath"/>). A relative path is resolved from the
@@ -97,18 +98,18 @@ public record class SdkExecutionPolicyOptions
     {
         ArgumentException.ThrowIfNullOrEmpty(settingsPath);
         var path = fileSystem.Path.IsPathRooted(settingsPath) ? settingsPath : fileSystem.Path.Combine(AppContext.BaseDirectory, settingsPath);
-        if (!fileSystem.File.Exists(path))
-        {
-            issues = [];
-            return ExecutionPolicy.Default;
-        }
-
+        // opened and not asked about first: File.Exists is false for a file in a folder that may not be read, too.
         byte[] content;
         try
         {
             content = fileSystem.File.ReadAllBytes(path);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            issues = [];
+            return ExecutionPolicy.Default;
+        }
+        catch (Exception exception)
         {
             throw new InvalidDataException(string.Format(Exceptions.SettingsFile_CannotOpen, path), exception);
         }

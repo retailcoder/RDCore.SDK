@@ -74,8 +74,6 @@ public sealed class ReadExecutionPolicyFileTests
     }
 
     [TestMethod]
-
-    [TestMethod]
     public void APathThatIsEmpty_Throws() =>
         Assert.ThrowsExactly<ArgumentException>(() => SdkExecutionPolicyOptions.ReadFrom("", out _));
 }

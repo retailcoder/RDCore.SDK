@@ -439,6 +439,15 @@ namespace RDCore.SDK {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to {0}: &apos;{1}&apos; is at the wrong level. Write it in a category of {2}..
+        /// </summary>
+        internal static string PolicyFile_FieldWrongLevel {
+            get {
+                return ResourceManager.GetString("PolicyFile_FieldWrongLevel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to {0}: &apos;{1}&apos; can&apos;t be {2}. It takes a list of names in square brackets..
         /// </summary>
         internal static string PolicyFile_NotAList {
@@ -457,7 +466,7 @@ namespace RDCore.SDK {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to {0}: &apos;{1}&apos; is not a setting of the execution policy. Check the spelling..
+        ///   Looks up a localized string similar to {0}: &apos;{1}&apos; is not a setting of the execution policy. Check the spelling, or whether the file is meant for a newer version of RDCore..
         /// </summary>
         internal static string PolicyFile_UnknownKey {
             get {
@@ -475,7 +484,7 @@ namespace RDCore.SDK {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to {0}: &apos;{1}&apos; is at the wrong level. The execution policy goes in Configuration:Environment:ExecutionPolicy..
+        ///   Looks up a localized string similar to {0}: &apos;{1}&apos; is at the wrong level. Write it at {2}..
         /// </summary>
         internal static string PolicyFile_WrongLevel {
             get {

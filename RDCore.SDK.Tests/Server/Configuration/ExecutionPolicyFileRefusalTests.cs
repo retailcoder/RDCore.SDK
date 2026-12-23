@@ -1,4 +1,7 @@
+using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Server.Configuration;
 
@@ -55,18 +58,49 @@ public sealed class ExecutionPolicyFileRefusalTests
     }
 
     [TestMethod]
-    [DataRow("""{ "ExecutionPolicy": {} }""", "ExecutionPolicy", DisplayName = "the policy at the root")]
-    [DataRow("""{ "Configuration": { "ExecutionPolicy": {} } }""", "Configuration:ExecutionPolicy", DisplayName = "the policy under Configuration")]
-    [DataRow("""{ "Configuration:ExecutionPolicy:Network:Mode": "Block" }""", "Configuration:ExecutionPolicy", DisplayName = "the same, as one name")]
+    [DataRow("""{ "ExecutionPolicy": {} }""", "ExecutionPolicy", Key, DisplayName = "the policy at the root")]
+    [DataRow("""{ "Configuration": { "ExecutionPolicy": {} } }""", "Configuration:ExecutionPolicy", Key, DisplayName = "the policy under Configuration")]
+    [DataRow("""{ "Configuration:ExecutionPolicy:Network:Mode": "Block" }""", "Configuration:ExecutionPolicy", Key, DisplayName = "the same, as one name")]
     [DataRow("""{ "Configuration": { "Environment": { "LibraryImports": { "Mode": "Block" } } } }""", "Environment:LibraryImports",
-        DisplayName = "a category beside the policy")]
-    [DataRow("""{ "Configuration": { "Environment": { "AllowDllImports": "no" } } }""", "Environment:AllowDllImports", DisplayName = "an unreadable switch")]
-    [DataRow("""{ "Configuration": [] }""", "Configuration", DisplayName = "a list for Configuration")]
+        Key + ":LibraryImports", DisplayName = "a category beside the policy")]
+    [DataRow("""{ "Configuration": { "Environment": { "Environment": { "Mode": "Block" } } } }""", "Configuration:Environment:Environment",
+        Key + ":Environment", DisplayName = "the Environment category beside the policy")]
+    [DataRow("""{ "Environment": { "Mode": "Block" } }""", "Environment:Mode", Key, DisplayName = "the Environment category at the root")]
+    [DataRow("""{ "Configuration": { "AllowDllImports": false } }""", "Configuration:AllowDllImports",
+        "Configuration:Environment:AllowDllImports", DisplayName = "a switch under Configuration")]
+    [DataRow("""{ "AllowAutomation": false }""", "AllowAutomation", "Configuration:Environment:AllowAutomation", DisplayName = "a switch at the root")]
+    [DataRow("""{ "Configuration": { "Environment": { "UntrustedFunctions": [ "kernel32!Beep" ] } } }""", "Environment:UntrustedFunctions",
+        Key + ":LibraryImports:UntrustedFunctions", DisplayName = "a list of grants beside the policy")]
+    [DataRow("""{ "Configuration": { "Rules": {} } }""", "Configuration:Rules", Key, DisplayName = "rules with no category")]
+    [DataRow("""{ "Configuration": { "Environment": { "AllowDllImports": "no" } } }""", "Environment:AllowDllImports", "true, false",
+        DisplayName = "an unreadable switch")]
+    [DataRow("""{ "Configuration": [] }""", "Configuration", "[]", DisplayName = "a list for Configuration")]
     [DataRow("""{ "Configuration:Environment:ExecutionPolicy:Network:Mode": "Block", """
         + """ "configuration": { "Environment": { "ExecutionPolicy": { "Network": { "Mode": "Allow" } } } } }""",
-        "Network:Mode", DisplayName = "a setting written twice")]
-    public void AFileThatCannotBeUsed_IsRefused_NamingTheSetting(string content, string setting) =>
-        Assert.Contains(setting, Refusal(content), StringComparison.OrdinalIgnoreCase);
+        "Network:Mode", "Network:Mode", DisplayName = "a setting written twice")]
+    public void AFileThatCannotBeUsed_IsRefused_NamingTheSettingAndWhereItGoes(string content, string setting, string expected)
+    {
+        var message = Refusal(content);
+
+        Assert.Contains(setting, message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(expected, message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [TestMethod]
+    [DataRow("""{ "Configuration": { "Audit": {} } }""", DisplayName = "the audit log's section, which has the name of a rule's field")]
+    [DataRow("""{ "Configuration": { "Environment": { "Configuration": "Release", "Regional": {} } } }""", DisplayName = "settings of the environment")]
+    [DataRow("""{ "Configuration": { "CLI": { "Theme": "dark" }, "Diagnostics": { "Mode": "x" } } }""", DisplayName = "a component's own section")]
+    public void ASettingThatIsNoKeyOfThePolicyOutOfPlace_IsNotRefused(string content) => Read(content, out _, out _);
+
+    [TestMethod]
+    public void ARuleWithOnlyAMisspeltField_IsIgnored_AndReportedAsAnIssue()
+    {
+        var policy = Read(Policy("""{ "LibraryImports": { "Rules": { "kernel32": { "Mod": "Block" } } } }"""), out var issues, out _);
+
+        Assert.HasCount(1, issues);
+        Assert.AreEqual(ExecutionPolicyIssueKind.NothingSet, issues[0].Kind);
+        Assert.AreEqual(ExecutionPolicyMode.Allow, policy.RuleFor(ExecutionCategory.LibraryImports, new ExecutionTarget("kernel32", null)).Mode);
+    }
 
     [TestMethod]
     [DataRow("", DisplayName = "an empty file")]
@@ -84,6 +118,41 @@ public sealed class ExecutionPolicyFileRefusalTests
 
     [TestMethod]
     public void AFileThatCannotBeOpened_IsRefused() => Refusal(Policy("{}"), FileShare.None);
+
+    [TestMethod]
+    [DataRow(typeof(UnauthorizedAccessException), DisplayName = "a file that may not be read")]
+    [DataRow(typeof(IOException), DisplayName = "a file that cannot be read")]
+    [DataRow(typeof(System.Security.SecurityException), DisplayName = "any other failure")]
+    public void AFileThatCannotBeRead_IsRefused_EvenWhereItIsNotSaidToExist(Type thrown)
+    {
+        var files = Unreadable(thrown);
+
+        var refusal = Assert.ThrowsExactly<InvalidDataException>(() => SdkExecutionPolicyOptions.ReadFromFile("platform-settings.json", files, out _));
+
+        Assert.Contains("platform-settings.json", refusal.Message);
+        Assert.IsInstanceOfType(refusal.InnerException, thrown);
+    }
+
+    [TestMethod]
+    [DataRow(typeof(FileNotFoundException), DisplayName = "no file")]
+    [DataRow(typeof(DirectoryNotFoundException), DisplayName = "no folder")]
+    public void AFileThatIsNotFound_AllowsEverything(Type thrown)
+    {
+        var policy = SdkExecutionPolicyOptions.ReadFromFile("platform-settings.json", Unreadable(thrown), out var issues);
+
+        Assert.IsEmpty(issues);
+        Assert.AreEqual(ExecutionPolicy.Default, policy);
+    }
+
+    // a file system whose read throws, and which says the file is not there.
+    private static IFileSystem Unreadable(Type thrown)
+    {
+        var files = Substitute.For<IFileSystem>();
+        files.Path.IsPathRooted(Arg.Any<string>()).Returns(true);
+        files.File.Exists(Arg.Any<string>()).Returns(false);
+        files.File.ReadAllBytes(Arg.Any<string>()).Throws((Exception)Activator.CreateInstance(thrown)!);
+        return files;
+    }
 
     [TestMethod]
     [DataRow("{}", DisplayName = "an empty object")]
