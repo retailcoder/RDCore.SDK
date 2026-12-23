@@ -40,4 +40,14 @@ public enum AnnotationArgumentKind
     /// (<c>'@ExpectedError 13</c>, <c>'@ExpectedError vbObjectError + 513</c>).
     /// </summary>
     ErrorNumber,
+
+    /// <summary>
+    /// A constant expression (<strong>MS-VBAL §5.6.16.1</strong>) of any value, such as <c>2 * 3</c>, <c>"a" &amp; "b"</c>, <c>True</c> or a constant of the
+    /// project. It is read whole: words that continue it are part of it, never the comment's (<strong>RD-VBAL §3.0.1.1.1</strong>).
+    /// </summary>
+    /// <remarks>
+    /// The argument is checked by its shape only. Its value is the consumer's to evaluate, from <see cref="AnnotationArgument.Node"/>, and so is the error
+    /// for an expression that has none, such as a name that is no constant.
+    /// </remarks>
+    Expression,
 }

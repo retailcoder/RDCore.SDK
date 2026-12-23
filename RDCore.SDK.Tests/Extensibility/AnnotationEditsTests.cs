@@ -1,3 +1,4 @@
+using RDCore.SDK.Extensibility.Annotations;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Abstract;
@@ -74,6 +75,25 @@ public sealed class AnnotationEditsTests
         Assert.IsNull(AnnotationEdits.CommentOf(parse, onTwoLines));
         Assert.IsNull(AnnotationEdits.TextOf(parse, onTwoLines));
         Assert.IsNull(AnnotationEdits.MoveAbove(parse, onTwoLines, Main.SourceLocation.Range));
+    }
+
+    private static readonly AnnotationDeclaration Ignoring = new()
+    {
+        Name = "IgnoreModule",
+        Targets = AnnotationTargets.Module,
+        Parameters = [new AnnotationParameter { Name = "Code", Takes = AnnotationArgumentKind.DiagnosticCode }],
+    };
+
+    [TestMethod]
+    public void AnArgument_IsTheTextItIsWrittenAs()
+        => Assert.AreEqual("RDC00315", AnnotationEdits.TextOf(Parse, Ignoring.Bind(IgnoreModule).Arguments.Single()));
+
+    [TestMethod]
+    public void AnArgumentOfACommentThatRunsOnPastItsLine_HasNoText()
+    {
+        var parse = Parse with { Trivia = [new CommentTriviaNode(Id(), At(1, 0, 2, 10), LineOf(1)), IgnoreModule] };
+
+        Assert.IsNull(AnnotationEdits.TextOf(parse, Ignoring.Bind(IgnoreModule).Arguments.Single()));
     }
 
     [TestMethod]

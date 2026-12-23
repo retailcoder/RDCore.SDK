@@ -1,4 +1,8 @@
 using RDCore.SDK.Model.AST.Abstract;
+using RDCore.SDK.Model.AST.Expressions;
+using RDCore.SDK.Model.Source;
+using RDCore.SDK.Model.Symbols.Operators;
+using RDCore.SDK.Model.Values.Intrinsic;
 using System.Collections.Immutable;
 
 namespace RDCore.SDK.Extensibility.Annotations;
@@ -13,19 +17,51 @@ namespace RDCore.SDK.Extensibility.Annotations;
 /// valid without it. A consumer reads the arguments by parameter (<see cref="ArgumentOf"/>, <see cref="ArgumentsOf"/>) only when none is missing or of the
 /// wrong kind (<see cref="IsValid"/>), and reports each of its <see cref="Errors"/> otherwise. A tool that works on what is written, mismatches included, reads
 /// <see cref="Arguments"/>.
+/// <para>
+/// Words that follow an argument and continue it as an expression are part of what the parser reads (<c>'@Authorize "Admins" and nobody else</c> is read
+/// as <c>"Admins" and nobody</c>, then the comment <c>else</c>). The declaration says where the argument ends (<strong>RD-VBAL §3.0.1.1.1</strong>): when
+/// the first error is an argument of the wrong kind, and its first operand alone is of that kind, the argument is that operand, and everything after it,
+/// later arguments included, is the comment. This applies only when all of the following hold:
+/// </para>
+/// <list type="bullet">
+/// <item>the annotation is the last one of its comment, and no parenthesis closes its arguments (<see cref="AnnotationTriviaNode.HasOpenEnd"/>);</item>
+/// <item>a blank separates the operand from the operator after it;</item>
+/// <item>no required parameter is left without an argument;</item>
+/// <item>the operand is not an empty string;</item>
+/// <item>
+/// the parameter does not take an <see cref="AnnotationArgumentKind.ErrorNumber"/> or an <see cref="AnnotationArgumentKind.Expression"/>, which are read
+/// whole.
+/// </item>
+/// </list>
 /// </remarks>
 public sealed class BoundAnnotation
 {
     internal BoundAnnotation(AnnotationTriviaNode annotation, AnnotationDeclaration declaration)
     {
+        var (arguments, mismatches) = Read(annotation, declaration);
+        if (Shortened(annotation, declaration, mismatches) is { } shortened)
+        {
+            annotation = shortened;
+            (arguments, mismatches) = Read(annotation, declaration);
+        }
+
         Annotation = annotation;
         Declaration = declaration;
+        Arguments = arguments;
+        Mismatches = mismatches;
+        Errors = [.. Mismatches.Where(mismatch => mismatch.Kind is not AnnotationArgumentMismatchKind.Superfluous)];
+    }
+
+    // each argument with its parameter, and every way they differ from the declaration.
+    private static (ImmutableArray<AnnotationArgument> Arguments, ImmutableArray<AnnotationArgumentMismatch> Mismatches) Read(
+        AnnotationTriviaNode annotation, AnnotationDeclaration declaration)
+    {
         var parameters = declaration.Parameters;
-        Arguments = [.. annotation.Children.Select((node, index) => new AnnotationArgument(index, node,
+        ImmutableArray<AnnotationArgument> arguments = [.. annotation.Children.Select((node, index) => new AnnotationArgument(index, node,
             index < parameters.Length ? parameters[index] : parameters is [.., { Repeats: true } last] ? last : null))];
 
         var mismatches = ImmutableArray.CreateBuilder<AnnotationArgumentMismatch>();
-        foreach (var argument in Arguments)
+        foreach (var argument in arguments)
         {
             if (argument.Parameter is null)
             {
@@ -45,18 +81,78 @@ public sealed class BoundAnnotation
             }
         }
 
-        for (var index = Arguments.Length; index < declaration.MinArguments; index++)
+        for (var index = arguments.Length; index < declaration.MinArguments; index++)
         {
             mismatches.Add(new(AnnotationArgumentMismatchKind.Missing, parameters[index], null, annotation.SourceLocation.Range));
         }
 
-        Mismatches = mismatches.ToImmutable();
-        Errors = [.. Mismatches.Where(mismatch => mismatch.Kind is not AnnotationArgumentMismatchKind.Superfluous)];
+        return (arguments, mismatches.ToImmutable());
+    }
+
+    // RD-VBAL 3.0.1.1.1: the annotation as it reads when the words after an argument are the comment's; null when it reads as it is written. Anything not
+    // known keeps the reading as written, which refuses.
+    private static AnnotationTriviaNode? Shortened(
+        AnnotationTriviaNode annotation, AnnotationDeclaration declaration, ImmutableArray<AnnotationArgumentMismatch> mismatches)
+    {
+        if (!annotation.HasOpenEnd
+            || mismatches.FirstOrDefault(mismatch => mismatch.Kind is not AnnotationArgumentMismatchKind.Superfluous)
+                is not { Kind: AnnotationArgumentMismatchKind.WrongKind, Parameter: { } parameter, Argument: { } argument }
+            || !MayBeShortened(parameter.Takes)
+            || argument.Index + 1 < declaration.MinArguments
+            || FirstOperandOf(argument.Node, argument.Index == 0) is not { } first
+            // an empty string can ask for nothing at all ('@Authorize "" is any signed-in user): it is not read out of a longer expression.
+            || first.Operand is LiteralExpressionNode { StaticValue: VBStringValue { Value.Length: 0 } }
+            || !new AnnotationArgument(argument.Index, first.Operand, parameter).MatchesKind)
+        {
+            return null;
+        }
+
+        var written = annotation.SourceLocation;
+        return annotation with
+        {
+            Children = [.. annotation.Children.Take(argument.Index), first.Operand],
+            SourceLocation = new SourceLocation(written.Uri, new SourceRange(written.Range.Start, first.End)),
+        };
+    }
+
+    // the kinds whose argument words can end. The others take an expression: the shortest run of vbObjectError + 513 would name another error, and that
+    // of 2 * 3 another value.
+    private static bool MayBeShortened(AnnotationArgumentKind takes)
+        => takes is not (AnnotationArgumentKind.ErrorNumber or AnnotationArgumentKind.Expression);
+
+    // the first operand of an expression that an operator continues after a blank, and where it ends as written; null for any other argument. A first
+    // argument in parentheses is what they enclose, as '@A ("x") alone is the list "x".
+    private static (SyntaxNode Operand, SourcePosition End)? FirstOperandOf(SyntaxNode argument, bool isFirst)
+    {
+        if (argument is not VBBinaryOperatorExpressionNode operation)
+        {
+            return null;
+        }
+
+        while (operation.Left is VBBinaryOperatorExpressionNode left)
+        {
+            operation = left;
+        }
+
+        var operand = operation.Left;
+        var end = operand.SourceLocation.Range.End;
+        if (operation.OperatorLocation is not { } written || written.Range.Start <= end)
+        {
+            return null;
+        }
+
+        return isFirst && operand is VBUnaryOperatorExpressionNode { Token: OperatorSymbolNames.UnaryArithmeticPrecedenceOp } parentheses
+            ? (parentheses.Operand, end)
+            : (operand, end);
     }
 
     /// <summary>
-    /// The annotation, as the parser reads it.
+    /// The annotation as read: the parser's own node when its arguments were not shortened; else a copy whose arguments and range end where the comment
+    /// begins (<strong>RD-VBAL §3.0.1.1.1</strong>).
     /// </summary>
+    /// <remarks>
+    /// A copy is not one of the parse's trivia: don't look it up there by reference.
+    /// </remarks>
     public AnnotationTriviaNode Annotation { get; }
 
     /// <summary>

@@ -223,6 +223,35 @@ public sealed class DocStringsTests
     }
 
     [TestMethod]
+    public void WordsAfterADescription_AreTheComments()
+    {
+        // '@Description "Runs." and more
+        var at = Lines(2, 2);
+        var described = new VBBinaryOperatorExpressionNode("And", Id(), Lines(2, 2, startCharacter: 14, endCharacter: 29),
+            [new LiteralExpressionNode(Id(), Lines(2, 2, startCharacter: 14, endCharacter: 21), new VBStringValue("Runs.")),
+             new SimpleNameExpressionNode(Id(), Lines(2, 2, startCharacter: 26, endCharacter: 29), "mor")])
+        {
+            OperatorLocation = Lines(2, 2, startCharacter: 22, endCharacter: 25),
+        };
+        var parse = Parse([Procedure("Main", 3, 5)],
+            [new CommentTriviaNode(Id(), at, "'@Description \"Runs.\" and mor"),
+             new AnnotationTriviaNode(Id(), at, DocStrings.MemberDescriptionAnnotation, [described]) { HasOpenEnd = true }]);
+
+        Assert.AreEqual("Runs.", parse.GetMemberDescription("Main"));
+    }
+
+    [TestMethod]
+    public void ADescriptionWrittenAsAName_IsThatName()
+    {
+        var at = Lines(2, 2);
+        var parse = Parse([Procedure("Main", 3, 5)],
+            [new CommentTriviaNode(Id(), at, "'@Description Runs"),
+             new AnnotationTriviaNode(Id(), at, DocStrings.MemberDescriptionAnnotation, [new SimpleNameExpressionNode(Id(), at, "Runs")])]);
+
+        Assert.AreEqual("Runs", parse.GetMemberDescription("Main"));
+    }
+
+    [TestMethod]
     public void AnAnnotationWithNoArgument_DescribesNothing()
     {
         // the annotation above the second procedure, which has an argument, shows that the parse's annotations are read.

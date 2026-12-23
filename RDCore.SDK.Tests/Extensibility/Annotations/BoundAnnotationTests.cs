@@ -305,6 +305,284 @@ public sealed class BoundAnnotationTests
         Assert.ThrowsExactly<InvalidOperationException>(() => argument.ErrorNumber);
     }
 
+    // The pieces of a line as the parser places them, for what RD-VBAL 3.0.1.1.1 reads off them: each is made at the column it starts at, has its own
+    // width, and an operator stands between its operands, a blank on each side unless it is glued to them.
+    private static Func<int, ExpressionNode> Text(string value) => at => new LiteralExpressionNode(Id(), At(at, value.Length + 2), new VBStringValue(value));
+
+    private static Func<int, ExpressionNode> Word(string name) => at => new SimpleNameExpressionNode(Id(), At(at, name.Length), name);
+
+    private static Func<int, ExpressionNode> Int(short value)
+        => at => new LiteralExpressionNode(Id(), At(at, value.ToString().Length), new VBIntegerValue(value));
+
+    private static Func<int, ExpressionNode> Const(VBTypedValue value) => at => new LiteralExpressionNode(Id(), At(at, 4), value);
+
+    private static Func<int, ExpressionNode> Dot(string owner, string member) => at => new MemberAccessExpressionNode(Id(),
+        At(at, owner.Length + 1 + member.Length), new SimpleNameExpressionNode(Id(), At(at, owner.Length), owner),
+        new SimpleNameExpressionNode(Id(), At(at + owner.Length + 1, member.Length), member));
+
+    private static int EndOf(ExpressionNode node) => node.SourceLocation.Range.End.Character;
+
+    private static Func<int, ExpressionNode> Op(Func<int, ExpressionNode> left, string token, Func<int, ExpressionNode> right, bool glued = false) => at =>
+    {
+        var blank = glued ? 0 : 1;
+        var first = left(at);
+        var written = EndOf(first) + blank;
+        var second = right(written + token.Length + blank);
+        return new VBBinaryOperatorExpressionNode(token, Id(), At(at, EndOf(second) - at), [first, second]) { OperatorLocation = At(written, token.Length) };
+    };
+
+    private static Func<int, ExpressionNode> Prefix(string token, Func<int, ExpressionNode> operand, int before, int after) => at =>
+    {
+        var inside = operand(at + before);
+        return new VBUnaryOperatorExpressionNode(token, Id(), At(at, EndOf(inside) + after - at), [inside]);
+    };
+
+    private static Func<int, ExpressionNode> Parentheses(Func<int, ExpressionNode> inside)
+        => Prefix(OperatorSymbolNames.UnaryArithmeticPrecedenceOp, inside, 1, 1);
+
+    private static Func<int, ExpressionNode> NotOf(Func<int, ExpressionNode> operand) => Prefix(Tokens.LogicalNotOp, operand, 4, 0);
+
+    // the arguments from column 10, a comma and a blank between them.
+    private static AnnotationTriviaNode Line(string name, bool openEnd, params Func<int, ExpressionNode>[] arguments)
+    {
+        var written = new List<SyntaxNode>();
+        var column = 10;
+        foreach (var argument in arguments)
+        {
+            var node = argument(column);
+            written.Add(node);
+            column = EndOf(node) + 2;
+        }
+
+        return new(Id(), At(0, column), name, [.. written]) { HasOpenEnd = openEnd };
+    }
+
+    // The plan's security table, for what binding decides of it. '@AllowAnonymous takes no argument, and which annotations a line holds is the parser's:
+    // here the first of two has no open end, as the parser says it.
+    [TestMethod]
+    [DataRow("\"Admins\" and nobody else", "Admins")]
+    [DataRow("and nobody else", null, DisplayName = "no argument at all: 'and' begins none")]
+    [DataRow("\"Admins\" & \"Editors\"", "Admins")]
+    [DataRow("\"Admins\"", "Admins")]
+    [DataRow("\"\"", "", DisplayName = "an empty policy written as such, as before")]
+    [DataRow("game or so", "game")]
+    public void AnAuthorizeLine_IsValid_WithExactlyThePolicyItNames(string written, string? policy)
+    {
+        var line = written switch
+        {
+            "\"Admins\" and nobody else" => Line("Authorize", true, Op(Text("Admins"), Tokens.LogicalAndOp, Word("nobody"))),
+            "and nobody else" => Line("Authorize", true),
+            "\"Admins\" & \"Editors\"" => Line("Authorize", true, Op(Text("Admins"), Tokens.ConcatOp, Text("Editors"))),
+            "\"Admins\"" => Line("Authorize", true, Text("Admins")),
+            "\"\"" => Line("Authorize", true, Text("")),
+            _ => Line("Authorize", true, Op(Word("game"), Tokens.LogicalOrOp, Word("so"))),
+        };
+
+        var bound = Authorize.Bind(line);
+
+        Assert.IsTrue(bound.IsValid);
+        Assert.AreEqual(policy, bound.ArgumentOf("Policy")?.Text);
+        Assert.AreEqual(line.Children.IsEmpty, bound.ArgumentOf("Policy") is null, "an annotation written with an argument never loses its policy");
+    }
+
+    [TestMethod]
+    [DataRow("42 and more")]
+    [DataRow("Company.Admins")]
+    [DataRow("Admins-Team")]
+    [DataRow("Not admins")]
+    [DataRow("Not \"Admins\" and more")]
+    [DataRow("(\"A\" & \"B\")")]
+    [DataRow("\"Admins\" - was @AllowAnonymous")]
+    [DataRow("orders - needs @Authorize")]
+    [DataRow("a.b")]
+    [DataRow("\"\" & \"Admins\"")]
+    [DataRow("\"\" and nobody else")]
+    public void AnAuthorizeLine_ThatNamesNoPolicy_StaysRefused(string written)
+    {
+        var line = written switch
+        {
+            "42 and more" => Line("Authorize", true, Op(Int(42), Tokens.LogicalAndOp, Word("more"))),
+            "Company.Admins" => Line("Authorize", true, Dot("Company", "Admins")),
+            "Admins-Team" => Line("Authorize", true, Op(Word("Admins"), Tokens.SubtractionOp, Word("Team"), glued: true)),
+            "Not admins" => Line("Authorize", true, NotOf(Word("admins"))),
+            "Not \"Admins\" and more" => Line("Authorize", true, Op(NotOf(Text("Admins")), Tokens.LogicalAndOp, Word("more"))),
+            // the parentheses close the argument list, so the parser says the end is not open.
+            "(\"A\" & \"B\")" => Line("Authorize", false, Op(Text("A"), Tokens.ConcatOp, Text("B"))),
+            "\"Admins\" - was @AllowAnonymous" => Line("Authorize", false, Op(Text("Admins"), Tokens.SubtractionOp, Word("was"))),
+            "orders - needs @Authorize" => Line("Authorize", false, Op(Word("orders"), Tokens.SubtractionOp, Word("needs"))),
+            "a.b" => Line("Authorize", true, Dot("a", "b")),
+            "\"\" & \"Admins\"" => Line("Authorize", true, Op(Text(""), Tokens.ConcatOp, Text("Admins"))),
+            _ => Line("Authorize", true, Op(Text(""), Tokens.LogicalAndOp, Word("nobody"))),
+        };
+
+        var bound = Authorize.Bind(line);
+
+        Assert.IsFalse(bound.IsValid);
+        Assert.AreEqual(AnnotationArgumentMismatchKind.WrongKind, bound.Errors.Single().Kind);
+        Assert.AreSame(line, bound.Annotation);
+    }
+
+    [TestMethod]
+    [DataRow("\"Admins\" and x", "Admins")]
+    [DataRow("Admins - x", "Admins")]
+    [DataRow("(\"Admins\") and x", "Admins")]
+    [DataRow("\"a\" and b or c", "a")]
+    [DataRow("\"IClock\", \"Singleton\" or so", "IClock|Singleton")]
+    [DataRow("RDC00101, RDC00102 and more", "RDC00101|RDC00102")]
+    [DataRow("IClock or so, \"Singleton\"", "IClock")]
+    public void WordsAfterAnArgument_AreTheComment_WhenTheArgumentAloneIsOfItsKind(string written, string expected)
+    {
+        var declared = Declared("Annotation", Optional("Values", written.StartsWith("RDC", StringComparison.Ordinal)
+            ? AnnotationArgumentKind.DiagnosticCode : AnnotationArgumentKind.Text) with { Repeats = true });
+        var line = written switch
+        {
+            "\"Admins\" and x" => Line("Annotation", true, Op(Text("Admins"), Tokens.LogicalAndOp, Word("x"))),
+            "Admins - x" => Line("Annotation", true, Op(Word("Admins"), Tokens.SubtractionOp, Word("x"))),
+            "(\"Admins\") and x" => Line("Annotation", true, Op(Parentheses(Text("Admins")), Tokens.LogicalAndOp, Word("x"))),
+            "\"a\" and b or c" => Line("Annotation", true,
+                Op(Op(Text("a"), Tokens.LogicalAndOp, Word("b")), Tokens.LogicalOrOp, Word("c"))),
+            "\"IClock\", \"Singleton\" or so" => Line("Annotation", true, Text("IClock"), Op(Text("Singleton"), Tokens.LogicalOrOp, Word("so"))),
+            "RDC00101, RDC00102 and more" => Line("Annotation", true, Word("RDC00101"), Op(Word("RDC00102"), Tokens.LogicalAndOp, Word("more"))),
+            _ => Line("Annotation", true, Op(Word("IClock"), Tokens.LogicalOrOp, Word("so")), Text("Singleton")),
+        };
+
+        var bound = declared.Bind(line);
+
+        Assert.IsTrue(bound.IsValid);
+        Assert.IsEmpty(bound.Mismatches);
+        Assert.AreEqual(expected, string.Join('|', bound.ArgumentsOf("Values").Select(argument => argument.Text)));
+        Assert.AreEqual(line.SourceLocation.Range.Start, bound.Annotation.SourceLocation.Range.Start);
+        // the range ends with the last argument kept: a closing parenthesis included.
+        var last = bound.Arguments[^1].Node;
+        var parenthesis = written.StartsWith('(') ? 1 : 0;
+        Assert.AreEqual(last.SourceLocation.Range.End.Character + parenthesis, bound.Annotation.SourceLocation.Range.End.Character);
+    }
+
+    [TestMethod]
+    [DataRow("no open end")]
+    [DataRow("an operator glued to the operand")]
+    [DataRow("an operator that says no place")]
+    [DataRow("a first operand of another kind")]
+    [DataRow("a required argument would go missing")]
+    [DataRow("a required argument is missing before it")]
+    [DataRow("parentheses after the first argument")]
+    public void AnArgumentThatWordsCantEnd_IsReadAsWritten(string why)
+    {
+        var two = Declared("Annotation", Required("Attribute", AnnotationArgumentKind.Identifier), Required("Value", AnnotationArgumentKind.Text));
+        var list = Declared("Annotation", Optional("Values", AnnotationArgumentKind.Text) with { Repeats = true });
+        var (declared, line) = why switch
+        {
+            "no open end" => (list, Line("Annotation", false, Op(Text("x"), Tokens.LogicalAndOp, Word("y")))),
+            "an operator glued to the operand" => (list, Line("Annotation", true, Op(Text("x"), Tokens.SubtractionOp, Word("y"), glued: true))),
+            "an operator that says no place" => (list, Line("Annotation", true,
+                column => (VBBinaryOperatorExpressionNode)Op(Text("x"), Tokens.LogicalAndOp, Word("y"))(column) with { OperatorLocation = null })),
+            "a first operand of another kind" => (list, Line("Annotation", true, Op(Int(1), Tokens.LogicalAndOp, Word("y")))),
+            "a required argument would go missing" => (two, Line("Annotation", true, Op(Word("x"), Tokens.LogicalOrOp, Word("so")), Int(1))),
+            "a required argument is missing before it" => (two,
+                Line("Annotation", true, column => new MissingArgumentNode(Id(), At(column, 0)), Op(Text("x"), Tokens.LogicalAndOp, Word("y")))),
+            _ => (list, Line("Annotation", true, Text("x"), Op(Parentheses(Text("y")), Tokens.LogicalAndOp, Word("z")))),
+        };
+
+        var bound = declared.Bind(line);
+
+        Assert.IsFalse(bound.IsValid);
+        Assert.AreSame(line, bound.Annotation);
+        Assert.HasCount(line.Children.Length, bound.Arguments);
+    }
+
+    [TestMethod]
+    [DataRow(AnnotationArgumentKind.ErrorNumber, "13 and \"x\"")]
+    [DataRow(AnnotationArgumentKind.Expression, "1 and Company.Admins")]
+    [DataRow(AnnotationArgumentKind.Expression, "\"a\" and x.y")]
+    public void AnArgumentReadWhole_IsNeverShortened(AnnotationArgumentKind takes, string written)
+    {
+        var line = written switch
+        {
+            "13 and \"x\"" => Line("Annotation", true, Op(Int(13), Tokens.LogicalAndOp, Text("x"))),
+            "1 and Company.Admins" => Line("Annotation", true, Op(Int(1), Tokens.LogicalAndOp, Dot("Company", "Admins"))),
+            _ => Line("Annotation", true, Op(Text("a"), Tokens.LogicalAndOp, Dot("x", "y"))),
+        };
+
+        var bound = Declared("Annotation", Required("Value", takes)).Bind(line);
+
+        Assert.AreEqual(AnnotationArgumentMismatchKind.WrongKind, bound.Errors.Single().Kind);
+        Assert.AreSame(line.Children[0], bound.Arguments.Single().Node);
+    }
+
+    [TestMethod]
+    [DataRow(AnnotationArgumentKind.ErrorNumber, "vbObjectError + 513")]
+    [DataRow(AnnotationArgumentKind.Expression, "2 * 3")]
+    [DataRow(AnnotationArgumentKind.Expression, "1 and more")]
+    public void AWholeExpression_IsOfItsKind_WithAnOpenEnd(AnnotationArgumentKind takes, string written)
+    {
+        var line = written switch
+        {
+            "vbObjectError + 513" => Line("Annotation", true, Op(Word("vbObjectError"), Tokens.AdditionOp, Int(513))),
+            "2 * 3" => Line("Annotation", true, Op(Int(2), Tokens.MultiplicationOp, Int(3))),
+            _ => Line("Annotation", true, Op(Int(1), Tokens.LogicalAndOp, Word("more"))),
+        };
+
+        var bound = Declared("Annotation", Required("Value", takes)).Bind(line);
+
+        Assert.IsTrue(bound.IsValid);
+        Assert.AreSame(line.Children[0], bound.ArgumentOf("Value")!.Node);
+        Assert.AreSame(line, bound.Annotation);
+    }
+
+    [TestMethod]
+    [DataRow("1")]
+    [DataRow("-4")]
+    [DataRow("\"a\"")]
+    [DataRow("True")]
+    [DataRow("#2026-01-01#")]
+    [DataRow("Nothing")]
+    [DataRow("2 * 3")]
+    [DataRow("\"a\" & \"b\"")]
+    [DataRow("(1)")]
+    [DataRow("MY_CONSTANT")]
+    public void AnExpressionArgument_IsAnyConstantExpression_ReadByNoAccessor(string written)
+    {
+        Func<int, ExpressionNode> argument = written switch
+        {
+            "1" => Int(1),
+            "-4" => Int(-4),
+            "\"a\"" => Text("a"),
+            "True" => Const(VBBooleanValue.True),
+            "#2026-01-01#" => Const(new VBDateValue(46023d)),
+            "Nothing" => Const(VBObjectValue.Nothing),
+            "2 * 3" => Op(Int(2), Tokens.MultiplicationOp, Int(3)),
+            "\"a\" & \"b\"" => Op(Text("a"), Tokens.ConcatOp, Text("b")),
+            "(1)" => Parentheses(Int(1)),
+            _ => Word("MY_CONSTANT"),
+        };
+
+        var bound = Declared("TestCase", Required("Value", AnnotationArgumentKind.Expression)).Bind(Line("TestCase", true, argument));
+
+        Assert.IsTrue(bound.IsValid);
+        var read = bound.ArgumentOf("Value")!;
+        Assert.ThrowsExactly<InvalidOperationException>(() => read.Text);
+        Assert.ThrowsExactly<InvalidOperationException>(() => read.Value);
+        Assert.ThrowsExactly<InvalidOperationException>(() => read.ErrorNumber);
+    }
+
+    [TestMethod]
+    [DataRow("a member access")]
+    [DataRow("a member access in a sum")]
+    [DataRow("a literal the parser could not read")]
+    public void AnExpressionArgument_ThatIsNoConstantExpression_IsOfTheWrongKind(string why)
+    {
+        var argument = why switch
+        {
+            "a member access" => Dot("Foo", "Bar"),
+            "a member access in a sum" => Op(Int(1), Tokens.AdditionOp, Dot("Foo", "Bar")),
+            _ => Const(VBUnknownValue.DefaultValue),
+        };
+
+        var bound = Declared("TestCase", Required("Value", AnnotationArgumentKind.Expression)).Bind(Line("TestCase", true, argument));
+
+        Assert.AreEqual(AnnotationArgumentMismatchKind.WrongKind, bound.Errors.Single().Kind);
+    }
+
     [TestMethod]
     public void TheCatalogue_BindsAnAnnotationByItsNameOrAlias_AndNothingItDoesNotDeclare()
     {

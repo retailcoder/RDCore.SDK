@@ -1,5 +1,6 @@
 ﻿using RDCore.SDK.Model.Source;
 using System.Collections.Immutable;
+using System.Text.Json.Serialization;
 
 namespace RDCore.SDK.Model.AST.Abstract;
 
@@ -46,8 +47,32 @@ public sealed record class BlockBoundaryTriviaNode(
     SyntaxNodeId Identity, SourceLocation SourceLocation, Workspace.FileBlockKind Kind, bool IsEnd, string Source)
     : SyntaxNode(Identity, SourceLocation, []);
 
+/// <summary>
+/// An annotation written in a comment (<strong>RD-VBAL §3.0.1.1</strong>): <c>'@Description "Adds two numbers."</c>. Its arguments are read against its
+/// declaration (<see cref="Extensibility.Annotations.AnnotationDeclaration.Bind"/>).
+/// </summary>
+/// <remarks>
+/// An annotation is trivia (<see cref="ModuleParseResult.Trivia"/>), which no node of the tree holds; the comment that holds it is trivia of its own.
+/// </remarks>
+/// <param name="Identity">A unique identifier for this specific syntax node.</param>
+/// <param name="SourceLocation">Where the annotation is written, from its <c>@</c> to the end of its name or of its arguments.</param>
+/// <param name="Name">The name written after the <c>@</c>.</param>
+/// <param name="Children">The arguments, in the order they are written.</param>
 public record class AnnotationTriviaNode(SyntaxNodeId Identity, SourceLocation SourceLocation, string Name, ImmutableArray<SyntaxNode> Children)
-    : SyntaxNode(Identity, SourceLocation, Children);
+    : SyntaxNode(Identity, SourceLocation, Children)
+{
+    /// <summary>
+    /// Whether words after the annotation's last argument can be the comment's (<strong>RD-VBAL §3.0.1.1.1</strong>): the annotation is the last one of
+    /// its comment, and no parenthesis closes its arguments. <see langword="false"/> when that is not so, or not known.
+    /// </summary>
+    /// <remarks>
+    /// The parser reads as an argument the longest run of words that is an expression. When this is <see langword="true"/> and an argument is not of the
+    /// kind its parameter takes, the declaration may read its first operand alone, and the words after it as the comment
+    /// (<see cref="Extensibility.Annotations.BoundAnnotation"/>).
+    /// </remarks>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HasOpenEnd { get; init; }
+}
 
 /// <summary>
 /// Preserves a unary <c>+</c> written before an expression (<strong>RD-VBAL §5.6.9.3</strong>): <c>x = +1</c>, <c>Foo +x</c>.

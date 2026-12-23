@@ -1,4 +1,5 @@
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using RDCore.SDK.Extensibility.Annotations;
 using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.Source;
@@ -26,7 +27,7 @@ public static class AnnotationEdits
     /// continuation).
     /// </returns>
     public static CommentTriviaNode? CommentOf(ModuleParseResult parse, AnnotationTriviaNode annotation)
-        => Locate(parse, annotation)?.Comment;
+        => Locate(parse, annotation.SourceLocation)?.Comment;
 
     /// <summary>
     /// The annotation as it is written, from its <c>@</c> to the end of its arguments: <c>@Ignore RDC00315</c> of <c>' @Ignore RDC00315 ' unused</c>.
@@ -35,8 +36,24 @@ public static class AnnotationEdits
     /// <param name="annotation">The annotation.</param>
     /// <returns>The text, or <see langword="null"/> when the annotation has no one-line comment (<see cref="CommentOf"/>).</returns>
     public static string? TextOf(ModuleParseResult parse, AnnotationTriviaNode annotation)
-        => Locate(parse, annotation) is var (comment, offset)
-            ? comment.Value.Substring(offset, annotation.SourceLocation.Range.End.Character - annotation.SourceLocation.Range.Start.Character)
+        => TextAt(parse, annotation.SourceLocation);
+
+    /// <summary>
+    /// An argument of an annotation as it is written, its quotes and parentheses included: <c>Parent.Child</c> of <c>'@Folder Parent.Child</c>.
+    /// </summary>
+    /// <param name="parse">The parse of the module the argument is in.</param>
+    /// <param name="argument">The argument, as its annotation's declaration reads it (<see cref="BoundAnnotation.Arguments"/>).</param>
+    /// <returns>
+    /// The text, empty for an argument left out; <see langword="null"/> when no comment of the parse holds it, or when the comment or the argument runs
+    /// on past its line (a line continuation).
+    /// </returns>
+    public static string? TextOf(ModuleParseResult parse, AnnotationArgument argument)
+        => TextAt(parse, argument.Node.SourceLocation);
+
+    // what a one-line comment writes at a location inside it.
+    private static string? TextAt(ModuleParseResult parse, SourceLocation location)
+        => Locate(parse, location) is var (comment, offset)
+            ? comment.Value.Substring(offset, location.Range.End.Character - location.Range.Start.Character)
             : null;
 
     /// <summary>
@@ -49,7 +66,7 @@ public static class AnnotationEdits
     public static SourceRange RemovalOf(ModuleParseResult parse, AnnotationTriviaNode annotation)
     {
         var at = annotation.SourceLocation.Range;
-        return Locate(parse, annotation) is var (comment, offset)
+        return Locate(parse, annotation.SourceLocation) is var (comment, offset)
             && comment.Value.Remove(offset, at.End.Character - at.Start.Character).Trim() == "'"
             && LineEdits.WholeLinesOf(parse, comment) is { } lines
                 ? lines
@@ -97,11 +114,11 @@ public static class AnnotationEdits
         return SyntaxEdits.Replace(SyntaxEdits.Following(new SourcePosition(start.Line, start.Character + 1), annotation.Name.Length), name);
     }
 
-    // the one-line comment that holds the annotation, and where the annotation starts in its text.
-    private static (CommentTriviaNode Comment, int Offset)? Locate(ModuleParseResult parse, AnnotationTriviaNode annotation)
+    // the one-line comment that holds what is written at a location, and where it starts in the comment's text.
+    private static (CommentTriviaNode Comment, int Offset)? Locate(ModuleParseResult parse, SourceLocation location)
     {
-        var at = annotation.SourceLocation.Range;
-        var comment = parse.Trivia.OfType<CommentTriviaNode>().FirstOrDefault(candidate => candidate.SourceLocation.Uri == annotation.SourceLocation.Uri
+        var at = location.Range;
+        var comment = parse.Trivia.OfType<CommentTriviaNode>().FirstOrDefault(candidate => candidate.SourceLocation.Uri == location.Uri
             && candidate.SourceLocation.Range.Start <= at.Start && at.End <= candidate.SourceLocation.Range.End);
         if (comment?.SourceLocation.Range is not { } range || range.Start.Line != range.End.Line || at.Start.Line != at.End.Line)
         {

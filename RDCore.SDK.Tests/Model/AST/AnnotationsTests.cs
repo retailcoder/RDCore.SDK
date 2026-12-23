@@ -7,6 +7,7 @@ using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
+using System.Text.Json;
 
 namespace RDCore.Tests.Model.AST;
 
@@ -422,4 +423,18 @@ public sealed class AnnotationsTests
     [DataRow("IgnoreModules", false, DisplayName = "a longer name")]
     public void AnAnnotation_IsNamed_WhateverTheCaseOfTheName(string name, bool expected)
         => Assert.AreEqual(expected, Annotation(0, "IgnoreModule").IsNamed(name));
+
+    // whether words after the arguments can be the comment's crosses the wire as a parse result does; a false one is not written.
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void TheOpenEndOfAnAnnotation_IsReadBack_AndWrittenOnlyWhenTrue(bool openEnd)
+    {
+        var json = JsonSerializer.Serialize<SyntaxNode>(Annotation(0, "Ignore") with { HasOpenEnd = openEnd }, SyntaxNodeJson.Options);
+
+        var read = (AnnotationTriviaNode)JsonSerializer.Deserialize<SyntaxNode>(json, SyntaxNodeJson.Options)!;
+
+        Assert.AreEqual(openEnd, read.HasOpenEnd);
+        Assert.AreEqual(openEnd, json.Contains(nameof(AnnotationTriviaNode.HasOpenEnd), StringComparison.OrdinalIgnoreCase));
+    }
 }
