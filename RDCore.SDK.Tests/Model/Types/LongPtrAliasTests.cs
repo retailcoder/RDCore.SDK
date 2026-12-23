@@ -1,5 +1,11 @@
+using RDCore.SDK.Model;
+using RDCore.SDK.Model.Source;
+using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
+using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
@@ -72,6 +78,79 @@ public sealed class LongPtrAliasTests
         Assert.AreEqual("LongPtr", AliasOf(is64Bit).Name);
         Assert.AreEqual(ordinary, OrdinaryOf(is64Bit).Name);
     }
+
+    [TestMethod]
+    public void IsLongPtr_ForEveryTypeTheAliasIs()
+    {
+        VBType[] types = [VBLongLongType.LongPtr, VBLongType.LongPtr, VBLongPtrType_x64.TypeInfo, VBLongPtrType_x86.TypeInfo];
+
+        foreach (var type in types)
+        {
+            Assert.IsTrue(type.IsLongPtr, type.GetType().Name);
+            Assert.IsTrue((type with { IsHidden = true }).IsLongPtr, $"a copy of {type.GetType().Name}");
+            Assert.IsFalse((type with { Name = "LongLong" }).IsLongPtr, $"{type.GetType().Name}, given another name");
+        }
+    }
+
+    [TestMethod]
+    public void IsLongPtr_IsFalseForAnyOtherType_OneNamedLongPtrIncluded()
+    {
+        var root = new Uri("file:///c:/ws/");
+        VBType[] types =
+        [
+            VBLongLongType.TypeInfo, VBLongType.TypeInfo, VBIntegerType.TypeInfo, VBVariantType.TypeInfo,
+            new VBResizableArrayType(VBLongLongType.LongPtr),
+            new VBFixedSizeArrayType(VBLongType.LongPtr),
+            new VBClassType(new VBClassModuleSymbol(root, root, "LongPtr"), []),
+            Record("LongPtr"),
+        ];
+
+        foreach (var type in types)
+        {
+            Assert.IsFalse(type.IsLongPtr, type.GetType().Name);
+        }
+    }
+
+    // a declaration edited from As LongLong to As LongPtr: the type of the same symbol, made of other members, is not given the shape or the layout held.
+    [TestMethod]
+    public void AFieldEditedToLongPtr_IsLongPtrInTheRecordsShapeAndLayout()
+    {
+        var before = Record("T", VBLongLongType.TypeInfo);
+        Assert.IsFalse(RecordShape.Of(before).Fields[0].Symbol.ResolvedType.IsLongPtr, "the premise: a shape is held for the symbol");
+        Assert.IsFalse(VBUserDefinedTypeLayout.Of(before, pointerWidth: 8).Fields[0].Symbol.ResolvedType.IsLongPtr, "the premise: a layout is held");
+
+        var after = before with { Members = [Field(VBLongLongType.LongPtr)] };
+
+        Assert.AreEqual(before, after, "the premise: the two types are equal");
+        Assert.IsTrue(RecordShape.Of(after).Fields[0].Symbol.ResolvedType.IsLongPtr);
+        Assert.IsTrue(VBUserDefinedTypeLayout.Of(after, pointerWidth: 8).Fields[0].Symbol.ResolvedType.IsLongPtr);
+    }
+
+    // MS-VBAL §5.4.3.8: an array let or preserved from an equal type keeps the element type its own declaration names, either way.
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void AnArrayWrittenFromAnother_KeepsItsOwnElementType(bool isLongPtr)
+    {
+        var (own, other) = isLongPtr ? (VBLongLongType.LongPtr, VBLongLongType.TypeInfo) : (VBLongLongType.TypeInfo, VBLongLongType.LongPtr);
+        var array = new VBFixedSizeArrayValue([(0, 2)], own);
+
+        Assert.IsTrue(array.TryLetFrom(new VBFixedSizeArrayValue([(0, 2)], other)), "let");
+        Assert.IsTrue(array.TryPreserveFrom(new VBFixedSizeArrayValue([(0, 1)], other)), "preserved");
+
+        Assert.AreEqual(isLongPtr, array.ItemType.IsLongPtr);
+        Assert.AreEqual(isLongPtr, array.DataCopy().ItemType.IsLongPtr, "a copy");
+    }
+
+    private static readonly Uri RecordUri = new("file:///c:/ws/#Module1.T");
+
+    private static VBUserDefinedTypeFieldSymbol Field(VBType type)
+        => new(RecordUri, RecordUri, "Handle", type, SourceRange.Empty, SourceRange.Empty, AccessModifier.Public);
+
+    private static VBUserDefinedType Record(string name, params VBType[] fields)
+        => new(
+            new VBUserDefinedTypeMemberSymbol(RecordUri, RecordUri, name, ScopeKind.Module, SourceRange.Empty, SourceRange.Empty, AccessModifier.Public),
+            [.. fields.Select(Field)]);
 
     // a value does not hold the name it was declared with: TypeName of a LongPtr variable is LongLong in 64-bit VBA.
     [TestMethod]

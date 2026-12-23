@@ -7,9 +7,11 @@ using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
+using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Semantics;
+using System.Collections.Immutable;
 
 namespace RDCore.Tests.Platform;
 
@@ -70,6 +72,72 @@ public sealed class SymbolDescriptorReaderTests
         Assert.AreEqual("LongPtr", DeclaredTypeKinds.NameOf(function.ResolvedType));
         Assert.IsInstanceOfType<VBArrayType>(function.Parameters[0].ResolvedType);
         Assert.AreEqual("LongPtr", DeclaredTypeKinds.NameOf(function.Parameters[0].ResolvedType));
+    }
+
+    // the declared type of each kind of declaration that names one, and the element type of an array of each kind.
+    [TestMethod]
+    public void ALongPtr_IsLongPtrInEveryDeclarationThatNamesIt()
+    {
+        const string LongPtr = "LongPtr";
+        ImmutableArray<ParameterDescriptor> parameters = [new ParameterDescriptor { Name = "p", DeclaredTypeName = LongPtr }];
+        SymbolDescriptor Named(SymbolDescriptorKind kind) => new() { Name = kind.ToString(), Kind = kind, DeclaredTypeName = LongPtr };
+
+        var symbols = SymbolDescriptorReader.Read(
+            new DefineSymbolsParams
+            {
+                WorkspaceRoot = WorkspaceRoot,
+                ModuleName = "Mod1",
+                Symbols =
+                [
+                    Named(SymbolDescriptorKind.Function) with { Parameters = parameters },
+                    Named(SymbolDescriptorKind.PropertyGet) with { Parameters = parameters },
+                    Named(SymbolDescriptorKind.ExternalFunction) with { Parameters = parameters },
+                    Named(SymbolDescriptorKind.ModuleConstant),
+                    Named(SymbolDescriptorKind.ModuleField),
+                    Named(SymbolDescriptorKind.ModuleField) with { Name = "Fixed", Array = new ArrayDescriptor { IsFixedSize = true } },
+                    Named(SymbolDescriptorKind.ModuleField) with { Name = "Resizable", Array = new ArrayDescriptor() },
+                    new SymbolDescriptor
+                    {
+                        Name = "Record",
+                        Kind = SymbolDescriptorKind.UserDefinedType,
+                        Members = [Named(SymbolDescriptorKind.UserDefinedTypeField)],
+                    },
+                    new SymbolDescriptor
+                    {
+                        Name = "Run",
+                        Kind = SymbolDescriptorKind.Procedure,
+                        Parameters = parameters,
+                        Locals = [new LocalDescriptor { Name = "local", DeclaredTypeName = LongPtr }],
+                        Constants = [new ConstantDescriptor { Name = "constant", DeclaredTypeName = LongPtr }],
+                    },
+                    new SymbolDescriptor { Name = "Let", Kind = SymbolDescriptorKind.PropertyLet, Parameters = parameters },
+                    new SymbolDescriptor { Name = "Sleep", Kind = SymbolDescriptorKind.ExternalProcedure, Parameters = parameters },
+                    new SymbolDescriptor { Name = "Changed", Kind = SymbolDescriptorKind.Event, Parameters = parameters },
+                ],
+            },
+            name => IntrinsicVBTypes.TryResolve(name, is64Bit: true, out var type) ? type : null).ToArray();
+
+        var members = symbols.OfType<VBTypeMemberSymbol>().ToArray();
+        (string Name, VBType Type)[] declared =
+        [
+            .. members.Where(member => member.ResolvedType is not VBVoidType && member is not (VBUserDefinedTypeMemberSymbol or VBEventMemberSymbol))
+                .Select(member => (member.Name, member.ResolvedType)),
+            .. members.SelectMany(member => MemberParameters.Of(member), (member, parameter) => ($"{member.Name}({parameter.Name})", parameter.ResolvedType)),
+            .. members.OfType<VBUserDefinedTypeMemberSymbol>().SelectMany(udt => udt.Members).Select(field => ($"Record.{field.Name}", field.ResolvedType)),
+            .. members.OfType<VBProcedureMemberSymbol>().SelectMany(procedure => procedure.Locals).Select(local => (local.Name, local.ResolvedType)),
+        ];
+
+        CollectionAssert.IsSubsetOf(
+            new[]
+            {
+                "Function", "PropertyGet", "ExternalFunction", "ModuleConstant", "ModuleField", "Fixed", "Resizable", "Record.UserDefinedTypeField",
+                "Function(p)", "PropertyGet(p)", "ExternalFunction(p)", "Run(p)", "Let(p)", "Sleep(p)", "Changed(p)", "local", "constant",
+            },
+            declared.Select(declaration => declaration.Name).ToArray());
+        foreach (var (name, type) in declared)
+        {
+            Assert.IsTrue((type is VBArrayType array ? array.ItemType : type).IsLongPtr, name);
+        }
     }
 
     [TestMethod]

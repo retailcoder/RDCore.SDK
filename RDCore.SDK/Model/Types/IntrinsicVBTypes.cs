@@ -59,8 +59,8 @@ public static class IntrinsicVBTypes
     /// (<strong>MS-VBAL §2.2</strong>).
     /// </summary>
     /// <remarks>
-    /// The type is named <c>LongPtr</c> (<see cref="VBType.Name"/>), as the declaration writes it, and is equal to the type the alias stands for: a
-    /// semantic with a rule for <c>LongLong</c> or <c>Long</c> needs none for <c>LongPtr</c>.
+    /// The type is equal to the type the alias stands for: a semantic with a rule for <c>LongLong</c> or <c>Long</c> needs none for <c>LongPtr</c>.
+    /// <see cref="VBType.IsLongPtr"/> tells it from that type, for tooling that reports what a declaration names.
     /// </remarks>
     /// <param name="is64Bit">Whether the environment is 64-bit.</param>
     /// <returns><see cref="VBLongLongType.LongPtr"/> or <see cref="VBLongType.LongPtr"/>.</returns>
@@ -95,8 +95,9 @@ public static class IntrinsicVBTypes
     /// <remarks>
     /// <strong>MS-VBAL §2.2</strong>: "The LongPtr type alias is valid anywhere its underlying declared type is valid." The declared type
     /// <see cref="LongPtrOf"/> gives is equal to the type it stands for, and a semantic treats it as that type without asking for it here. This method is
-    /// for what needs the shared instance or the name of the type itself, and for <see cref="VBLongPtrType_x64"/> and <see cref="VBLongPtrType_x86"/>, the
-    /// types of a <see cref="VBLongPtrValue"/>, which are equal to neither.
+    /// for what needs the shared instance or the name of the type itself, such as the type of a value, and for <see cref="VBLongPtrType_x64"/> and
+    /// <see cref="VBLongPtrType_x86"/>, the types of a <see cref="VBLongPtrValue"/>, which are equal to neither. It loses <see cref="VBType.IsLongPtr"/>: it is
+    /// not for a declared type that tooling reads.
     /// </remarks>
     /// <param name="type">The type.</param>
     /// <returns>

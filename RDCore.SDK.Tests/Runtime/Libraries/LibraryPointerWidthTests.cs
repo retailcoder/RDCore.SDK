@@ -1,10 +1,13 @@
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
+using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Libraries;
+using RDCore.SDK.Semantics;
 
 namespace RDCore.Tests.Runtime.Libraries;
 
@@ -45,6 +48,56 @@ public sealed class LibraryPointerWidthTests
     [TestMethod]
     public void ALongPtrMember_ReadFor64Bit_IsALongLongNamedLongPtr()
         => Assert.AreSame(VBLongLongType.LongPtr, ValueType(is64Bit: true));
+
+    // the declared type of each kind of member and parameter a library describes.
+    [TestMethod]
+    public void ALongPtr_IsLongPtrInEveryDeclarationOfALibrary()
+    {
+        const string library = """
+            {
+              "formatVersion": 7,
+              "name": "Native",
+              "classes": [
+                {
+                  "name": "Handle",
+                  "members": [
+                    { "name": "Find", "type": "LongPtr", "parameters": [ { "name": "p", "type": "LongPtr" } ] },
+                    { "name": "All", "type": "LongPtr()" },
+                    { "name": "Value", "kind": "propertyGet", "type": "LongPtr" },
+                    { "name": "Text", "kind": "propertyLet", "parameters": [ { "name": "RHS", "type": "LongPtr" } ] }
+                  ],
+                  "events": [ { "name": "Changed", "parameters": [ { "name": "p", "type": "LongPtr" } ] } ]
+                }
+              ],
+              "modules": [
+                {
+                  "name": "Handles",
+                  "members": [ { "name": "Open", "type": "LongPtr", "parameters": [ { "name": "p", "type": "LongPtr" } ] } ],
+                  "constants": [ { "name": "InvalidHandle", "type": "LongPtr", "value": "-1" } ]
+                }
+              ]
+            }
+            """;
+
+        var members = new LibrarySymbolReader(Root, is64Bit: true).Read([LibraryJson.Read(library)])
+            .SelectMany(symbol => symbol is VBClassModuleSymbol { Members: var declaredMembers } ? [.. declaredMembers] : new[] { symbol })
+            .OfType<VBTypeMemberSymbol>().ToArray();
+        (string Name, VBType Type)[] declared =
+        [
+            .. members.Where(member => member.ResolvedType is not VBVoidType).Select(member => (member.Name, member.ResolvedType)),
+            .. members.SelectMany(
+                member => MemberParameters.WithoutMe(MemberParameters.Of(member)),
+                (member, parameter) => ($"{member.Name}({parameter.Name})", parameter.ResolvedType)),
+        ];
+
+        CollectionAssert.AreEquivalent(
+            new[] { "Find", "All", "Value", "Open", "InvalidHandle", "Find(p)", "Text(RHS)", "Changed(p)", "Open(p)" },
+            declared.Select(declaration => declaration.Name).ToArray());
+        foreach (var (name, type) in declared)
+        {
+            Assert.IsTrue((type is VBArrayType array ? array.ItemType : type).IsLongPtr, name);
+        }
+    }
 
     // a constant declared As LongPtr has the declared type, and its value is one of the type the alias stands for.
     [TestMethod]
