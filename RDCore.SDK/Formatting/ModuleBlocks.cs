@@ -144,8 +144,8 @@ public static class ModuleBlocks
     /// </para>
     /// <para>
     /// A literal is not split in a directive, an <c>Attribute</c> line or a <c>Declare</c>, nor in a logical line of 25 lines, which takes no other
-    /// continuation. One that is not closed, on a line that ends with <c> _</c>, does not get a quote. A <c>&amp;</c> binds less tightly than an arithmetic
-    /// operator: a literal that is an operand of one is split without parentheses.
+    /// continuation, nor when <see cref="CodeFormattingOptions.SplitStrings"/> is not set. One that is not closed, on a line that ends with <c> _</c>, does not
+    /// get a quote. A <c>&amp;</c> binds less tightly than an arithmetic operator: a literal that is an operand of one is split without parentheses.
     /// </para>
     /// <para>
     /// The quote that starts the second literal is the last character of the edit of the new line, which replaces what is before the caret: an editor that
@@ -157,8 +157,9 @@ public static class ModuleBlocks
     /// Protocol counts them.</param>
     /// <param name="caret">Where the caret is after the break, on the line the break starts: the spaces and tabs before it are the indentation the editor gave
     /// the line, and what is after it is the rest of the line the break was typed in.</param>
-    /// <param name="options">How code is indented, and what a line break does: nothing when <see cref="CodeFormattingOptions.FormatOnType"/> is not set, and no
-    /// block is closed when <see cref="CodeFormattingOptions.CompleteBlocks"/> is not.</param>
+    /// <param name="options">How code is indented, and what a line break does: nothing when <see cref="CodeFormattingOptions.FormatOnType"/> is not set, no
+    /// block is closed when <see cref="CodeFormattingOptions.CompleteBlocks"/> is not, and no string literal is split when
+    /// <see cref="CodeFormattingOptions.SplitStrings"/> is not.</param>
     /// <param name="reparse">Parses a text of the module with what the break adds in it: the procedure the line is in, from its first line to its closer, or
     /// the whole module.</param>
     /// <param name="token">A token that cancels the parse.</param>
@@ -182,7 +183,7 @@ public static class ModuleBlocks
 
         // what is before the caret on the new line is the editor's only when it is blank: the text of the line is the user's.
         var character = caret.Character > 0 && caret.Character <= lines[line].Length && Blanks.IsAll(lines[line][..caret.Character]) ? caret.Character : 0;
-        if (StringLineBreak.Break(lines, line, character) is not { } broken)
+        if (StringLineBreak.Break(lines, line, character, options.SplitStrings) is not { } broken)
         {
             return await FormattedAsync(parse, text, lines, line, options, reparse, token);
         }

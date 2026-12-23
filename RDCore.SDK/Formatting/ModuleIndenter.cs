@@ -562,6 +562,22 @@ public static partial class ModuleIndenter
         return (first, module.HeaderEnd(line));
     }
 
+    // the blanks a line that continues a statement starts with, as Indent has them, from the lines of the statement as they are written: no parse is needed,
+    // since what starts the statement is where the level of its first line has it already.
+    internal static string ContinuationIndentation(string[] statement, string line, CodeFormattingOptions options)
+    {
+        var first = statement[0];
+        var column = LineNumber().Match(first) is { Success: true } number ? number.Length : first.Length - first.TrimStart(Blanks.Characters).Length;
+        var continuation = new Continuation(options, column, isComment: false, isMember: false, IsDeclaration(first));
+        for (var index = 0; index < statement.Length; index++)
+        {
+            continuation.Saw(statement[index], index + 1 < statement.Length ? statement[index + 1] : line);
+        }
+
+        var placed = continuation.Place(line, next: null);
+        return placed[..(placed.Length - placed.TrimStart(Blanks.Characters).Length)];
+    }
+
     // a comment alone on its line: an apostrophe, or Rem.
     private static bool IsComment(string line) => CommentLine().IsMatch(line);
 

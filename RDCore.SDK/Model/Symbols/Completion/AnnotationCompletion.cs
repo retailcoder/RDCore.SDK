@@ -41,8 +41,9 @@ public sealed record class AnnotationSite(int CommentStart, string Name, int? Ar
     public static AnnotationSite? Read(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        var comment = CommentStartOf(text);
-        if (comment < 0 || comment + 1 >= text.Length || text[comment + 1] != '@')
+        var line = LineScan.Of(text);
+        var comment = line.EndStart;
+        if (line.End != LinePlace.Comment || text[comment] != '\'' || comment + 1 >= text.Length || text[comment + 1] != '@')
         {
             return null;
         }
@@ -67,33 +68,6 @@ public sealed record class AnnotationSite(int CommentStart, string Name, int? Ar
         }
 
         return name.Length > 0 && ArgumentIndexOf(text[nameEnd..]) is { } index ? new(comment, name, index, isOnItsOwnLine) : null;
-    }
-
-    // the offset of the `'` that starts the line's comment, outside a string literal; -1 for a line with no such comment, and for a Rem comment, whose
-    // text a `'` is part of.
-    private static int CommentStartOf(string text)
-    {
-        var inString = false;
-        for (var index = 0; index < text.Length; index++)
-        {
-            switch (text[index])
-            {
-                case '"':
-                    inString = !inString;
-                    break;
-                case '\'' when !inString:
-                    return index;
-                default:
-                    if (!inString && CompletionSite.IsRemAt(text, index))
-                    {
-                        return -1;
-                    }
-
-                    break;
-            }
-        }
-
-        return -1;
     }
 
     // the position of the argument being written in what follows the name: the commas before it, outside string literals and nested parentheses; null

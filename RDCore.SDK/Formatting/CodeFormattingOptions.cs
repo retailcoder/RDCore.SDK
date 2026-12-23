@@ -150,13 +150,18 @@ public sealed record class CodeFormattingOptions
     public bool GroupRelatedProperties { get; init; }
 
     /// <summary>
-    /// Whether the line just finished is formatted, and the new one indented, when Enter is pressed; and a string literal left open on the line closed, or one
-    /// that Enter breaks split in two that are joined.
+    /// Whether the line just finished is formatted, and the new one indented, when Enter is pressed; and a string literal left open on the line closed.
     /// </summary>
     public bool FormatOnType { get; init; } = true;
 
     /// <summary>Whether pressing Enter after a block opener that has no closer inserts the closer, and leaves the caret in the indented body.</summary>
     public bool CompleteBlocks { get; init; } = true;
+
+    /// <summary>
+    /// Whether a line break in a string literal splits it in two that are joined with <c>&amp;</c>, and deleting the quote that opens the second makes them one
+    /// again.
+    /// </summary>
+    public bool SplitStrings { get; init; } = true;
 
     /// <summary>Whether completion offers snippets of blocks, with placeholders.</summary>
     public bool Snippets { get; init; } = true;

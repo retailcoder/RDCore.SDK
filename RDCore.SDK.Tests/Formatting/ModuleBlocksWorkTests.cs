@@ -340,6 +340,14 @@ public sealed class ModuleBlocksWorkTests
     }
 
     [TestMethod]
+    public async Task WithSplitStringsOff_ALineBreakInAString_SplitsNothing()
+    {
+        var edits = await EditsInP1Async(["    x = \"abc", "def\""], 0, Options with { SplitStrings = false });
+
+        Assert.IsFalse(edits.Any(edit => edit.Contains('&') || edit.Contains('"')), string.Join("\n", edits));
+    }
+
+    [TestMethod]
     public async Task WithCompleteBlocksOff_ALineBreakAfterAnOpener_ClosesNoBlock()
     {
         var edits = await EditsInP1Async(["If x Then", ""], 0, Options with { CompleteBlocks = false });

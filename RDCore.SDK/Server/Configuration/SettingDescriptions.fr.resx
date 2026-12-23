@@ -203,10 +203,13 @@
     <value>Si le Get, le Let et le Set d'une propriété sont gardés ensemble, l'un après l'autre.</value>
   </data>
   <data name="Formatting_FormatOnType" xml:space="preserve">
-    <value>Si la ligne qu'on vient de finir est formatée, et la nouvelle indentée, quand vous appuyez sur Entrée. Une chaîne ouverte reçoit son guillemet fermant, et une chaîne coupée en deux est jointe avec &amp;.</value>
+    <value>Si la ligne qu'on vient de finir est formatée, et la nouvelle indentée, quand vous appuyez sur Entrée. Une chaîne ouverte reçoit son guillemet fermant.</value>
   </data>
   <data name="Formatting_CompleteBlocks" xml:space="preserve">
     <value>Si appuyer sur Entrée après l'ouverture d'un bloc sans fermeture insère la fermeture et laisse le curseur dans le corps indenté.</value>
+  </data>
+  <data name="Formatting_SplitStrings" xml:space="preserve">
+    <value>Si appuyer sur Entrée ou Ctrl+Entrée dans une chaîne la coupe en deux morceaux joints par &amp;, et si effacer avec Retour arrière le guillemet qui ouvre le second les réunit.</value>
   </data>
   <data name="Formatting_Snippets" xml:space="preserve">
     <value>Si la complétion propose des extraits de blocs, avec des espaces réservés entre lesquels passer par tabulation.</value>
