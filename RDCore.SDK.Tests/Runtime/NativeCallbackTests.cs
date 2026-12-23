@@ -237,20 +237,17 @@ public sealed unsafe class NativeCallbackTests
         => Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => NativeCallback.StructureOf(size));
 
     [TestMethod]
-    [DataRow(true, Architecture.X64, true)]
-    [DataRow(true, Architecture.Arm64, true)]
-    [DataRow(true, Architecture.X86, false)]
-    [DataRow(true, Architecture.Wasm, false)]
-    [DataRow(false, Architecture.X64, false)]
-    public void AProcessThatCannotHaveCallbacks_IsRefused(bool generatesCode, Architecture architecture, bool isSupported)
+    [DataRow(true)]
+    [DataRow(false)]
+    public void AProcessThatCannotGenerateCode_IsRefused(bool generatesCode)
     {
-        if (isSupported)
+        if (generatesCode)
         {
-            NativeCallback.ThrowUnlessSupported(generatesCode, architecture);
+            NativeCallback.ThrowUnlessSupported(generatesCode);
         }
         else
         {
-            Assert.ThrowsExactly<PlatformNotSupportedException>(() => NativeCallback.ThrowUnlessSupported(generatesCode, architecture));
+            Assert.ThrowsExactly<PlatformNotSupportedException>(() => NativeCallback.ThrowUnlessSupported(generatesCode));
         }
     }
 

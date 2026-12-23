@@ -18,7 +18,7 @@ namespace RDCore.SDK.Runtime.Shared;
 /// calls the address from, and may run on several at once.
 /// </para>
 /// <para>
-/// Arguments and results travel as the platform's calling convention says, on x64 and Arm64 processes of Windows, Linux and macOS.
+/// Arguments and results travel as the platform's default calling convention says: on 32-bit Windows, that is <c>stdcall</c>.
 /// </para>
 /// </remarks>
 public sealed unsafe class NativeCallback
@@ -71,14 +71,13 @@ public sealed unsafe class NativeCallback
     /// structure of zeros. An exception this throws is dropped.</param>
     /// <returns>The callback, which the caller keeps for as long as native code has its address.</returns>
     /// <exception cref="ArgumentException"><paramref name="returns"/> or an element of <paramref name="takes"/> is a type a callback can't pass.</exception>
-    /// <exception cref="PlatformNotSupportedException">The process can't generate code while it runs (an application compiled ahead of time), or its
-    /// architecture is neither x64 nor Arm64.</exception>
+    /// <exception cref="PlatformNotSupportedException">The process can't generate code while it runs (an application compiled ahead of time).</exception>
     public static NativeCallback Create(Type returns, ReadOnlySpan<Type> takes, Handler handler, Action<Exception> failed)
     {
         ArgumentNullException.ThrowIfNull(returns);
         ArgumentNullException.ThrowIfNull(handler);
         ArgumentNullException.ThrowIfNull(failed);
-        ThrowUnlessSupported(RuntimeFeature.IsDynamicCodeSupported, RuntimeInformation.ProcessArchitecture);
+        ThrowUnlessSupported(RuntimeFeature.IsDynamicCodeSupported);
         return new NativeCallback(Emitted.SignatureOf(returns, takes), handler, failed);
     }
 
@@ -87,14 +86,13 @@ public sealed unsafe class NativeCallback
     /// </summary>
     /// <remarks>
     /// It is passed as a C structure of 64-bit integers. On Windows x64 only the size decides how a structure travels, so it stands for any structure of
-    /// the size. Elsewhere the fields decide too, and it can't stand for a structure whose floating-point fields travel in floating-point registers: one
+    /// the size. Elsewhere the fields can decide too,and it can't stand for a structure whose floating-point fields travel in floating-point registers: one
     /// of up to 16 bytes, or, on Arm64, one made only of up to four floating-point fields of one type.
     /// </remarks>
     /// <param name="size">The size of the structure in bytes: a positive multiple of 8.</param>
     /// <returns>The type, the same one for every call with the size.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="size"/> is not a positive multiple of 8.</exception>
-    /// <exception cref="PlatformNotSupportedException">The process can't generate code while it runs, or its architecture is neither x64 nor
-    /// Arm64.</exception>
+    /// <exception cref="PlatformNotSupportedException">The process can't generate code while it runs.</exception>
     public static Type StructureOf(int size)
     {
         if (size <= 0 || size % sizeof(long) != 0)
@@ -102,20 +100,15 @@ public sealed unsafe class NativeCallback
             throw new ArgumentOutOfRangeException(nameof(size), size, "The size of a structure is a positive multiple of 8.");
         }
 
-        ThrowUnlessSupported(RuntimeFeature.IsDynamicCodeSupported, RuntimeInformation.ProcessArchitecture);
+        ThrowUnlessSupported(RuntimeFeature.IsDynamicCodeSupported);
         return Emitted.StructureOf(size);
     }
 
-    internal static void ThrowUnlessSupported(bool generatesCode, Architecture architecture)
+    internal static void ThrowUnlessSupported(bool generatesCode)
     {
         if (!generatesCode)
         {
             throw new PlatformNotSupportedException("A native callback needs a process that can generate code while it runs.");
-        }
-
-        if (architecture is not (Architecture.X64 or Architecture.Arm64))
-        {
-            throw new PlatformNotSupportedException($"A native callback needs an x64 or Arm64 process; this one is {architecture}.");
         }
     }
 
@@ -304,7 +297,7 @@ public sealed unsafe class NativeCallback
             if (StructureSizes.ContainsKey(type))
             {
                 il.Emit(OpCodes.Ldarga, argument);
-                il.Emit(OpCodes.Conv_U8);
+                il.Emit(OpCodes.Conv_I8);
                 return;
             }
 
