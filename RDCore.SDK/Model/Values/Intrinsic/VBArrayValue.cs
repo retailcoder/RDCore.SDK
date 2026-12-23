@@ -188,7 +188,15 @@ public abstract record class VBArrayValue : VBTypedValue
         copy._dimensions = live.Dimensions;
         copy._length = HeldLength(live.Length);
         copy._store = new ElementStore(copy._length, ItemType, live.ElementDefault, elementCell: null);
-        _ = copy.LetEachFrom(this);
+        if (_store.IsBytes)
+        {
+            copy.ReadFirstFrom(live, copy._length);
+        }
+        else
+        {
+            _ = copy.LetEachFrom(this);
+        }
+
         return copy;
     }
 
@@ -196,6 +204,16 @@ public abstract record class VBArrayValue : VBTypedValue
     private int HeldLength(int length) => length <= MaximumLengthOf(ItemType)
         ? length
         : throw new InsufficientMemoryException($"An array of {length} elements of this type cannot be made.");
+
+    // the first elements of this array, just made and held here as bytes, are those of elements that are elsewhere: read into its block, with no other copy
+    // of them on the way. An array that let go of its elements keeps none.
+    private void ReadFirstFrom(LiveElements live, int count)
+    {
+        if (count > 0 && !_store.IsLetGo)
+        {
+            _ = live.TryReadBytes(0, _store.Block.Bytes.AsSpan(0, _store.BytesOf(count)));
+        }
+    }
 
     // the elements of this array let what those of source hold, an array of the same element type and bounds, where the elements of either are elsewhere:
     // the bytes at once, or each record in place.
@@ -1009,9 +1027,15 @@ public abstract record class VBArrayValue : VBTypedValue
             return false;
         }
 
-        if (source._length == 0 && source._store.Live is not null)
+        if (source._length == 0 && source._store.Live is { } live)
         {
-            return TryPreserveFrom(source.DataCopy());
+            if (!_store.IsBytes)
+            {
+                return TryPreserveFrom(source.DataCopy());
+            }
+
+            ReadFirstFrom(live, Math.Min(HeldLength(_length), live.Length));
+            return true;
         }
 
         var kept = Math.Min(_length, source._length);
@@ -1272,7 +1296,8 @@ public abstract record class VBArrayValue : VBTypedValue
     /// </remarks>
     /// <returns><see langword="false"/> when the array is large and the memory is not there, or it has more elements than one of its element type holds
     /// (<see cref="MaximumLengthOf(VBType)"/>): the array is not one a program can use.</returns>
-    public bool TryReserveElements() => !IsLarge || _store.IsLetGo || (_length <= MaximumLengthOf(ItemType) && _store.TryMakeBlock());
+    public bool TryReserveElements()
+        => !IsLarge || _store.Live is not null || _store.IsLetGo || (_length <= MaximumLengthOf(ItemType) && _store.TryMakeBlock());
 
     /// <summary>
     /// Copies this array as <see cref="DataCopy"/> does, when the memory of the copy is there.
@@ -1332,6 +1357,12 @@ public abstract record class VBArrayValue : VBTypedValue
     /// </remarks>
     public void ForgetElements(IRuntimeValue? assigned = null)
     {
+        // elements that are elsewhere are always known, and there are none here to let go of.
+        if (_length == 0 && _store.Live is not null)
+        {
+            return;
+        }
+
         if (_store.IsBytes)
         {
             if (_store.IsLetGo || IsLarge)

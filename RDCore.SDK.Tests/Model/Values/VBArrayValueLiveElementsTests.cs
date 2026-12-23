@@ -506,7 +506,16 @@ public sealed class VBArrayValueLiveElementsTests
                 $"{bytes} bytes from element {flatIndex}");
     }
 
+    private const int OnesOfALong = 0x01010101;
+
     private static LiveArray ManyLongs(int count) => new(new Many(count, sizeof(int)), VBLongType.TypeInfo);
+
+    private static long AllocatedBy(Action action)
+    {
+        var start = GC.GetAllocatedBytesForCurrentThread();
+        action();
+        return GC.GetAllocatedBytesForCurrentThread() - start;
+    }
 
     // a runtime asks whether an array is large before it copies it: the copy of a live one is an ordinary array of as many bytes.
     [TestMethod]
@@ -524,6 +533,31 @@ public sealed class VBArrayValueLiveElementsTests
         Assert.IsTrue(new LiveArray(new Many(1 << 24, 1), type).IsLarge);
     }
 
+    // the memory of the elements is there, and is not the array's to make or to let go of.
+    [TestMethod]
+    [DataRow(6)]
+    [DataRow(1 << 22)]
+    public void ReservingAndForgettingElementsElsewhere_MakesNothing_AndTheyAreStillReadAndWritten(int count)
+    {
+        ReserveAndForget(ManyLongs(count));
+        var elements = new Many(count, sizeof(int));
+        var live = new LiveArray(elements, VBLongType.TypeInfo);
+
+        Assert.AreEqual(0L, AllocatedBy(() => ReserveAndForget(live)));
+        Assert.IsTrue(live.TryReserveElements());
+
+        Assert.IsTrue(live.TryReadElementAt(count - 1, RecordFieldEncoding.Int32, out var held, out _));
+        Assert.AreEqual(OnesOfALong, held);
+        Assert.IsTrue(live.TryWriteElementAt(0, RecordFieldEncoding.Int32, 5, 0));
+        Assert.AreEqual(4L, elements.BytesWritten);
+    }
+
+    private static void ReserveAndForget(LiveArray live)
+    {
+        _ = live.TryReserveElements();
+        live.ForgetElements();
+    }
+
     // native code can write any number of elements in a descriptor. An ordinary array of 2^30 Longs is one there is no memory for.
     [TestMethod]
     public void MoreElementsThanAnOrdinaryArrayHolds_AreNotCopied_AsWhenThereIsNoMemoryForThem()
@@ -532,7 +566,43 @@ public sealed class VBArrayValueLiveElementsTests
 
         Assert.IsFalse(live.TryDataCopy(out var copy));
         Assert.IsNull(copy);
+        Assert.ThrowsExactly<InsufficientMemoryException>(() => new VBResizableArrayValue([(0, (1 << 30) - 1)], VBLongType.TypeInfo).TryPreserveFrom(live));
         Assert.AreEqual(int.MaxValue, live.Size);
+    }
+
+    [TestMethod]
+    public void ACopy_TakesTheMemoryOfItsElements_AndNoMore()
+    {
+        const int count = 1 << 21;
+        var live = ManyLongs(count);
+        VBArrayValue? copy = null;
+
+        Assert.IsLessThan(12L << 20, AllocatedBy(() => copy = live.DataCopy()), "8 MB of elements");
+
+        Assert.AreEqual(OnesOfALong, copy![0]!.RuntimeValue.BoxedValue);
+        Assert.AreEqual(OnesOfALong, copy[count - 1]!.RuntimeValue.BoxedValue);
+    }
+
+    [TestMethod]
+    public void AnArrayPreservedFromManyElementsElsewhere_ReadsTheOnesItKeeps()
+    {
+        var live = ManyLongs(1 << 21);
+        var preserved = new VBResizableArrayValue([(0, 5)], VBLongType.TypeInfo);
+
+        Assert.IsLessThan(1L << 20, AllocatedBy(() => Assert.IsTrue(preserved.TryPreserveFrom(live))), "24 bytes of elements, of 8 MB");
+
+        Assert.AreEqual($"[{string.Join("; ", Enumerable.Repeat(OnesOfALong, 6))}]", Contents(preserved));
+    }
+
+    [TestMethod]
+    public void AnArrayThatLetGoOfItsElements_KeepsNoneOfThoseElsewhere()
+    {
+        var forgotten = new VBResizableArrayValue([(0, (1 << 22) - 1)], VBLongType.TypeInfo);
+        forgotten.ForgetElements();
+
+        Assert.IsLessThan(1L << 20, AllocatedBy(() => Assert.IsTrue(forgotten.TryPreserveFrom(ManyLongs(1 << 22)))));
+
+        Assert.IsFalse(((IKnowledgeBinding)forgotten.CellAt(0)!).IsKnown);
     }
 
     // the elements are reset 64 KB at a time: none, a little more than one piece, and more bytes than an int counts.
@@ -549,6 +619,9 @@ public sealed class VBArrayValueLiveElementsTests
         Assert.AreEqual(4L * count, elements.BytesWritten);
         Assert.IsTrue(elements.WroteOnlyZeros);
     }
+
+    [TestMethod]
+    public void ACopyOfNoElement_ReadsNone() => Assert.AreEqual((0, 1), (ManyLongs(0).DataCopy().Length, ManyLongs(0).DataCopy().Rank));
 
     // an array that holds no element, dimensioned or not, is asked whether its elements are elsewhere: they are not.
     [TestMethod]
