@@ -69,7 +69,9 @@ internal static partial class StringLineBreak
     /// <param name="caret">The caret.</param>
     /// <param name="lineEnd">What ends a line of the text.</param>
     /// <param name="options">How the lines a statement is continued on are indented.</param>
-    /// <returns>The edit, whose text ends right after the quote that opens the second literal; <see langword="null"/> where <see cref="Break"/> splits none.</returns>
+    /// <returns>
+    /// The edit, whose text ends right after the quote that opens the second literal; <see langword="null"/> where <see cref="Break"/> splits none.
+    /// </returns>
     public static RefactorTextEdit? BreakWithNewLine(string[] lines, SourcePosition caret, string lineEnd, CodeFormattingOptions options)
     {
         var scan = LineScan.Around(lines, caret.Line);
