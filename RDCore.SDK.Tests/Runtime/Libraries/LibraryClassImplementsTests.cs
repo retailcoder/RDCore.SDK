@@ -147,7 +147,9 @@ public sealed class LibraryClassImplementsTests
         var symbols = new LibrarySymbolReader(Root, true).Read([library]);
 
         var declared = ClassOf(symbols, "L", name);
-        Assert.AreEqual(ClassOf(symbols, "L", defaultInterface).Uri.AbsoluteUri, InterfacesOf(declared).FirstOrDefault(), "the default interface is the first");
+        // every class has the lifecycle interface ahead of those its library declares.
+        var declaredInterfaces = InterfacesOf(declared).Where(uri => uri != ClassLifecycleInterface.Interface.Uri.AbsoluteUri);
+        Assert.AreEqual(ClassOf(symbols, "L", defaultInterface).Uri.AbsoluteUri, declaredInterfaces.FirstOrDefault(), "the default interface is the first of them");
         CollectionAssert.Contains(VBClassType.FromClassModule(declared).Supertypes.OfType<VBClassType>().Select(supertype => supertype.Name).ToArray(), defaultInterface);
     }
 
