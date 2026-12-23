@@ -255,4 +255,19 @@
   <data name="ClientCapability_NotAdvertised" xml:space="preserve">
     <value>The client did not advertise the &apos;{0}&apos; platform capability.</value>
   </data>
+  <data name="SettingsFile_CannotOpen" xml:space="preserve">
+    <value>{0}: this file can&apos;t be opened. Check its permissions, and that no other program holds it.</value>
+  </data>
+  <data name="SettingsFile_NotAllowed" xml:space="preserve">
+    <value>{0}: you don&apos;t have permission to read this file.</value>
+  </data>
+  <data name="SettingsFile_NotJson" xml:space="preserve">
+    <value>{0}: this file is not valid JSON. Look for a missing or extra comma, quote or bracket.</value>
+  </data>
+  <data name="SettingsFile_NotJsonAtLine" xml:space="preserve">
+    <value>{0}, line {1}: this file is not valid JSON. Look for a missing or extra comma, quote or bracket.</value>
+  </data>
+  <data name="SettingsFile_NotLoaded" xml:space="preserve">
+    <value>{0}: this file can&apos;t be loaded as settings. It has to hold an object in braces, with each setting written once.</value>
+  </data>
 </root>
