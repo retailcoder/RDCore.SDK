@@ -34,6 +34,28 @@ public sealed unsafe class NativeCallbackTests
     }
 
     [TestMethod]
+    public void ASmallInteger_IsReadFromItsOwnBytes_WhateverIsAboveThem()
+    {
+        // Apple's Arm64 convention has the caller extend a small integer; the others leave the bytes above it undefined. In a 32-bit process, a long
+        // takes two places on the stack, so it can't stand for a word of one.
+        if (OperatingSystem.IsMacOS() || !Environment.Is64BitProcess)
+        {
+            return;
+        }
+
+        long[] seen = [];
+        var address = AddressOf(typeof(long), [typeof(short), typeof(byte), typeof(int)], (words, _) =>
+        {
+            seen = words.ToArray();
+            return 0;
+        });
+
+        ((delegate* unmanaged[Stdcall]<long, long, long, long>)address)(0x7777_7777_7777_FFFE, 0x7777_7777_7777_77C8, 0x7777_7777_FFFF_FFFD);
+
+        CollectionAssert.AreEqual(new long[] { -2, 200, -3 }, seen);
+    }
+
+    [TestMethod]
     public void AnIntegerResult_IsTheLowBytesOfTheWord()
     {
         const long word = 0x0123_4567_89AB_CDEF;
