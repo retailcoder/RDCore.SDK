@@ -89,11 +89,11 @@ public record class SdkExecutionPolicyOptions
     /// <para>
     /// These are refused too, since a restriction could be lost with them: a setting of the policy, or a switch, written twice; a section or a list of
     /// the policy written as something else, such as a text for <c>TrustedLibraries</c>; a key of the policy, or of a rule of a library or member, that is
-    /// not one of its settings; a mode, an audit level or a switch that is not one of its names, a number included; <c>ExecutionPolicy</c>, <c>AllowDllImports</c> or <c>AllowAutomation</c>
-    /// anywhere in the file but at its own path, a name written with a <c>.</c> included; and a category or a field of a rule written beside the policy or
-    /// above it, where it is not a setting of the platform. So is a rule of a library or member with a stricter mode than the rule it is under whose key
-    /// names no library or member, whose category has no such rules, or whose audit level is lower than that rule's, and a key of
-    /// <c>UntrustedFunctions</c> that names no library.
+    /// not one of its settings; a mode, an audit level or a switch that is not one of its names, a number included; <c>ExecutionPolicy</c>,
+    /// <c>AllowDllImports</c> or <c>AllowAutomation</c> anywhere in the file but at its own path, a name written with a <c>.</c> included; and a category
+    /// or a field of a rule written beside the policy or above it, where it is not a setting of the platform. So is a rule of a library or member with a
+    /// stricter mode than the rule it is under whose key names no library or member, whose category has no such rules, or whose audit level is lower than
+    /// that rule's, and a key of <c>UntrustedFunctions</c> that names no library.
     /// </para>
     /// <para>
     /// What restricts nothing is left out, and is one of the <paramref name="issues"/>: a key of the policy with nothing written in it (an empty object or
