@@ -142,6 +142,18 @@ public sealed class LibraryTypesFromTheStartTests
         CollectionAssert.Contains(TypeOf(symbols, "Node").Members.Select(member => member.Name).ToArray(), "Moved");
     }
 
+    [TestMethod]
+    public void TheSymbolOfADefaultInterface_HasTheClassesMembers_AndNotItsEvents()
+    {
+        var symbols = ReadAll();
+
+        var members = ClassOf(symbols, "INode").DefaultInterfaceMembers.Select(member => member.Name).ToArray();
+
+        CollectionAssert.Contains(members, "Parent");
+        CollectionAssert.DoesNotContain(members, "Moved");
+        CollectionAssert.Contains(ClassOf(symbols, "Node").DefaultInterfaceMembers.Select(member => member.Name).ToArray(), "Moved");
+    }
+
     // Host depends on Editor, which has an Application too, and Host's own is listed after the class that returns it: a name is the library's own first.
     [TestMethod]
     public void ANameThatIsAClassOfTheLibraryAndOfOneItDependsOn_IsTheLibrarysOwn()

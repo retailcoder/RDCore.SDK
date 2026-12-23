@@ -314,7 +314,8 @@ public sealed class LibrarySymbolReader(Uri workspaceRoot, bool is64Bit)
         return symbol with { DefaultInterfaceMembers = VBClassType.FromClassModule(symbol).Members };
     }
 
-    // the default interface of a class: no class of its own, and none that is created; its members are the class's, called on the object as the class's are.
+    // the default interface of a class: no class of its own, and none that is created; its members are the class's, called on the object as the class's are. The
+    // events are not: the class is what raises them (MS-VBAL §5.3.1.8).
     private VBClassModuleSymbol InterfaceOf(LibraryDescription library, VBClassModuleSymbol coclass, string name)
     {
         var symbol = (VBClassModuleSymbol)ClassSymbolOf(library, name)
@@ -325,7 +326,7 @@ public sealed class LibrarySymbolReader(Uri workspaceRoot, bool is64Bit)
         return symbol with
         {
             Members = [.. coclass.Members.OfType<VBTypeMemberSymbol>().Where(member => member is not VBEventMemberSymbol)],
-            DefaultInterfaceMembers = coclass.DefaultInterfaceMembers,
+            DefaultInterfaceMembers = [.. coclass.DefaultInterfaceMembers.Where(member => member is not VBEventMemberSymbol)],
         };
     }
 
