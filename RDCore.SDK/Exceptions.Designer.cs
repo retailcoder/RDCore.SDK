@@ -556,6 +556,78 @@ namespace RDCore.SDK {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to {0}: &apos;{1}&apos; records fewer calls than the rule it is under. Its Audit has to be at least {2}..
+        /// </summary>
+        internal static string PolicyFile_RuleLessAudited {
+            get {
+                return ResourceManager.GetString("PolicyFile_RuleLessAudited", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: &apos;{1}&apos; does not name a library or a member. Write a name such as {2}..
+        /// </summary>
+        internal static string PolicyFile_RuleNamesNothing {
+            get {
+                return ResourceManager.GetString("PolicyFile_RuleNamesNothing", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: &apos;{1}&apos; has neither a Mode nor an Audit. Write at least one of them. A library is named by its file, without its folder..
+        /// </summary>
+        internal static string PolicyFile_RuleSetsNothing {
+            get {
+                return ResourceManager.GetString("PolicyFile_RuleSetsNothing", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: &apos;{1}&apos; can&apos;t be used, because {2} has no rules for libraries or members. Write the Mode of {2} itself..
+        /// </summary>
+        internal static string PolicyFile_RuleWithoutTargets {
+            get {
+                return ResourceManager.GetString("PolicyFile_RuleWithoutTargets", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: &apos;{1}&apos; is not a setting of a rule. A rule takes a Mode and an Audit..
+        /// </summary>
+        internal static string PolicyFile_UnknownRuleField {
+            get {
+                return ResourceManager.GetString("PolicyFile_UnknownRuleField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} RDCore runs no code until this is corrected. It reads this file when it starts..
+        /// </summary>
+        internal static string SettingsFile_NoCodeRuns {
+            get {
+                return ResourceManager.GetString("SettingsFile_NoCodeRuns", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: &apos;{1}&apos; can&apos;t be {2}. It takes a whole number..
+        /// </summary>
+        internal static string SettingsFile_NotANumber {
+            get {
+                return ResourceManager.GetString("SettingsFile_NotANumber", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: &apos;{1}&apos; takes a text in quotes..
+        /// </summary>
+        internal static string SettingsFile_NotAText {
+            get {
+                return ResourceManager.GetString("SettingsFile_NotAText", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The platform root is not given: start the process with --platform-root &lt;path&gt;, or set the RDCORE_PLATFORM_ROOT environment variable to the platform&apos;s folder..
         /// </summary>
         internal static string PlatformRootNotGivenException_Message {

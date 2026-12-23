@@ -25,6 +25,13 @@ public sealed class ExecutionPolicyFileRefusalTests
 
     private static string Policy(string section) => $$"""{ "Configuration": { "Environment": { "ExecutionPolicy": {{section}} } } }""";
 
+    private static string Refusal(string content, string setting)
+    {
+        var message = Refusal(content);
+        Assert.Contains(setting, message);
+        return message;
+    }
+
     private static string Refusal(string content, FileShare share = FileShare.ReadWrite)
     {
         var path = string.Empty;
@@ -110,15 +117,61 @@ public sealed class ExecutionPolicyFileRefusalTests
         DisplayName = "a rule's key, which names no setting")]
     public void ASettingThatIsNoKeyOfThePolicyOutOfPlace_IsNotRefused(string content) => Read(content, out _, out _);
 
+    // a rule the policy would do without, which would leave allowed what the rule refuses.
     [TestMethod]
-    public void ARuleWithOnlyAMisspeltField_IsIgnored_AndReportedAsAnIssue()
-    {
-        var policy = Read(Policy("""{ "LibraryImports": { "Rules": { "kernel32": { "Mod": "Block" } } } }"""), out var issues, out _);
+    [DataRow("""{ "LibraryImports": { "Rules": { "kernel32": { "Mod": "Block" } } } }""", "Rules:kernel32:Mod", DisplayName = "only a misspelt field")]
+    [DataRow("""{ "LibraryImports": { "Rules": { "kernel32": { "Audit": "All", "Mod": "Block" } } } }""", "Rules:kernel32:Mod",
+        DisplayName = "a misspelt field beside a field it has")]
+    [DataRow("""{ "LibraryImports": { "Rules": { "kernel32": { "Rules": { "Beep": { "Mode": "Block" } } } } } }""", "Rules:kernel32:Rules",
+        DisplayName = "rules of its own")]
+    [DataRow("""{ "LibraryImports": { "Rules": { "kernel32": {} } } }""", "Rules:kernel32", DisplayName = "nothing set")]
+    [DataRow("""{ "LibraryImports": { "Rules": { "C:\\Windows\\kernel32.dll": { "Mode": "Block" } } } }""", "Rules:C", DisplayName = "a drive-letter path")]
+    [DataRow("""{ "LibraryImports": { "Rules": { "!Beep": { "Mode": "Block" } } } }""", "Rules:!Beep", DisplayName = "a key that names no library")]
+    [DataRow("""{ "ProcessLaunch": { "Rules": { "notepad": { "Mode": "Block" } } } }""", "ProcessLaunch:Rules:notepad",
+        DisplayName = "a category without such rules")]
+    [DataRow("""{ "LibraryImports": { "Audit": "All", "Rules": { "kernel32": { "Mode": "Block", "Audit": "None" } } } }""", "Rules:kernel32",
+        DisplayName = "a stricter mode with a lower audit level")]
+    [DataRow("""{ "LibraryImports": { "TrustedLibraries": [ "mylib" ], "UntrustedFunctions": [ "!Add" ] } }""", "UntrustedFunctions:!Add",
+        DisplayName = "a withdrawn trust that names no library")]
+    public void ARuleThatWouldBeIgnored_WhereItRefusesMore_IsRefused_NamingIt(string section, string setting)
+        => Assert.Contains($"{Key}:", Refusal(Policy(section), setting));
 
-        Assert.HasCount(1, issues);
-        Assert.AreEqual(ExecutionPolicyIssueKind.NothingSet, issues[0].Kind);
-        Assert.AreEqual(ExecutionPolicyMode.Allow, policy.RuleFor(ExecutionCategory.LibraryImports, new ExecutionTarget("kernel32", null)).Mode);
+    // what the policy does without and is no less strict for.
+    [TestMethod]
+    [DataRow("""{ "LibraryImports": { "Mode": "Block", "Rules": { "kernel32": { "Mode": "Allow" } } } }""", "LessStrict",
+        DisplayName = "a rule less strict than its category")]
+    [DataRow("""{ "LibraryImports": { "Mode": "Block", "Rules": { "!Beep": { "Mode": "Allow" } } } }""", "BadKey",
+        DisplayName = "a key that names no library, less strict than its category")]
+    [DataRow("""{ "ProcessLaunch": { "Mode": "Block", "Rules": { "notepad": { "Mode": "Allow" } } } }""", "NoTargets",
+        DisplayName = "a category without such rules, stricter than the rule")]
+    [DataRow("""{ "LibraryImports": { "Rules": { "kernel32": { "Mode": "Block" }, "kernel32.dll": { "Mode": "Halt" } } } }""", "SameTarget",
+        DisplayName = "two keys of one library")]
+    [DataRow("""{ "LibraryImports": { "TrustedLibraries": [ "!Add" ] } }""", "BadKey", DisplayName = "a trusted key that names no library")]
+    [DataRow("""{ "LibraryImports": { "TrustedLibraries": [ "mylib!Add" ] } }""", "TrustNeedsALibrary", DisplayName = "trust of one function")]
+    [DataRow("""{ "LibraryImports": { "Mode": "Block", "TrustedLibraries": [ "mylib" ] } }""", "TrustNeverUsed", DisplayName = "trust that is never used")]
+    public void ARuleThatWouldBeIgnored_WhereItAllowsMore_IsAnIssue(string section, string kind)
+    {
+        _ = Read(Policy(section), out var issues, out _);
+
+        Assert.AreEqual(kind, issues.Single().Kind.ToString());
     }
+
+    [TestMethod]
+    [DataRow("""{ "Lcid": "abc" }""", "Environment:Lcid", "abc", DisplayName = "a text for a number")]
+    [DataRow("""{ "Lcid": { "a": 1 } }""", "Environment:Lcid", "{", DisplayName = "an object for a number")]
+    [DataRow("""{ "Is64Bit": "maybe" }""", "Environment:Is64Bit", "maybe", DisplayName = "a text for a switch")]
+    [DataRow("""{ "Configuration": "Final" }""", "Environment:Configuration", "Final", DisplayName = "an unknown choice")]
+    [DataRow("""{ "Regional": "fr-CA" }""", "Environment:Regional", "fr-CA", DisplayName = "a text for a section")]
+    public void AnotherSettingOfTheWrongKind_IsRefused_NamingTheSettingAndValue(string section, string setting, string value)
+        => Assert.Contains(value, Refusal($$"""{ "Configuration": { "Environment": {{section}} } }""", setting));
+
+    // what a component could be started with before the file was checked still starts one.
+    [TestMethod]
+    [DataRow("""{ "Lcid": "1036" }""", DisplayName = "a number in a text")]
+    [DataRow("""{ "Lcid": null }""", DisplayName = "a null")]
+    [DataRow("""{ "Configuration": 1 }""", DisplayName = "a choice as a number")]
+    public void AnotherSettingThatCanBeBound_IsNotRefused(string section)
+        => Read($$"""{ "Configuration": { "Environment": {{section}} } }""", out _, out _);
 
     [TestMethod]
     [DataRow("", DisplayName = "an empty file")]
@@ -175,7 +228,6 @@ public sealed class ExecutionPolicyFileRefusalTests
     [TestMethod]
     [DataRow("{}", DisplayName = "an empty object")]
     [DataRow("""{ "Logging": { "LogLevel": null } }""", DisplayName = "other settings only")]
-    [DataRow("""{ "Configuration": { "Environment": { "Lcid": "not a number" } } }""", DisplayName = "another setting that cannot be bound")]
     public void AFileWithNoPolicy_AllowsEverything(string content)
     {
         var policy = Read(content, out var issues, out _);
@@ -224,17 +276,5 @@ public sealed class ExecutionPolicyFileRefusalTests
 
         Assert.AreEqual(ExecutionPolicyMode.Block, policy.LibraryImports.Mode);
         Assert.AreEqual(ExecutionPolicyMode.Allow, policy.Automation.Mode);
-    }
-
-    [TestMethod]
-    public void AMisspeltFieldOfARule_BesideAFieldItHas_IsAnIssue_AndTheFieldItHasApplies()
-    {
-        var policy = Read(Policy("""{ "LibraryImports": { "Rules": { "kernel32": { "Audit": "All", "Mod": "Block" } } } }"""), out var issues, out _);
-
-        Assert.HasCount(1, issues);
-        Assert.AreEqual(ExecutionPolicyIssueKind.UnknownField, issues[0].Kind);
-        Assert.AreEqual("Mod", issues[0].Field);
-        Assert.AreEqual("kernel32", issues[0].Key);
-        Assert.AreEqual(ExecutionAuditLevel.All, policy.RuleFor(ExecutionCategory.LibraryImports, new ExecutionTarget("kernel32", null)).Audit);
     }
 }

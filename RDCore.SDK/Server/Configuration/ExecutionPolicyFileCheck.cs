@@ -5,7 +5,8 @@ namespace RDCore.SDK.Server.Configuration;
 
 // refuses what a settings file says of the execution policy and the binder would drop or fail on: a section of the wrong shape, a key that is not a setting
 // of the policy, a value that is none of its setting's, a section at the wrong level. Dropping any of them would leave a policy that allows more than the
-// file says. A field a rule of a library or member does not have is an issue, as the other faults of such a rule are (ExecutionPolicyIssue).
+// file says. A rule of a library or member, or a withdrawn trust, that the policy would do without is refused for the same reason; an issue
+// (ExecutionPolicyIssue) is left only where doing without it allows nothing more.
 internal static class ExecutionPolicyFileCheck
 {
     private const string Configuration = SettingsSchema.Root;
@@ -49,13 +50,40 @@ internal static class ExecutionPolicyFileCheck
         WrongLevel,
     }
 
-    // throws for what cannot be used; returns the issues of the rules of libraries and members.
-    public static IReadOnlyList<ExecutionPolicyIssue> Check(string path, JsonElement root)
+    // throws for what cannot be used.
+    public static void Check(string path, JsonElement root)
     {
         RefuseOutOfPlace(path, [], root);
-        var issues = new List<ExecutionPolicyIssue>();
-        Visit(path, [], root, issues);
-        return issues;
+        Visit(path, [], root);
+    }
+
+    // throws for the first issue that leaves a call allowed, or a function trusted, that the file restricts. The other issues leave the policy as strict
+    // as the file or stricter: a rule that allows what the rule it is under refuses, two keys of one target (the stricter applies), a grant with no effect.
+    public static void RefuseLoosened(string path, IEnumerable<ExecutionPolicyIssue> issues)
+    {
+        foreach (var issue in issues)
+        {
+            // what a rule that is ignored asks: a stricter mode than the rule that applies instead, or something the settings could not read.
+            var isLost = issue is not { Rule: { } rule, Parent: { } parent } || rule.Mode > parent.Mode;
+            var setting = $"{PolicyPath}:{issue.Category}:{issue.List ?? Rules}:{issue.Key}";
+            var refusal = issue.Kind switch
+            {
+                ExecutionPolicyIssueKind.BadKey when isLost && issue.List is not nameof(SdkLibraryImportsRuleOptions.TrustedLibraries)
+                    => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_RuleNamesNothing), path, setting,
+                        Same(issue.Category, nameof(SdkExecutionPolicyOptions.Automation)) ? "Excel.Application" : "kernel32!Beep"),
+                ExecutionPolicyIssueKind.NothingSet => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_RuleSetsNothing), path, setting),
+                ExecutionPolicyIssueKind.NoTargets when isLost
+                    => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_RuleWithoutTargets), path, setting, issue.Category),
+                // stricter in its mode and looser in its audit: left out as a whole, its mode with it.
+                ExecutionPolicyIssueKind.LessStrict when isLost
+                    => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_RuleLessAudited), path, setting, $"{issue.Parent?.Audit}"),
+                _ => null,
+            };
+            if (refusal is not null)
+            {
+                throw refusal;
+            }
+        }
     }
 
     // refuses a name of OnePlace anywhere but at its own path, at any depth of the file. A name is split at '.' as well as at ':': the configuration reads
@@ -91,7 +119,7 @@ internal static class ExecutionPolicyFileCheck
                 if (!ruleKeys && segment.Split('.').FirstOrDefault(OnePlace.Contains) is { } name
                     && !(Same(segment, name) && here is [var root, var section, _] && Same(root, Configuration) && Same(section, Environment)))
                 {
-                    throw new InvalidDataException(string.Format(Exceptions.PolicyFile_WrongLevel, path, string.Join(':', here), Places[name]));
+                    throw PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_WrongLevel), path, string.Join(':', here), Places[name]!);
                 }
             }
 
@@ -99,7 +127,7 @@ internal static class ExecutionPolicyFileCheck
         }
     }
 
-    private static void Visit(string path, List<string> keys, JsonElement element, List<ExecutionPolicyIssue> issues)
+    private static void Visit(string path, List<string> keys, JsonElement element)
     {
         foreach (var property in element.EnumerateObject())
         {
@@ -124,12 +152,17 @@ internal static class ExecutionPolicyFileCheck
                 case Kind.Other:
                     if (value.ValueKind is JsonValueKind.Object)
                     {
-                        Visit(path, here, value, issues);
+                        Visit(path, here, value);
                     }
 
                     break;
                 case Kind.Object when value.ValueKind is JsonValueKind.Object:
-                    Visit(path, here, value, issues);
+                    if (keys is [.., var parent] && Same(parent, Rules) && !value.EnumerateObject().Any())
+                    {
+                        throw PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_RuleSetsNothing), path, string.Join(':', here));
+                    }
+
+                    Visit(path, here, value);
                     break;
                 case Kind.Mode when IsNameOf<ExecutionPolicyMode>(value):
                 case Kind.Audit when IsNameOf<ExecutionAuditLevel>(value):
@@ -137,15 +170,6 @@ internal static class ExecutionPolicyFileCheck
                     || value.ValueKind is JsonValueKind.String && bool.TryParse(value.GetString(), out _):
                 case Kind.Names when value.ValueKind is JsonValueKind.Array && value.EnumerateArray().All(item => item.ValueKind is JsonValueKind.String):
                 case Kind.Name when value.ValueKind is JsonValueKind.String:
-                    break;
-                case Kind.UnknownInRule:
-                    // a rule with no field of its own at all is reported by ToPolicy, as one that sets nothing.
-                    if (element.EnumerateObject().Any(sibling => IsRuleField(sibling.Name)))
-                    {
-                        var rule = here.FindIndex(3, key => Same(key, Rules));
-                        issues.Add(new(here[3], here[rule + 1], ExecutionPolicyIssueKind.UnknownField, field: here[^1]));
-                    }
-
                     break;
                 default:
                     Refuse(path, here, kind, value);
@@ -199,7 +223,8 @@ internal static class ExecutionPolicyFileCheck
         while (at < keys.Count)
         {
             var field = keys[at];
-            if (Same(field, Rules))
+            // rules go one level under a category: a rule has none of its own.
+            if (Same(field, Rules) && !inRule)
             {
                 if (at == keys.Count - 1)
                 {
@@ -243,8 +268,7 @@ internal static class ExecutionPolicyFileCheck
                 return Kind.Name;
             }
 
-            // what is under a field a rule does not have is ignored with it.
-            return inRule ? Kind.Other : Kind.Unknown;
+            return inRule ? Kind.UnknownInRule : Kind.Unknown;
         }
 
         return Kind.Unknown;
@@ -288,8 +312,6 @@ internal static class ExecutionPolicyFileCheck
     private static bool IsGrantList(string name)
         => Same(name, nameof(SdkLibraryImportsRuleOptions.TrustedLibraries)) || Same(name, nameof(SdkLibraryImportsRuleOptions.UntrustedFunctions));
 
-    private static bool IsRuleField(string name) => Same(name, Mode) || Same(name, Audit) || Same(name, Rules);
-
     private static bool Same(string name, string other) => string.Equals(name, other, StringComparison.OrdinalIgnoreCase);
 
     // a name of the enumeration, which the binder also reads as a number: a number is refused.
@@ -301,18 +323,20 @@ internal static class ExecutionPolicyFileCheck
         var setting = string.Join(':', keys);
         // the value as the file writes it, on one line.
         var written = string.Join(' ', value.GetRawText().Split('\n').Select(line => line.Trim()));
-        throw new InvalidDataException(kind switch
+        throw kind switch
         {
-            Kind.Mode => string.Format(Exceptions.PolicyFile_UnknownValue, path, setting, written, string.Join(", ", Enum.GetNames<ExecutionPolicyMode>())),
-            Kind.Audit => string.Format(Exceptions.PolicyFile_UnknownValue, path, setting, written, string.Join(", ", Enum.GetNames<ExecutionAuditLevel>())),
-            Kind.Switch => string.Format(Exceptions.PolicyFile_UnknownValue, path, setting, written, "true, false"),
-            Kind.Names => string.Format(Exceptions.PolicyFile_NotAList, path, setting, written),
-            Kind.Name => string.Format(Exceptions.PolicyFile_NotAList, path, setting, written),
+            Kind.Mode => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_UnknownValue), path, setting, written,
+                string.Join(", ", Enum.GetNames<ExecutionPolicyMode>())),
+            Kind.Audit => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_UnknownValue), path, setting, written,
+                string.Join(", ", Enum.GetNames<ExecutionAuditLevel>())),
+            Kind.Switch => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_UnknownValue), path, setting, written, "true, false"),
+            Kind.Names or Kind.Name => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_NotAList), path, setting, written),
             Kind.WrongLevel => Places[keys[^1]] is { } place
-                ? string.Format(Exceptions.PolicyFile_WrongLevel, path, setting, place)
-                : string.Format(Exceptions.PolicyFile_FieldWrongLevel, path, setting, PolicyPath),
-            Kind.Unknown => string.Format(Exceptions.PolicyFile_UnknownKey, path, setting),
-            _ => string.Format(Exceptions.PolicyFile_NotAnObject, path, setting, written),
-        });
+                ? PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_WrongLevel), path, setting, place)
+                : PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_FieldWrongLevel), path, setting, PolicyPath),
+            Kind.Unknown => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_UnknownKey), path, setting),
+            Kind.UnknownInRule => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_UnknownRuleField), path, setting),
+            _ => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_NotAnObject), path, setting, written),
+        };
     }
 }

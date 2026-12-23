@@ -209,6 +209,12 @@ public abstract class AppHost<TApp>() : IDisposable
             LogIfEnabled(setting.Level, language);
         }
 
+        // and so is a settings file of the platform that was refused, in the log of a server: a client says it to its user itself.
+        if (!WritesToConsole && PlatformSettingsConfiguration.RefusalIn(builder.Configuration) is { } refusal)
+        {
+            LogIfEnabled(LogLevel.Error, $"❌ {refusal.Message}");
+        }
+
         await BeforeAppStartAsync(_host.Services);
         ShowSplash(_host.Services, args);
 
@@ -466,6 +472,11 @@ public abstract class AppHost<TApp>() : IDisposable
         var config = configuration.GetSection("Configuration");
         services.Configure<SdkAppOptions>(config);
         services.Configure<SdkServerOptions>(config.GetSection("Server"));
+        // set after everything the configuration says, and no value of it: no layer gives it or takes it away.
+        if (PlatformSettingsConfiguration.RefusalIn(configuration) is { } refusal)
+        {
+            services.PostConfigure<SdkAppOptions>(options => options.Environment.ExecutionPolicy.RefusedSettings = refusal);
+        }
 
         // the settings that take effect while the component runs are set on the objects it reads its settings off: both of the platform's.
         services

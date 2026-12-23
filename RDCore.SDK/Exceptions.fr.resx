@@ -294,4 +294,28 @@
   <data name="SettingsFile_NotLoaded" xml:space="preserve">
     <value>{0} : impossible de charger les paramètres de ce fichier. Il doit contenir un objet entre accolades, et chaque paramètre ne doit y figurer qu&apos;une fois.</value>
   </data>
+  <data name="PolicyFile_RuleLessAudited" xml:space="preserve">
+    <value>{0} : « {1} » consigne moins d&apos;appels que la règle dont elle dépend. Son Audit doit valoir au moins {2}.</value>
+  </data>
+  <data name="PolicyFile_RuleNamesNothing" xml:space="preserve">
+    <value>{0} : « {1} » ne désigne ni une bibliothèque ni un membre. Écrivez un nom comme {2}.</value>
+  </data>
+  <data name="PolicyFile_RuleSetsNothing" xml:space="preserve">
+    <value>{0} : « {1} » n&apos;a ni Mode ni Audit. Écrivez au moins l&apos;un des deux. Une bibliothèque se désigne par le nom de son fichier, sans son dossier.</value>
+  </data>
+  <data name="PolicyFile_RuleWithoutTargets" xml:space="preserve">
+    <value>{0} : « {1} » est inutilisable, car {2} n&apos;a pas de règles par bibliothèque ou par membre. Écrivez plutôt le Mode de {2}.</value>
+  </data>
+  <data name="PolicyFile_UnknownRuleField" xml:space="preserve">
+    <value>{0} : « {1} » n&apos;est pas un paramètre d&apos;une règle. Une règle accepte un Mode et un Audit.</value>
+  </data>
+  <data name="SettingsFile_NoCodeRuns" xml:space="preserve">
+    <value>{0} RDCore n&apos;exécutera aucun code tant que ce ne sera pas corrigé. Il lit ce fichier à son démarrage.</value>
+  </data>
+  <data name="SettingsFile_NotANumber" xml:space="preserve">
+    <value>{0} : « {1} » ne peut pas valoir {2}. Il faut un nombre entier.</value>
+  </data>
+  <data name="SettingsFile_NotAText" xml:space="preserve">
+    <value>{0} : « {1} » doit être un texte entre guillemets.</value>
+  </data>
 </root>
