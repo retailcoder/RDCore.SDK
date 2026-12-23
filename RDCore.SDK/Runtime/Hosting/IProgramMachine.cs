@@ -29,7 +29,7 @@ public interface IProgramMachine : IAsyncDisposable
     /// <c>Class_Initialize</c> of the object of a class module left unhandled, a module, a procedure or an interface the program does not have
     /// (<see cref="ExecutionOutcome.NotFound"/>), an <c>End</c> statement (<see cref="ExecutionOutcome.Halted"/>), or an invocation while another runs
     /// (<see cref="ExecutionOutcome.Refused"/>). None of these is an exception. A call, a guard, the factory, a hook or a result call ends the invocation
-    /// as the procedure does.
+    /// as the procedure does. <see cref="ProgramInvocationResult.EndedProgram"/> says whether the invocation ended the program, with its state.
     /// </returns>
     /// <exception cref="ArgumentException">
     /// The invocation is not one a machine can run (<see cref="ProgramInvocation.Validate"/> lists the rules), and nothing runs.
