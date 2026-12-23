@@ -346,6 +346,22 @@ public sealed class ModuleBlocksWorkTests
         CollectionAssert.AreEqual(new[] { "4:0-4:16 '    '", "5:0-5:0 '        '", "5:2-5:2 '\" & _'", "6:0-6:0 '        \"'" }, Shown(edits));
     }
 
+    // the comment goes to column 50, 37 blanks after the 12 characters of the new line: the edit is where the text without the added quote has the gap.
+    [TestMethod]
+    public async Task ALineBreakInAString_AlignsTheCommentAfterIt()
+        => CollectionAssert.AreEqual(new[] { "4:11-4:11 '\" & _'", "5:0-5:0 '        \"'", $"5:3-5:4 '{new string(' ', 37)}'" },
+            await EditsInP1Async(["    x = \"ab", "cd\" ' note"], 0, Options));
+
+    [TestMethod]
+    public async Task ALineBreakInAString_InAProcedureInAnIfDirective_IndentsItAsTheBranchIs()
+    {
+        var text = Before + "#If VBA7 Then\r\nPublic Sub P1()\r\n    x = \"ab\r\ncd\"\r\nEnd Sub\r\n#End If";
+
+        var edits = await ModuleBlocks.OnLineBreakAsync(Parse(text), text, 6, Options, (written, _) => Task.FromResult(Parse(written)));
+
+        CollectionAssert.AreEqual(new[] { "5:0-5:4 '        '", "5:11-5:11 '\" & _'", "6:0-6:0 '            \"'" }, Shown(edits));
+    }
+
     [TestMethod]
     public async Task WithFormatOnTypeOff_ALineBreakBringsNoEdit()
     {
