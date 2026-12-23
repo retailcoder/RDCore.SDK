@@ -662,7 +662,10 @@ public abstract record class VBArrayValue : VBTypedValue
     {
         if (encoding == RecordFieldEncoding.None || encoding != _store.Encoding || flatIndex < 0 || flatIndex >= _length)
         {
-            return TryReadLive(flatIndex, encoding, out integral, out floating);
+            // into locals of its own: a local whose address goes to a call that is not inlined stays in memory, on the path of a read that succeeds too.
+            var isRead = TryReadLive(flatIndex, encoding, out var liveIntegral, out var liveFloating);
+            (integral, floating) = (liveIntegral, liveFloating);
+            return isRead;
         }
 
         if (_store.BlockOrNone is not { } block)
