@@ -21,7 +21,8 @@ public static class ApplicationSettingsConfiguration
     /// <item><description>the environment variables that begin with <c>DOTNET_</c>, without that prefix;</description></item>
     /// <item><description>the platform's settings file (<see cref="IPlatformEnvironment.SettingsPath"/>);</description></item>
     /// <item><description><c>appsettings.json</c>, then <c>appsettings.&lt;environment&gt;.json</c>, in the folder of the application
-    /// (<see cref="AppContext.BaseDirectory"/>). The environment is <c>DOTNET_ENVIRONMENT</c>'s, or <c>Production</c> when that is not set;</description></item>
+    /// (<see cref="AppContext.BaseDirectory"/>). The environment is <c>DOTNET_ENVIRONMENT</c>'s, or <c>Production</c> when that is not
+    /// set;</description></item>
     /// <item><description>the user's settings (<see cref="UserSettingsStore"/>);</description></item>
     /// <item><description><c>&lt;application&gt;.settings.json</c>, then <c>&lt;application&gt;.settings.&lt;environment&gt;.json</c>, in the same folder as
     /// <c>appsettings.json</c>. The application is <c>DOTNET_APPLICATIONNAME</c>'s, or the name of the process's entry assembly;</description></item>
@@ -30,6 +31,10 @@ public static class ApplicationSettingsConfiguration
     /// <item><description>the platform's settings file again, for the settings only the platform sets (<see cref="SettingReach.Platform"/>): the file's
     /// value, or the setting's default.</description></item>
     /// </list>
+    /// <para>
+    /// The user's settings are an exception to that order: a value the user cannot set is not read from them, and their lists are added to the ones below
+    /// (<see cref="UserSettingsConfiguration.AddUserSettings"/>).
+    /// </para>
     /// <para>
     /// The command line and the settings of a workspace are not among them: a caller that has either adds it to a configuration of its own
     /// (<see cref="WorkspaceSettingsConfiguration.AddWorkspaceSettings"/>).
