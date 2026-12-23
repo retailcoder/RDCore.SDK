@@ -18,7 +18,7 @@ internal enum LinePlace
 /// </summary>
 /// <remarks>
 /// A string literal and a name in brackets end with their physical line; a comment goes on in the lines it is continued on. Between the two quotes of a
-/// doubled one is no place of the literal: the first closes it, and the second opens it again.
+/// doubled one is code (<see cref="IsInDoubledQuote"/>): the first closes the literal, and the second opens it again.
 /// </remarks>
 internal sealed class LineScan
 {
@@ -45,11 +45,16 @@ internal sealed class LineScan
     /// <summary>
     /// A line, or what is written of it before a caret.
     /// </summary>
+    /// <param name="line">The text of the line.</param>
+    /// <returns>The scan, of a line that continues none.</returns>
     public static LineScan Of(string line) => new(line, 0, [0]);
 
     /// <summary>
     /// The logical line that line <paramref name="line"/> of a module is of (<strong>MS-VBAL §3.2.2</strong>).
     /// </summary>
+    /// <param name="lines">The lines of the module.</param>
+    /// <param name="line">The index of one of the physical lines.</param>
+    /// <returns>The scan of all its physical lines.</returns>
     public static LineScan Around(string[] lines, int line)
     {
         var (first, last) = ModuleIndenter.StatementAround(lines, line);
@@ -97,16 +102,23 @@ internal sealed class LineScan
     /// <summary>
     /// What a caret at an offset is in.
     /// </summary>
+    /// <param name="offset">The offset in <see cref="Text"/>.</param>
+    /// <returns>What the text before the caret leaves it in.</returns>
     public LinePlace PlaceAt(int offset) => _places[offset];
 
     /// <summary>
     /// The offset of a position of the module.
     /// </summary>
+    /// <param name="line">The index of the physical line in the module.</param>
+    /// <param name="character">The character on it.</param>
+    /// <returns>The offset in <see cref="Text"/>.</returns>
     public int OffsetOf(int line, int character) => _starts[line - First] + character;
 
     /// <summary>
     /// The position in the module of an offset.
     /// </summary>
+    /// <param name="offset">The offset in <see cref="Text"/>.</param>
+    /// <returns>The position.</returns>
     public SourcePosition PositionOf(int offset)
     {
         var line = Array.FindLastIndex(_starts, start => start <= offset);
@@ -116,6 +128,8 @@ internal sealed class LineScan
     /// <summary>
     /// The quote that closes the string literal a caret is in, a doubled one skipped; <see langword="null"/> when nothing does on its physical line.
     /// </summary>
+    /// <param name="offset">The offset of the caret, in the literal.</param>
+    /// <returns>The offset of the quote.</returns>
     public int? ClosingQuoteFrom(int offset)
     {
         for (var index = offset; index < Text.Length && Text[index] != LineEnd; index++)
@@ -139,11 +153,15 @@ internal sealed class LineScan
     /// <summary>
     /// Whether the character at an offset is the quote that closes a string literal.
     /// </summary>
+    /// <param name="offset">The offset in <see cref="Text"/>.</param>
+    /// <returns><see langword="false"/> for the quote that opens one, and for either of a doubled one.</returns>
     public bool IsClosingQuote(int offset) => IsQuote(offset) && _places[offset] == LinePlace.StringLiteral && !IsQuote(offset + 1);
 
     /// <summary>
     /// The offset of the quote that opens the string literal that the quote at an offset closes.
     /// </summary>
+    /// <param name="closing">The offset of the quote that closes the literal.</param>
+    /// <returns>The offset of the quote.</returns>
     public int OpeningQuoteOf(int closing)
     {
         var opening = closing - 1;
@@ -158,11 +176,14 @@ internal sealed class LineScan
     /// <summary>
     /// Whether a caret at an offset is between the two quotes of a doubled one, which are one character of the text of a string literal.
     /// </summary>
+    /// <param name="offset">The offset of the caret.</param>
+    /// <returns><see langword="false"/> anywhere else, the end of the literal included.</returns>
     public bool IsInDoubledQuote(int offset) => IsQuote(offset) && IsSecondOfDoubled(offset);
 
     /// <summary>
     /// The offset of the closer of the <c>(</c>, the <c>[</c> or the <c>"</c> at an offset.
     /// </summary>
+    /// <param name="opener">The offset of the character.</param>
     /// <returns>
     /// <see langword="null"/> when the character opens nothing (it is in a string literal, a comment or a name), when it has no closer, and when the closer it
     /// would have may be another opener's: a <c>(</c> around it has none, the line ends in a string literal, or a <c>[</c> is between the brackets.

@@ -202,8 +202,8 @@ public static class ModuleBlocks
     }
 
     // the edits of the text with a string literal closed or split in it, as edits of the text without: what is written in the literal is an edit of its own at
-    // the end of the line the break ends, and the quote that starts the new line is written with the line's indentation: before the caret, or over the one after it,
-    // which opens the second literal when the break was between the two of a doubled quote.
+    // the end of the line the break ends, and the quote that starts the new line is written with the line's indentation: before the caret, or over the quote
+    // after it, which opens the second literal when the break was between the two of a doubled one.
     private static List<TextEdit> WithTheBreak(IReadOnlyList<TextEdit> edits, string[] lines, int line, int character, (string Ended, string Started) broken)
     {
         var end = lines[line - 1].Length;

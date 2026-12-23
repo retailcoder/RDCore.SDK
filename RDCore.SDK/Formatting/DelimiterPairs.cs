@@ -13,12 +13,14 @@ internal static class DelimiterPairs
     /// The edit that follows the deletion of an opener: the string literal it opened joined to the one on the line above, or its closer deleted. A line that
     /// had nothing but the closer goes with it, and with its line continuation.
     /// </summary>
-    /// <param name="lines">The lines of the text, the opener no longer in it.</param>
+    /// <param name="lines">The lines of the text, without the opener.</param>
     /// <param name="caret">Where the opener was.</param>
     /// <param name="opener">The character that was deleted.</param>
     /// <param name="joins">Whether a string literal is joined to the one it was split from.</param>
-    /// <returns>The edit; <see langword="null"/> when the character opened nothing, when it has no closer that is surely
-    /// its own, and when the two string literals joined would be another value.</returns>
+    /// <returns>
+    /// The edit; <see langword="null"/> when the character opened nothing, when it has no closer that is surely its own, and when the two string literals made
+    /// one would be another value.
+    /// </returns>
     public static RefactorTextEdit? WithoutOpener(string[] lines, SourcePosition caret, char opener, bool joins)
     {
         string[] before = [.. lines];

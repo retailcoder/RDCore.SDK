@@ -146,9 +146,9 @@ internal static partial class StringLineBreak
     private static partial Regex Joining();
 
     // the operators that bind tighter than &, a unary - included: ^ * / \ Mod + -.
-    [GeneratedRegex(@"(?:[-+*\/\\^]|\bMod)[ \t\n]*\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:[-+*/\\^]|\bMod)[ \t\n]*\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex EndsWithTighterOperator();
 
-    [GeneratedRegex(@"\A[ \t\n]*(?:[-+*\/\\^]|Mod\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A[ \t\n]*(?:[-+*/\\^]|Mod\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex StartsWithTighterOperator();
 }
