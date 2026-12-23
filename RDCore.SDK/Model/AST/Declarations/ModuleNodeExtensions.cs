@@ -410,7 +410,7 @@ public static class ModuleNodeExtensions
     /// </para>
     /// <para>
     /// A name used without a declaration has the same implicit type as one declared without a clause: it is asked for with the type-declaration character of
-    /// its use. The answer is not that of a constant declared without a type, which has the type of its value whatever the directives say
+    /// its use. It does not answer for a constant declared without a type, which has the type of its value whatever the directives say
     /// (<strong>MS-VBAL §5.2.3.2</strong>).
     /// </para>
     /// </remarks>
