@@ -15,8 +15,8 @@ namespace RDCore.SDK.Runtime.Shared;
 /// another callback, because the runtime reuses function pointers.
 /// </para>
 /// <para>
-/// No exception leaves the callback: one that did would unwind native frames, which ends the process. The handler runs on whichever thread native code
-/// calls the address from, and may run on several at once.
+/// No exception leaves the callback: one that did would unwind native frames, which can end the process or leave the native code in a broken state. The
+/// handler runs on whichever thread native code calls the address from, and may run on several at once.
 /// </para>
 /// <para>
 /// Arguments and results travel as the platform's default calling convention says: on 32-bit Windows, that is <c>stdcall</c>.
@@ -87,8 +87,8 @@ public sealed unsafe class NativeCallback
     /// </summary>
     /// <remarks>
     /// It is passed as a C structure of 64-bit integers. On Windows x64 only the size decides how a structure travels, so it stands for any structure of
-    /// the size. Elsewhere the fields can decide too, and it can't stand for a structure whose floating-point fields travel in floating-point registers: one
-    /// of up to 16 bytes, or, on Arm64, one made only of up to four floating-point fields of one type.
+    /// the size. Elsewhere the fields can decide too, and it can't stand for a structure whose floating-point fields travel in floating-point registers. On
+    /// Linux and macOS x64, that can be a structure of up to 16 bytes; on Arm64, one made only of up to four floating-point fields of one type.
     /// </remarks>
     /// <param name="size">The size of the structure in bytes: a positive multiple of 8.</param>
     /// <returns>The type, the same one for every call with the size.</returns>
