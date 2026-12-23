@@ -48,15 +48,17 @@ public static class PlatformSettingsConfiguration
     /// the configuration, which is the application's base folder unless it was set.</param>
     /// <param name="schema">The settings of the application.</param>
     public static IConfigurationBuilder AddPlatformSettings(this IConfigurationBuilder builder, string path, SettingsSchema schema)
-        => builder.AddPlatformSettingsFile(path, schema, new FileSystem(), Thread.Sleep);
+        => builder.AddPlatformSettingsFile(path, schema, new FileSystem(), Thread.Sleep,
+            Path.IsPathRooted(path) ? null : (builder.GetFileProvider() as PhysicalFileProvider)?.Root);
 
-    // the same, for a file system, and for what passes the time between two tries of a file that can't be read (PlatformSettingsFile.Read).
+    // the same, for a file system, and for what passes the time between two tries of a file that can't be read (PlatformSettingsFile.Read). A relative path
+    // is resolved from basePath, or from the application's base folder where there is none.
     internal static IConfigurationBuilder AddPlatformSettingsFile(
-        this IConfigurationBuilder builder, string path, SettingsSchema schema, IFileSystem fileSystem, Action<TimeSpan> wait)
+        this IConfigurationBuilder builder, string path, SettingsSchema schema, IFileSystem fileSystem, Action<TimeSpan> wait, string? basePath = null)
     {
-        if (!fileSystem.Path.IsPathRooted(path) && builder.GetFileProvider() is PhysicalFileProvider { Root: var root })
+        if (basePath is not null && !fileSystem.Path.IsPathRooted(path))
         {
-            path = fileSystem.Path.Combine(root, path);
+            path = fileSystem.Path.Combine(basePath, path);
         }
 
         // read here, once: a configuration that loads its sources again has what the file said, or its refusal, when the component started.

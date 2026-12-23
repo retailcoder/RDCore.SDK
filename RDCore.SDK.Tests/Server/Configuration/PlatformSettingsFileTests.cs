@@ -89,11 +89,10 @@ public sealed class PlatformSettingsFileTests
     [TestMethod]
     public void ARelativePath_IsInTheBasePathOfTheConfiguration_WhenItHasOne()
     {
-        var folder = Path.GetTempPath();
-        _files.AddFile(_files.Path.Combine(folder, FileName), new MockFileData(BlocksNetwork));
+        _files.AddFile(SettingsPath, new MockFileData(BlocksNetwork));
 
-        var configuration = new ConfigurationBuilder().SetBasePath(folder)
-            .AddPlatformSettingsFile(FileName, SettingsSchema.Platform, _files, _ => { }).Build();
+        var configuration = new ConfigurationBuilder()
+            .AddPlatformSettingsFile(FileName, SettingsSchema.Platform, _files, _ => { }, _files.Path.GetDirectoryName(SettingsPath)).Build();
 
         Assert.AreEqual("Block", configuration["Configuration:Environment:ExecutionPolicy:Network:Mode"]);
     }
