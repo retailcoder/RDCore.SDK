@@ -78,6 +78,20 @@ public sealed class AppHostPlatformSettingsTests
         StringAssert.Contains(RecordingApp.Errors[0], PlatformFile);
     }
 
+    [TestMethod]
+    [TestCategory("Slow")]
+    public async Task AServer_WhoseSettingsFileHasASettingThatCannotBeUsed_LogsWhichOnce()
+    {
+        File.WriteAllText(PlatformFile, """{ "Configuration": { "Environment": { "Lcid": "0x0409" } } }""");
+        RecordingApp.Errors.Clear();
+        RecordingApp.Warnings.Clear();
+
+        Assert.AreEqual(0, await new ServerTestAppHost().RunAsync([]));
+
+        Assert.IsEmpty(RecordingApp.Errors);
+        Assert.HasCount(1, RecordingApp.Warnings.Where(warning => warning.Contains("Environment:Lcid", StringComparison.Ordinal)));
+    }
+
     private sealed class ServerTestAppHost : AppHost<RecordingApp>
     {
         protected override bool WritesToConsole => false;
@@ -96,6 +110,8 @@ public sealed class AppHostPlatformSettingsTests
 
         public static List<string> Errors { get; } = [];
 
+        public static List<string> Warnings { get; } = [];
+
         public CoreServerComponent PlatformComponent => CoreServerComponent.LanguageServer;
 
         public Task RunAsync(IServiceProvider provider, string[] args)
@@ -109,6 +125,10 @@ public sealed class AppHostPlatformSettingsTests
             if (logLevel == LogLevel.Error)
             {
                 Errors.Add(message);
+            }
+            else if (logLevel == LogLevel.Warning)
+            {
+                Warnings.Add(message);
             }
         }
 

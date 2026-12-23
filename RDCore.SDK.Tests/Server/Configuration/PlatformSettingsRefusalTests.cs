@@ -9,6 +9,12 @@ using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Server;
 using RDCore.SDK.Server.Configuration;
+using NSubstitute;
+using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
+using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using OmniSharp.Extensions.LanguageServer.Protocol.Server;
+using RDCore.SDK.Server.Services;
+using RDCore.SDK.Server.Services.States;
 using System.Globalization;
 using System.IO.Abstractions.TestingHelpers;
 
@@ -32,7 +38,7 @@ public sealed class PlatformSettingsRefusalTests
     {
         _files.AddFile(SettingsPath, new MockFileData(content) { AllowedFileShare = share });
         var configuration = new ConfigurationManager();
-        configuration.AddPlatformSettings(SettingsPath, SettingsSchema.Platform, _files);
+        configuration.AddPlatformSettingsFile(SettingsPath, SettingsSchema.Platform, _files, _ => { });
         return configuration;
     }
 
@@ -47,8 +53,7 @@ public sealed class PlatformSettingsRefusalTests
     [DataRow("", DisplayName = "an empty file")]
     [DataRow(NotJson, DisplayName = "text that is not JSON")]
     [DataRow("[]", DisplayName = "a list")]
-    [DataRow("""{ "Configuration": { "Environment": { "Lcid": 1033, "Lcid": 1036 } } }""", DisplayName = "a setting written twice")]
-    [DataRow("""{ "Configuration": { "Environment": { "Lcid": "abc" } } }""", DisplayName = "a value of the wrong type")]
+    [DataRow("""{ "Configuration": { "Environment": { "AllowDllImports": true, "AllowDllImports": false } } }""", DisplayName = "a switch written twice")]
     [DataRow("""{ "Configuration": { "Environment": { "ExecutionPolicy": { "Network": { "Mode": "Blok" } } } } }""", DisplayName = "an unknown mode")]
     [DataRow("""{ "Configuration": { "Environment": { "ExecutionPolicy": { "LibraryImports": { "Rules": { "kernel32": { "Mod": "Block" } } } } } } }""",
         DisplayName = "a mistyped setting of a rule")]
@@ -59,20 +64,41 @@ public sealed class PlatformSettingsRefusalTests
     public void AComponent_WhoseSettingsFileCannotBeOpened_RunsNoCode_AndNamesTheFile()
         => Assert.Contains(SettingsPath, PolicyOf(Configured("{}", FileShare.None)).RefusedSettings!.Message);
 
+    // a setting that restricts nothing keeps its default, whatever is wrong with it, and is said for the component's log; the rest of the file applies.
+    [TestMethod]
+    [DataRow("\"Analysis\": { \"DisabledDiagnostics\": \"RDC01001\" }", "Analysis:DisabledDiagnostics", DisplayName = "a text for a list")]
+    [DataRow("\"Environment\": { \"Lcid\": \"0x0409\" }", "Environment:Lcid", DisplayName = "a text for a number")]
+    [DataRow("\"Environment\": { \"Lcid\": 1036, \"Lcid\": 1040 }", "Environment:Lcid", DisplayName = "a setting written twice")]
+    public void AComponent_WhoseSettingsFileHasAnotherSettingThatIsWrong_RunsCode_AndSaysWhichSetting(string section, string setting)
+    {
+        var configuration = Configured($$"""{ "Configuration": { "Environment": { "AnsiCodePage": 1251 }, {{section}} } }""");
+
+        using var services = new Registrations().Of(configuration);
+
+        var settings = services.GetRequiredService<IOptions<SdkAppOptions>>().Value;
+        Assert.IsNull(settings.Environment.ExecutionPolicy.RefusedSettings);
+        Assert.AreEqual(SdkEnvironmentOptions.DefaultLcid, settings.Environment.Lcid);
+        Assert.IsEmpty(settings.Analysis.DisabledDiagnostics);
+        Assert.AreEqual(1251, settings.Environment.AnsiCodePage);
+        var said = PlatformSettingsConfiguration.LeftOutIn(configuration).Single().ToString();
+        Assert.Contains(SettingsPath, said);
+        Assert.Contains(setting, said);
+    }
+
     [TestMethod]
     public void AComponent_WhoseSettingsFileIsReadOrNotThere_RunsCode()
     {
         Assert.IsNull(PolicyOf(Configured(BlocksNetwork)).RefusedSettings);
 
         var configuration = new ConfigurationManager();
-        configuration.AddPlatformSettings(_files.Path.GetFullPath("/elsewhere/platform-settings.json"), SettingsSchema.Platform, _files);
+        configuration.AddPlatformSettingsFile(_files.Path.GetFullPath("/elsewhere/platform-settings.json"), SettingsSchema.Platform, _files, _ => { });
         Assert.IsNull(PolicyOf(configuration).RefusedSettings);
     }
 
     [TestMethod]
     public void NoPartOfARefusedFile_Applies()
     {
-        var configuration = Configured("""{ "Configuration": { "Environment": { "Lcid": 1036, "AnsiCodePage": "abc" } } }""");
+        var configuration = Configured("""{ "Configuration": { "Environment": { "Lcid": 1036, "AllowDllImports": "no" } } }""");
 
         using var services = new Registrations().Of(configuration);
 
@@ -94,16 +120,20 @@ public sealed class PlatformSettingsRefusalTests
     }
 
     [TestMethod]
-    [DataRow(BlocksNetwork, NotJson, DisplayName = "a file that becomes unreadable")]
-    [DataRow(BlocksNetwork, "{}", DisplayName = "a file that stops blocking")]
-    public void AFileThatChangesWhileAComponentRuns_LoosensNothing(string started, string changed)
+    [DataRow(NotJson, FileShare.ReadWrite, DisplayName = "a file that is half saved")]
+    [DataRow("", FileShare.ReadWrite, DisplayName = "a file that is empty")]
+    [DataRow(BlocksNetwork, FileShare.None, DisplayName = "a file another program holds")]
+    [DataRow("{}", FileShare.ReadWrite, DisplayName = "a file that stops blocking")]
+    public void AFileThatChangesWhileAComponentRuns_LeavesItWhatItReadWhenItStarted(string changed, FileShare share)
     {
-        var configuration = Configured(started);
-        _files.File.WriteAllText(SettingsPath, changed);
+        var configuration = Configured(BlocksNetwork);
+        _files.AddFile(SettingsPath, new MockFileData(changed) { AllowedFileShare = share });
 
         ((IConfigurationRoot)configuration).Reload();
 
-        Assert.AreEqual(ExecutionPolicyMode.Block, PolicyOf(configuration).Network.Mode);
+        var policy = PolicyOf(configuration);
+        Assert.IsNull(policy.RefusedSettings);
+        Assert.AreEqual(ExecutionPolicyMode.Block, policy.Network.Mode);
     }
 
     [TestMethod]
@@ -169,6 +199,37 @@ public sealed class PlatformSettingsRefusalTests
     [TestMethod]
     public void TheLanguageServer_TellsNothing_WhenTheFileWasRead()
         => Assert.IsNull(RDCoreServerApp.RefusedSettingsMessage(CoreServerComponent.LanguageServer, new SdkAppOptions()));
+
+    [TestMethod]
+    [DataRow(NotJson, 1, DisplayName = "a file that was refused")]
+    [DataRow(BlocksNetwork, 0, DisplayName = "a file that was read")]
+    public async Task TheEditor_IsShownTheRefusal_WhenItInitializesTheServer(string content, int shown)
+    {
+        using var services = new Registrations().Of(Configured(content));
+        var settings = services.GetRequiredService<IOptions<SdkAppOptions>>();
+        var client = Substitute.For<ILanguageServer>();
+
+        await new ServerApp(settings).HandleLanguageServerInitializeAsync(client, new InitializeParams(), CancellationToken.None);
+
+        var messages = client.Window.ReceivedCalls().SelectMany(call => call.GetArguments()).OfType<ShowMessageParams>().ToList();
+        Assert.HasCount(shown, messages);
+        Assert.IsTrue(messages.All(message => message.Type == MessageType.Error
+            && message.Message == settings.Value.Environment.ExecutionPolicy.RefusedSettings!.Message));
+    }
+
+    private sealed class ServerApp(IOptions<SdkAppOptions> options) : RDCoreServerApp(
+        options,
+        Substitute.For<IServerStateProvider>(),
+        Substitute.For<IHealthCheckService<RDCoreServerApp>>(),
+        Substitute.For<ILanguageServerProtocolTransportLayer>(),
+        Substitute.For<ILogger<RDCoreServerApp>>())
+    {
+        public override CoreServerComponent PlatformComponent => CoreServerComponent.LanguageServer;
+
+        protected override void ConfigureHandlers(IRDCoreLSPHandlerConfigurationBuilder builder) { }
+
+        protected override void RegisterServerCapabilities(ILanguageServer server, ClientCapabilities clientCapabilities) { }
+    }
 
     // the services a component's host registers, with no host built and nothing started.
     private sealed class Registrations : AppHost<NoApp>

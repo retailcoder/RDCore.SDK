@@ -3,16 +3,18 @@ using RDCore.SDK.Runtime;
 
 namespace RDCore.SDK.Server.Configuration;
 
-// refuses what a settings file says of the execution policy and the binder would drop or fail on: a section of the wrong shape, a key that is not a setting
-// of the policy, a value that is none of its setting's, a section at the wrong level. Dropping any of them would leave a policy that allows more than the
-// file says. A rule of a library or member, or a withdrawn trust, that the policy would do without is refused for the same reason; an issue
-// (ExecutionPolicyIssue) is left only where doing without it allows nothing more.
+// refuses what a settings file says of the execution policy and the binder would drop or fail on, where a restriction may be lost with it: a section of the
+// wrong shape, a key that is not a setting of the policy, a value that is none of its setting's, a section at the wrong level. A rule of a library or
+// member, or a withdrawn trust, that the policy would do without is refused for the same reason. What restricts nothing is left out and said: a key with
+// nothing written in it, and a list of trusted libraries that is no list, which can only grant.
 internal static class ExecutionPolicyFileCheck
 {
     private const string Configuration = SettingsSchema.Root;
     private const string Environment = nameof(SdkAppOptions.Environment);
     private const string ExecutionPolicySection = nameof(SdkEnvironmentOptions.ExecutionPolicy);
     private const string PolicyPath = $"{Configuration}:{Environment}:{ExecutionPolicySection}";
+    private const string TrustedPath =
+        $"{PolicyPath}:{nameof(SdkExecutionPolicyOptions.LibraryImports)}:{nameof(SdkLibraryImportsRuleOptions.TrustedLibraries)}";
     private const string Rules = nameof(SdkExecutionRuleOptions.Rules);
     private const string Mode = nameof(SdkExecutionRuleOptions.Mode);
     private const string Audit = nameof(SdkExecutionRuleOptions.Audit);
@@ -50,12 +52,29 @@ internal static class ExecutionPolicyFileCheck
         WrongLevel,
     }
 
-    // throws for what cannot be used.
-    public static void Check(string path, JsonElement root)
+    // throws for what cannot be used and may restrict something. What is wrong and restricts nothing goes in leftOut: its path, and what is wrong with it.
+    public static void Check(string path, JsonElement root, Dictionary<string, string> leftOut)
     {
-        RefuseOutOfPlace(path, [], root);
-        Visit(path, [], root);
+        RefuseOutOfPlace(path, [], root, leftOut);
+        Visit(path, [], root, leftOut);
     }
+
+    // whether the setting at a path of the configuration can refuse a call or withdraw a trust: the policy and its switches, but not the trusted libraries.
+    public static bool MayRestrict(string setting)
+        => IsAt(setting, PolicyPath) && !IsAt(setting, TrustedPath)
+        || Same(setting, Places[nameof(SdkEnvironmentOptions.AllowDllImports)]!)
+        || Same(setting, Places[nameof(SdkEnvironmentOptions.AllowAutomation)]!);
+
+    private static bool IsAt(string setting, string path) => Same(setting, path) || setting.StartsWith(path + ":", StringComparison.OrdinalIgnoreCase);
+
+    // nothing is written there: a null, or an object or a list with nothing in it, at any depth.
+    private static bool SaysNothing(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Null => true,
+        JsonValueKind.Object => value.EnumerateObject().All(property => SaysNothing(property.Value)),
+        JsonValueKind.Array => value.EnumerateArray().All(SaysNothing),
+        _ => false,
+    };
 
     // throws for the first issue that leaves a call allowed, or a function trusted, that the file restricts. The other issues leave the policy as strict
     // as the file or stricter: a rule that allows what the rule it is under refuses, two keys of one target (the stricter applies), a grant with no effect.
@@ -71,7 +90,6 @@ internal static class ExecutionPolicyFileCheck
                 ExecutionPolicyIssueKind.BadKey when isLost && issue.List is not nameof(SdkLibraryImportsRuleOptions.TrustedLibraries)
                     => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_RuleNamesNothing), path, setting,
                         Same(issue.Category, nameof(SdkExecutionPolicyOptions.Automation)) ? "Excel.Application" : "kernel32!Beep"),
-                ExecutionPolicyIssueKind.NothingSet => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_RuleSetsNothing), path, setting),
                 ExecutionPolicyIssueKind.NoTargets when isLost
                     => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_RuleWithoutTargets), path, setting, issue.Category),
                 // stricter in its mode and looser in its audit: left out as a whole, its mode with it.
@@ -88,14 +106,14 @@ internal static class ExecutionPolicyFileCheck
 
     // refuses a name of OnePlace anywhere but at its own path, at any depth of the file. A name is split at '.' as well as at ':': the configuration reads
     // no level at a '.', so a name written with one is at no path of a setting.
-    private static void RefuseOutOfPlace(string path, List<string> keys, JsonElement element)
+    private static void RefuseOutOfPlace(string path, List<string> keys, JsonElement element, Dictionary<string, string> leftOut)
     {
         if (element.ValueKind is JsonValueKind.Array)
         {
             var index = 0;
             foreach (var item in element.EnumerateArray())
             {
-                RefuseOutOfPlace(path, [.. keys, $"{index++}"], item);
+                RefuseOutOfPlace(path, [.. keys, $"{index++}"], item, leftOut);
             }
 
             return;
@@ -119,50 +137,59 @@ internal static class ExecutionPolicyFileCheck
                 if (!ruleKeys && segment.Split('.').FirstOrDefault(OnePlace.Contains) is { } name
                     && !(Same(segment, name) && here is [var root, var section, _] && Same(root, Configuration) && Same(section, Environment)))
                 {
-                    throw PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_WrongLevel), path, string.Join(':', here), Places[name]!);
+                    var setting = string.Join(':', here);
+                    var refusal = PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_WrongLevel), path, setting, Places[name]!);
+                    if (!SaysNothing(property.Value))
+                    {
+                        throw refusal;
+                    }
+
+                    leftOut.TryAdd(setting, refusal.Message);
                 }
             }
 
-            RefuseOutOfPlace(path, here, property.Value);
+            RefuseOutOfPlace(path, here, property.Value, leftOut);
         }
     }
 
-    private static void Visit(string path, List<string> keys, JsonElement element)
+    private static void Visit(string path, List<string> keys, JsonElement element, Dictionary<string, string> leftOut)
     {
         foreach (var property in element.EnumerateObject())
         {
-            // a ':' in a name is a level of the configuration, except in the key of a rule, which names a library or a member.
-            var segments = keys is [.., var last] && Same(last, Rules) ? [property.Name] : property.Name.Split(':');
+            // a ':' in a name is a level of the configuration, in the key of a rule too: the path of a file on a drive is no key.
+            var segments = property.Name.Split(':');
             List<string> here = [.. keys];
-            foreach (var segment in segments[..^1])
+            var kind = Kind.Other;
+            var isPassed = true;
+            for (var index = 0; index < segments.Length && isPassed; index++)
             {
-                here.Add(segment);
+                here.Add(segments[index]);
+                kind = KindOf(here);
                 // a level a name passes through holds what follows it: it has to be one that takes an object, or a list given by its indexes.
-                if (KindOf(here) is not (Kind.Other or Kind.Object or Kind.Names))
-                {
-                    Refuse(path, here, KindOf(here), property.Value);
-                }
+                isPassed = index == segments.Length - 1 || kind is Kind.Other or Kind.Object or Kind.Names;
             }
 
-            here.Add(segments[^1]);
-            var kind = KindOf(here);
             var value = property.Value;
             switch (kind)
             {
+                case var _ when !isPassed:
+                    RefuseOrLeaveOut(path, here, kind, value, leftOut);
+                    break;
                 case Kind.Other:
                     if (value.ValueKind is JsonValueKind.Object)
                     {
-                        Visit(path, here, value);
+                        Visit(path, here, value, leftOut);
                     }
 
                     break;
                 case Kind.Object when value.ValueKind is JsonValueKind.Object:
-                    if (keys is [.., var parent] && Same(parent, Rules) && !value.EnumerateObject().Any())
+                    if (here is [.., var parent, _] && Same(parent, Rules) && !value.EnumerateObject().Any())
                     {
-                        throw PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_RuleSetsNothing), path, string.Join(':', here));
+                        var rule = string.Join(':', here);
+                        leftOut.TryAdd(rule, PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_RuleSetsNothing), path, rule).Message);
                     }
 
-                    Visit(path, here, value);
+                    Visit(path, here, value, leftOut);
                     break;
                 case Kind.Mode when IsNameOf<ExecutionPolicyMode>(value):
                 case Kind.Audit when IsNameOf<ExecutionAuditLevel>(value):
@@ -172,7 +199,7 @@ internal static class ExecutionPolicyFileCheck
                 case Kind.Name when value.ValueKind is JsonValueKind.String:
                     break;
                 default:
-                    Refuse(path, here, kind, value);
+                    RefuseOrLeaveOut(path, here, kind, value, leftOut);
                     break;
             }
         }
@@ -318,12 +345,31 @@ internal static class ExecutionPolicyFileCheck
     private static bool IsNameOf<TEnum>(JsonElement value) where TEnum : struct, Enum
         => value.ValueKind is JsonValueKind.String && Enum.GetNames<TEnum>().Contains(value.GetString(), StringComparer.OrdinalIgnoreCase);
 
-    private static void Refuse(string path, List<string> keys, Kind kind, JsonElement value)
+    private static void RefuseOrLeaveOut(string path, List<string> keys, Kind kind, JsonElement value, Dictionary<string, string> leftOut)
+    {
+        var refusal = Refusal(path, keys, kind, value);
+        var setting = string.Join(':', keys);
+        if (IsAt(setting, TrustedPath))
+        {
+            leftOut.TryAdd(TrustedPath, refusal.Message);
+        }
+        // the sections the policy is in are not the policy: it is refused by its name wherever it is written in them.
+        else if (SaysNothing(value) || keys.Count < 3 && kind is Kind.Object)
+        {
+            leftOut.TryAdd(setting, refusal.Message);
+        }
+        else
+        {
+            throw refusal;
+        }
+    }
+
+    private static InvalidDataException Refusal(string path, List<string> keys, Kind kind, JsonElement value)
     {
         var setting = string.Join(':', keys);
         // the value as the file writes it, on one line.
         var written = string.Join(' ', value.GetRawText().Split('\n').Select(line => line.Trim()));
-        throw kind switch
+        return kind switch
         {
             Kind.Mode => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_UnknownValue), path, setting, written,
                 string.Join(", ", Enum.GetNames<ExecutionPolicyMode>())),
@@ -335,6 +381,9 @@ internal static class ExecutionPolicyFileCheck
                 ? PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_WrongLevel), path, setting, place)
                 : PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_FieldWrongLevel), path, setting, PolicyPath),
             Kind.Unknown => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_UnknownKey), path, setting),
+            // what follows the drive of a path, or a folder: a library is named by its file.
+            Kind.UnknownInRule when keys[^1].Contains('\\') || keys[^1].Contains('/')
+                => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_RuleNamesNothing), path, setting, "kernel32!Beep"),
             Kind.UnknownInRule => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_UnknownRuleField), path, setting),
             _ => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_NotAnObject), path, setting, written),
         };

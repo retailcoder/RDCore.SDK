@@ -73,7 +73,7 @@ public record class SdkExecutionPolicyOptions
 
     /// <summary>
     /// The execution policy a platform settings file says, for a host that runs a program under the policy of the platform it is deployed with. A file that
-    /// says it in a way that cannot be used is refused, so that no part of it is dropped with nothing said.
+    /// cannot be read, or that says it in a way that may lose a restriction, is refused.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -83,40 +83,46 @@ public record class SdkExecutionPolicyOptions
     /// when this is called, and a later change to it has no effect on the policy.
     /// </para>
     /// <para>
-    /// These are refused: a file that is there and cannot be opened or read (the caller may lack the permission), or is not valid JSON, or does not
-    /// hold a JSON object; a setting written twice; a section or a list of the policy written as something else, <see langword="null"/> included; a key
-    /// of the policy, or of a rule of a library or member, that is not one of its settings; a mode, an audit level or a switch that is not one of its
-    /// names, a number included; <c>ExecutionPolicy</c>, <c>AllowDllImports</c> or <c>AllowAutomation</c> anywhere in the file but at its own path, a
-    /// name written with a <c>.</c> included; a category or a field of a rule written beside the policy or above it, where it is not a setting of the
-    /// platform; and a value of another setting of the platform that is not of its kind, such as a text for a number.
+    /// A file that is there and cannot be opened or read (the caller may lack the permission), is not valid JSON, or does not hold a JSON object is refused.
+    /// A program that saves the file may hold it for a moment, so it is tried five times, a tenth of a second apart, before that.
     /// </para>
     /// <para>
-    /// A rule of a library or member that would be ignored is refused where the policy would then allow what the rule refuses: one that sets neither
-    /// <c>Mode</c> nor <c>Audit</c>; and one with a stricter mode than the rule it is under whose key names no library or member, whose category has no
-    /// such rules, or whose audit level is lower than that rule's. So is a key of <c>UntrustedFunctions</c> that names no library.
+    /// These are refused too, since a restriction could be lost with them: a setting of the policy, or a switch, written twice; a section or a list of
+    /// the policy written as something else; a key of the policy, or of a rule of a library or member, that is not one of its settings; a mode, an audit
+    /// level or a switch that is not one of its names, a number included; <c>ExecutionPolicy</c>, <c>AllowDllImports</c> or <c>AllowAutomation</c>
+    /// anywhere in the file but at its own path, a name written with a <c>.</c> included; and a category or a field of a rule written beside the policy or
+    /// above it, where it is not a setting of the platform. So is a rule of a library or member with a stricter mode than the rule it is under whose key
+    /// names no library or member, whose category has no such rules, or whose audit level is lower than that rule's, and a key of
+    /// <c>UntrustedFunctions</c> that names no library.
+    /// </para>
+    /// <para>
+    /// What restricts nothing is left out, and is one of the <paramref name="issues"/>: a key of the policy with nothing written in it (an empty object or
+    /// list, or a <see langword="null"/>), such as a rule that sets nothing; a <c>TrustedLibraries</c> that is not a list of names; and any other setting
+    /// of the platform that is written twice or whose value is not of its kind, such as a text for a number.
     /// </para>
     /// </remarks>
     /// <param name="settingsPath">The full path of the file (<see cref="Platform.IPlatformEnvironment.SettingsPath"/>). A relative path is resolved from the
     /// application's base folder.</param>
-    /// <param name="issues">What else is wrong with the rules of libraries and members of the file, which makes the policy no less strict than the file
-    /// (<see cref="ToPolicy(out IReadOnlyList{ExecutionPolicyIssue})"/>). Empty when nothing is wrong, and when the file is not there.</param>
+    /// <param name="issues">The settings of the file that were left out, then what else is wrong with its rules of libraries and members, which makes the
+    /// policy no less strict than the file (<see cref="ToPolicy(out IReadOnlyList{ExecutionPolicyIssue})"/>). Empty when nothing is wrong, and when the
+    /// file is not there.</param>
     /// <returns>The policy.</returns>
     /// <exception cref="ArgumentException"><paramref name="settingsPath"/> is empty.</exception>
     /// <exception cref="InvalidDataException">The file cannot be used. The message names the file, and the setting and value where there is one.</exception>
     public static ExecutionPolicy ReadFrom(string settingsPath, out IReadOnlyList<ExecutionPolicyIssue> issues)
-        => ReadFromFile(settingsPath, new FileSystem(), out issues);
+        => ReadFromFile(settingsPath, new FileSystem(), Thread.Sleep, out issues);
 
-    internal static ExecutionPolicy ReadFromFile(string settingsPath, IFileSystem fileSystem, out IReadOnlyList<ExecutionPolicyIssue> issues)
+    internal static ExecutionPolicy ReadFromFile(
+        string settingsPath, IFileSystem fileSystem, Action<TimeSpan> wait, out IReadOnlyList<ExecutionPolicyIssue> issues)
     {
         ArgumentException.ThrowIfNullOrEmpty(settingsPath);
-        var path = fileSystem.Path.IsPathRooted(settingsPath) ? settingsPath : fileSystem.Path.Combine(AppContext.BaseDirectory, settingsPath);
-        if (PlatformSettingsFile.Read(path, fileSystem, SettingsSchema.Platform) is not { } file)
+        if (PlatformSettingsFile.Read(settingsPath, fileSystem, SettingsSchema.Platform, wait) is not { } file)
         {
             issues = [];
             return ExecutionPolicy.Default;
         }
 
-        issues = file.Issues;
+        issues = [.. file.LeftOut, .. file.Issues];
         return file.Policy;
     }
 

@@ -5,7 +5,8 @@ namespace RDCore.SDK.Server.Configuration;
 
 /// <summary>
 /// Why the platform's settings file (<see cref="Platform.IPlatformEnvironment.SettingsPath"/>) was refused: it is there, and it can't be opened, is not JSON,
-/// or says something that can't be used. No part of a refused file is applied, and no code runs (<see cref="Runtime.ExecutionPolicy.RefusedSettings"/>).
+/// or says something of the execution policy that can't be used and may restrict something. No part of a refused file is applied, and no code runs
+/// (<see cref="Runtime.ExecutionPolicy.RefusedSettings"/>).
 /// </summary>
 /// <remarks>
 /// A component reads the file once, when it starts: it stays refused, or read, until the component ends, whatever becomes of the file.

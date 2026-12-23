@@ -509,7 +509,8 @@ public abstract class RDCoreServerApp(
         LogIfEnabled(LogLevel.Information, "✅ Language server started.");
     }
 
-    private async Task HandleLanguageServerInitializeAsync(ILanguageServer server, InitializeParams request, CancellationToken token)
+    // internal for tests: what the server does with the request, with no connection.
+    internal async Task HandleLanguageServerInitializeAsync(ILanguageServer server, InitializeParams request, CancellationToken token)
     {
         StartupTimeline.Mark("server: initialize received");
         LogIfEnabled(LogLevel.Information, "Received LSP/Initialize request.");

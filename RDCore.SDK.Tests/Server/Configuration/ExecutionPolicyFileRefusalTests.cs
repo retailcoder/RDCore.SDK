@@ -20,7 +20,7 @@ public sealed class ExecutionPolicyFileRefusalTests
         var files = new MockFileSystem();
         path = files.Path.GetFullPath("/platform/platform-settings.json");
         files.AddFile(path, new MockFileData(content) { AllowedFileShare = share });
-        return SdkExecutionPolicyOptions.ReadFromFile(path, files, out issues);
+        return SdkExecutionPolicyOptions.ReadFromFile(path, files, _ => { }, out issues);
     }
 
     private static string Policy(string section) => $$"""{ "Configuration": { "Environment": { "ExecutionPolicy": {{section}} } } }""";
@@ -44,14 +44,12 @@ public sealed class ExecutionPolicyFileRefusalTests
     [DataRow("""{ "LibraryImports": { "Mode": "Blok" } }""", ":LibraryImports:Mode", "\"Blok\"", DisplayName = "a mode with an unknown name")]
     [DataRow("""{ "LibraryImports": { "Mode": 7 } }""", ":LibraryImports:Mode", "7", DisplayName = "a number for a mode")]
     [DataRow("""{ "LibraryImports": { "Mode": "1" } }""", ":LibraryImports:Mode", "\"1\"", DisplayName = "a number in a text")]
-    [DataRow("""{ "LibraryImports": { "Mode": null } }""", ":LibraryImports:Mode", "null", DisplayName = "a null mode")]
     [DataRow("""{ "Network": { "Audit": "Everything" } }""", ":Network:Audit", "\"Everything\"", DisplayName = "an unknown audit level")]
-    [DataRow("""{ "LibraryImports": null }""", ":LibraryImports", "null", DisplayName = "a null category")]
     [DataRow("""{ "LibraryImports": [ "Block" ] }""", ":LibraryImports", "Block", DisplayName = "a list for a category")]
     [DataRow("""{ "LibraryImports": "Block" }""", ":LibraryImports", "Block", DisplayName = "a text for a category")]
-    [DataRow("null", "ExecutionPolicy", "null", DisplayName = "a null policy")]
+    [DataRow("\"Block\"", "ExecutionPolicy", "Block", DisplayName = "a text for the policy")]
     [DataRow("""{ "LibraryImports": { "UntrustedFunctions": "kernel32!Beep" } }""", ":UntrustedFunctions", "kernel32!Beep", DisplayName = "a text for a list")]
-    [DataRow("""{ "LibraryImports": { "TrustedLibraries": [ 5 ] } }""", ":TrustedLibraries", "5", DisplayName = "a number in a list")]
+    [DataRow("""{ "LibraryImports": { "UntrustedFunctions": [ 5 ] } }""", ":UntrustedFunctions", "5", DisplayName = "a number in a list")]
     [DataRow("""{ "Automation": { "Rules": { "Excel": "Block" } } }""", ":Automation:Rules:Excel", "Block", DisplayName = "a text for a rule")]
     [DataRow("""{ "Automation": { "Rules": { "Excel": { "Mode": "Off" } } } }""", ":Rules:Excel:Mode", "\"Off\"", DisplayName = "a rule's unknown mode")]
     [DataRow("""{ "LibraryImports": { "Mod": "Block" } }""", ":LibraryImports:Mod", "Mod", DisplayName = "a misspelt field of a category")]
@@ -65,8 +63,9 @@ public sealed class ExecutionPolicyFileRefusalTests
     }
 
     [TestMethod]
-    [DataRow("""{ "ExecutionPolicy": {} }""", "ExecutionPolicy", Key, DisplayName = "the policy at the root")]
-    [DataRow("""{ "Configuration": { "ExecutionPolicy": {} } }""", "Configuration:ExecutionPolicy", Key, DisplayName = "the policy under Configuration")]
+    [DataRow("""{ "ExecutionPolicy": { "Network": { "Mode": "Block" } } }""", "ExecutionPolicy", Key, DisplayName = "the policy at the root")]
+    [DataRow("""{ "Configuration": { "ExecutionPolicy": { "Network": { "Mode": "Block" } } } }""", "Configuration:ExecutionPolicy", Key,
+        DisplayName = "the policy under Configuration")]
     [DataRow("""{ "Configuration:ExecutionPolicy:Network:Mode": "Block" }""", "Configuration:ExecutionPolicy", Key, DisplayName = "the same, as one name")]
     [DataRow("""{ "Configuration": { "Environment": { "LibraryImports": { "Mode": "Block" } } } }""", "Environment:LibraryImports",
         Key + ":LibraryImports", DisplayName = "a category beside the policy")]
@@ -88,16 +87,17 @@ public sealed class ExecutionPolicyFileRefusalTests
         "Configuration:Platform:ExecutionPolicy", Key, DisplayName = "the policy under Platform")]
     [DataRow("""{ "Configuration": { "CLI": { "AllowAutomation": false } } }""", "Configuration:CLI:AllowAutomation",
         "Configuration:Environment:AllowAutomation", DisplayName = "a switch in a component's section")]
-    [DataRow("""{ "Other": [ { "ExecutionPolicy": {} } ] }""", "Other:0:ExecutionPolicy", Key, DisplayName = "the policy in a list")]
+    [DataRow("""{ "Other": [ { "ExecutionPolicy": { "Network": { "Mode": "Block" } } } ] }""", "Other:0:ExecutionPolicy", Key,
+        DisplayName = "the policy in a list")]
     [DataRow("""{ "Configuration": { "Environment": { "ExecutionPolicy": { "AllowDllImports": false } } } }""", "ExecutionPolicy:AllowDllImports",
         "Configuration:Environment:AllowDllImports", DisplayName = "a switch inside the policy")]
-    [DataRow("""{ "Configuration": { "Rules": {} } }""", "Configuration:Rules", Key, DisplayName = "rules with no category")]
+    [DataRow("""{ "Configuration": { "Rules": { "kernel32": { "Mode": "Block" } } } }""", "Configuration:Rules", Key,
+        DisplayName = "rules with no category")]
     [DataRow("""{ "Configuration": { "Environment": { "AllowDllImports": "no" } } }""", "Environment:AllowDllImports", "true, false",
         DisplayName = "an unreadable switch")]
-    [DataRow("""{ "Configuration": [] }""", "Configuration", "[]", DisplayName = "a list for Configuration")]
     [DataRow("""{ "Configuration:Environment:ExecutionPolicy:Network:Mode": "Block", """
         + """ "configuration": { "Environment": { "ExecutionPolicy": { "Network": { "Mode": "Allow" } } } } }""",
-        "Network:Mode", "Network:Mode", DisplayName = "a setting written twice")]
+        "Network:Mode", "Network:Mode", DisplayName = "a setting of the policy written twice")]
     public void AFileThatCannotBeUsed_IsRefused_NamingTheSettingAndWhereItGoes(string content, string setting, string expected)
     {
         var message = Refusal(content);
@@ -124,7 +124,6 @@ public sealed class ExecutionPolicyFileRefusalTests
         DisplayName = "a misspelt field beside a field it has")]
     [DataRow("""{ "LibraryImports": { "Rules": { "kernel32": { "Rules": { "Beep": { "Mode": "Block" } } } } } }""", "Rules:kernel32:Rules",
         DisplayName = "rules of its own")]
-    [DataRow("""{ "LibraryImports": { "Rules": { "kernel32": {} } } }""", "Rules:kernel32", DisplayName = "nothing set")]
     [DataRow("""{ "LibraryImports": { "Rules": { "C:\\Windows\\kernel32.dll": { "Mode": "Block" } } } }""", "Rules:C", DisplayName = "a drive-letter path")]
     [DataRow("""{ "LibraryImports": { "Rules": { "!Beep": { "Mode": "Block" } } } }""", "Rules:!Beep", DisplayName = "a key that names no library")]
     [DataRow("""{ "ProcessLaunch": { "Rules": { "notepad": { "Mode": "Block" } } } }""", "ProcessLaunch:Rules:notepad",
@@ -156,14 +155,57 @@ public sealed class ExecutionPolicyFileRefusalTests
         Assert.AreEqual(kind, issues.Single().Kind.ToString());
     }
 
+    // what can't be used and restricts nothing is left out and said, naming the file and the setting, and the policy beside it applies.
     [TestMethod]
-    [DataRow("""{ "Lcid": "abc" }""", "Environment:Lcid", "abc", DisplayName = "a text for a number")]
-    [DataRow("""{ "Lcid": { "a": 1 } }""", "Environment:Lcid", "{", DisplayName = "an object for a number")]
-    [DataRow("""{ "Is64Bit": "maybe" }""", "Environment:Is64Bit", "maybe", DisplayName = "a text for a switch")]
-    [DataRow("""{ "Configuration": "Final" }""", "Environment:Configuration", "Final", DisplayName = "an unknown choice")]
-    [DataRow("""{ "Regional": "fr-CA" }""", "Environment:Regional", "fr-CA", DisplayName = "a text for a section")]
-    public void AnotherSettingOfTheWrongKind_IsRefused_NamingTheSettingAndValue(string section, string setting, string value)
-        => Assert.Contains(value, Refusal($$"""{ "Configuration": { "Environment": {{section}} } }""", setting));
+    [DataRow("""{ "Lcid": "abc" }""", ":Lcid", "abc", DisplayName = "a text for a number")]
+    [DataRow("""{ "Lcid": { "a": 1 } }""", ":Lcid", "{", DisplayName = "an object for a number")]
+    [DataRow("""{ "Is64Bit": "maybe" }""", ":Is64Bit", "maybe", DisplayName = "a text for a switch")]
+    [DataRow("""{ "Configuration": "Final" }""", ":Configuration", "Final", DisplayName = "an unknown choice")]
+    [DataRow("""{ "Regional": "fr-CA" }""", ":Regional", "fr-CA", DisplayName = "a text for a section")]
+    [DataRow("""{ "Lcid": 1033, "Lcid": 1036 }""", ":Lcid", "Lcid", DisplayName = "a setting written twice")]
+    [DataRow("""{ "AllowDllImports": null }""", ":AllowDllImports", "null", DisplayName = "a null switch")]
+    [DataRow("""{ "Rules": {} }""", ":Rules", "Rules", DisplayName = "empty rules beside the policy")]
+    [DataRow("""{ "ExecutionPolicy": { "LibraryImports": null } }""", ":ExecutionPolicy:LibraryImports", "null", DisplayName = "a null category")]
+    [DataRow("""{ "ExecutionPolicy": { "LibraryImports": { "Mode": null } } }""", ":ExecutionPolicy:LibraryImports:Mode", "null",
+        DisplayName = "a null mode")]
+    [DataRow("""{ "ExecutionPolicy": { "Unknown": {} } }""", ":ExecutionPolicy:Unknown", "Unknown",
+        DisplayName = "an unknown category with nothing in it")]
+    [DataRow("""{ "ExecutionPolicy": { "LibraryImports": { "Rules": { "kernel32": {} } } } }""", ":ExecutionPolicy:LibraryImports:Rules:kernel32", "kernel32",
+        DisplayName = "a rule that sets nothing")]
+    [DataRow("""{ "ExecutionPolicy": { "LibraryImports": { "TrustedLibraries": "mylib" } } }""", ":ExecutionPolicy:LibraryImports:TrustedLibraries", "mylib",
+        DisplayName = "a text for the trusted libraries")]
+    [DataRow("""{ "ExecutionPolicy": { "LibraryImports": { "TrustedLibraries": [ "mylib", 5 ] } } }""", ":ExecutionPolicy:LibraryImports:TrustedLibraries", "5",
+        DisplayName = "a number in the trusted libraries")]
+    public void ASettingThatRestrictsNothing_IsLeftOut_AndIsAnIssueNamingIt(string section, string setting, string value)
+    {
+        var policy = Read($$"""{ "Configuration": { "Environment": {{section}} }, "Configuration:Environment:ExecutionPolicy:Network:Mode": "Block" }""",
+            out var issues, out var path);
+
+        var issue = issues.Single();
+        Assert.AreEqual((ExecutionPolicyIssueKind.LeftOut, $"Configuration:Environment{setting}"), (issue.Kind, issue.Key));
+        Assert.Contains(path, issue.ToString());
+        Assert.Contains(value, issue.ToString());
+        Assert.AreEqual(ExecutionPolicy.Default with { Network = new(ExecutionPolicyMode.Block) }, policy);
+    }
+
+    [TestMethod]
+    [DataRow("""{ "Configuration": [] }""", "Configuration", DisplayName = "a list for Configuration")]
+    [DataRow("""{ "ExecutionPolicy": {} }""", "ExecutionPolicy", DisplayName = "an empty policy at the root")]
+    public void ASectionThatRestrictsNothing_IsLeftOut(string content, string setting)
+    {
+        var policy = Read(content, out var issues, out _);
+
+        Assert.AreEqual((ExecutionPolicyIssueKind.LeftOut, setting), (issues.Single().Kind, issues.Single().Key));
+        Assert.AreEqual(ExecutionPolicy.Default, policy);
+    }
+
+    // what is empty is left out alone: a restriction written at the same path, before it or after it, applies.
+    [TestMethod]
+    [DataRow("""{ "Network": { "Mode": "Block", "Mode": null } }""", DisplayName = "before a null")]
+    [DataRow("""{ "Network": { "Mode": {}, "Mode": "Block" } }""", DisplayName = "after an empty object")]
+    [DataRow("""{ "Network": { "Mode": "Block" }, "Network": null }""", DisplayName = "in a category that is written again as a null")]
+    public void ARestrictionBesideSomethingEmpty_Applies(string section)
+        => Assert.AreEqual(ExecutionPolicyMode.Block, Read(Policy(section), out _, out _).Network.Mode);
 
     // what a component could be started with before the file was checked still starts one.
     [TestMethod]
@@ -198,7 +240,8 @@ public sealed class ExecutionPolicyFileRefusalTests
     {
         var files = Unreadable(thrown);
 
-        var refusal = Assert.ThrowsExactly<InvalidDataException>(() => SdkExecutionPolicyOptions.ReadFromFile("platform-settings.json", files, out _));
+        var refusal = Assert.ThrowsExactly<InvalidDataException>(
+            () => SdkExecutionPolicyOptions.ReadFromFile("platform-settings.json", files, _ => { }, out _));
 
         Assert.Contains("platform-settings.json", refusal.Message);
         Assert.IsInstanceOfType(refusal.InnerException, thrown);
@@ -209,19 +252,19 @@ public sealed class ExecutionPolicyFileRefusalTests
     [DataRow(typeof(DirectoryNotFoundException), DisplayName = "no folder")]
     public void AFileThatIsNotFound_AllowsEverything(Type thrown)
     {
-        var policy = SdkExecutionPolicyOptions.ReadFromFile("platform-settings.json", Unreadable(thrown), out var issues);
+        var policy = SdkExecutionPolicyOptions.ReadFromFile("platform-settings.json", Unreadable(thrown), _ => { }, out var issues);
 
         Assert.IsEmpty(issues);
         Assert.AreEqual(ExecutionPolicy.Default, policy);
     }
 
-    // a file system whose read throws, and which says the file is not there.
+    // a file system that throws when the file is opened as a file another program may be writing is, and which says the file is not there.
     private static IFileSystem Unreadable(Type thrown)
     {
         var files = Substitute.For<IFileSystem>();
         files.Path.IsPathRooted(Arg.Any<string>()).Returns(true);
         files.File.Exists(Arg.Any<string>()).Returns(false);
-        files.File.ReadAllBytes(Arg.Any<string>()).Throws((Exception)Activator.CreateInstance(thrown)!);
+        files.FileStream.New(Arg.Any<string>(), FileMode.Open, FileAccess.Read, FileShare.ReadWrite).Throws((Exception)Activator.CreateInstance(thrown)!);
         return files;
     }
 
@@ -241,7 +284,7 @@ public sealed class ExecutionPolicyFileRefusalTests
     {
         var files = new MockFileSystem();
 
-        var policy = SdkExecutionPolicyOptions.ReadFromFile(files.Path.GetFullPath("/platform/platform-settings.json"), files, out var issues);
+        var policy = SdkExecutionPolicyOptions.ReadFromFile(files.Path.GetFullPath("/platform/platform-settings.json"), files, _ => { }, out var issues);
 
         Assert.IsEmpty(issues);
         Assert.AreEqual(ExecutionPolicy.Default, policy);

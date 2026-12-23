@@ -312,6 +312,9 @@
   <data name="SettingsFile_NoCodeRuns" xml:space="preserve">
     <value>{0} RDCore runs no code until this is corrected. It reads this file when it starts.</value>
   </data>
+  <data name="SettingsFile_LeftOut" xml:space="preserve">
+    <value>{0} Until this is corrected, RDCore does without it.</value>
+  </data>
   <data name="SettingsFile_NotANumber" xml:space="preserve">
     <value>{0}: &apos;{1}&apos; can&apos;t be {2}. It takes a whole number.</value>
   </data>

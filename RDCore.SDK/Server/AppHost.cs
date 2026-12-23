@@ -215,6 +215,12 @@ public abstract class AppHost<TApp>() : IDisposable
             LogIfEnabled(LogLevel.Error, $"❌ {refusal.Message}");
         }
 
+        // and so are the settings of that file that can't be used, which keep their defaults.
+        foreach (var setting in PlatformSettingsConfiguration.LeftOutIn(builder.Configuration))
+        {
+            LogIfEnabled(LogLevel.Warning, $"⚠️ {setting}");
+        }
+
         await BeforeAppStartAsync(_host.Services);
         ShowSplash(_host.Services, args);
 

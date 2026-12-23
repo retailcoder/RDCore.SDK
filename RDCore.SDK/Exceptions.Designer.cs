@@ -610,6 +610,15 @@ namespace RDCore.SDK {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to {0} Until this is corrected, RDCore does without it..
+        /// </summary>
+        internal static string SettingsFile_LeftOut {
+            get {
+                return ResourceManager.GetString("SettingsFile_LeftOut", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to {0}: &apos;{1}&apos; can&apos;t be {2}. It takes a whole number..
         /// </summary>
         internal static string SettingsFile_NotANumber {
