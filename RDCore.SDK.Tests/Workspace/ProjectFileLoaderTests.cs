@@ -49,7 +49,7 @@ public sealed class ProjectFileLoaderTests
         Assert.AreEqual("1", loaded.ProjectInfo.PrecompilerConstants["RDDEBUG"]);
     }
 
-    // the rule by itself: a name of another script is one, what is no identifier is not, and a folder with no name (a drive's root) gives none.
+    // the rule by itself: a name of another script is one, what is no identifier is not, and a folder with no name (a drive's root) gives the default name.
     [TestMethod]
     [DataRow("日本", "日本", DisplayName = "letters of another script")]
     [DataRow("_Fleet", RDCoreProject.DefaultName, DisplayName = "an underscore first")]

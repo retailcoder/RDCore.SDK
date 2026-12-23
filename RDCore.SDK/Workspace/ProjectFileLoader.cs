@@ -303,12 +303,12 @@ public sealed class ProjectFileLoader(IFileSystem fileSystem, ILibrarySource lib
 
     /// <summary>
     /// The name of the project a folder gives when nothing else names it (<strong>RD-VBAL §2.2.3</strong>): the folder's name when it is an identifier
-    /// (<see cref="VBIdentifier.IsIdentifier"/>: the letters of any script among them) of at most 255 characters other than <c>VBA</c>, which names the
-    /// standard library, and <see cref="RDCoreProject.DefaultName"/> otherwise.
+    /// (<see cref="VBIdentifier.IsIdentifier"/>: the letters of any script among them), is at most 255 characters long and is not <c>VBA</c> in any case, which
+    /// names the standard library; <see cref="RDCoreProject.DefaultName"/> otherwise.
     /// </summary>
     /// <remarks>
-    /// A keyword (<c>Input</c>, <c>Date</c>) is kept as the folder writes it. The name is compared as it is given, without Unicode normalization: an accented
-    /// letter written as a letter and a combining mark is not a letter of an identifier.
+    /// A keyword, reserved or not (<c>Public</c>, <c>Input</c>), is kept as the folder writes it. The name is checked as it is given, without Unicode
+    /// normalization: a name that writes an accented letter as a letter and a combining mark is not an identifier.
     /// </remarks>
     /// <param name="folderName">The folder's own name, without its path; <see langword="null"/> or empty for a folder that has none, as a drive's root.</param>
     /// <returns>The project's name.</returns>
