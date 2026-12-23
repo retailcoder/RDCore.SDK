@@ -63,12 +63,14 @@ public record class AnnotationTriviaNode(SyntaxNodeId Identity, SourceLocation S
 {
     /// <summary>
     /// Whether words after the annotation's last argument can be the comment's (<strong>RD-VBAL §3.0.1.1.1</strong>): the annotation is the last one of
-    /// its comment, and no parenthesis closes its arguments. <see langword="false"/> when that is not so, or not known.
+    /// its comment, nothing that could begin another is written after its name there (an <c>@</c> outside a string among its arguments, or any <c>@</c>
+    /// after them), and no parenthesis closes its arguments. <see langword="false"/> when that is not so, or not known.
     /// </summary>
     /// <remarks>
     /// The parser reads as an argument the longest run of words that is an expression. When this is <see langword="true"/> and an argument is not of the
     /// kind its parameter takes, the declaration may read its first operand alone, and the words after it as the comment
-    /// (<see cref="Extensibility.Annotations.BoundAnnotation"/>).
+    /// (<see cref="Extensibility.Annotations.BoundAnnotation"/>). An <c>@</c> among those words may begin an annotation the parser did not reach, which
+    /// must not be lost silently: <c>'@HttpGet orders - needs the @Authorize "Admins"</c> reads as it is written, and is refused.
     /// </remarks>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool HasOpenEnd { get; init; }

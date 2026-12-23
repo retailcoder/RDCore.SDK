@@ -20,14 +20,17 @@ namespace RDCore.SDK.Extensibility.Annotations;
 /// <para>
 /// Words that follow an argument and continue it as an expression are part of what the parser reads (<c>'@Authorize "Admins" and nobody else</c> is read
 /// as <c>"Admins" and nobody</c>, then the comment <c>else</c>). The declaration says where the argument ends (<strong>RD-VBAL §3.0.1.1.1</strong>): when
-/// the first error is an argument of the wrong kind, and its first operand alone is of that kind, the argument is that operand, and everything after it,
-/// later arguments included, is the comment. This applies only when all of the following hold:
+/// the first error is an argument of the wrong kind, and the shortest run of words it begins with is of that kind, the argument is that run, and
+/// everything after it, later arguments included, is the comment (<see cref="CutAt"/>). This applies only when all of the following hold:
 /// </para>
 /// <list type="bullet">
-/// <item>the annotation is the last one of its comment, and no parenthesis closes its arguments (<see cref="AnnotationTriviaNode.HasOpenEnd"/>);</item>
-/// <item>a blank separates the operand from the operator after it;</item>
+/// <item>
+/// the annotation is the last one of its comment, no <c>@</c> that could begin another is written after its name there (an annotation the parser did
+/// not reach must not be lost silently), and no parenthesis closes its arguments (<see cref="AnnotationTriviaNode.HasOpenEnd"/>);
+/// </item>
+/// <item>a blank separates the run from the operator or the opening parenthesis after it: <c>orders (paged)</c> is <c>orders</c>, then a note;</item>
 /// <item>no required parameter is left without an argument;</item>
-/// <item>the operand is not an empty string;</item>
+/// <item>the run is not an empty string;</item>
 /// <item>
 /// the parameter does not take an <see cref="AnnotationArgumentKind.ErrorNumber"/> or an <see cref="AnnotationArgumentKind.Expression"/>, which are read
 /// whole.
@@ -41,7 +44,7 @@ public sealed class BoundAnnotation
         var (arguments, mismatches) = Read(annotation, declaration);
         if (Shortened(annotation, declaration, mismatches) is { } shortened)
         {
-            annotation = shortened;
+            (annotation, CutAt) = shortened;
             (arguments, mismatches) = Read(annotation, declaration);
         }
 
@@ -89,9 +92,9 @@ public sealed class BoundAnnotation
         return (arguments, mismatches.ToImmutable());
     }
 
-    // RD-VBAL 3.0.1.1.1: the annotation as it reads when the words after an argument are the comment's; null when it reads as it is written. Anything not
-    // known keeps the reading as written, which refuses.
-    private static AnnotationTriviaNode? Shortened(
+    // RD-VBAL 3.0.1.1.1: the annotation as it reads when the words after an argument are the comment's, and what follows that argument; null when it
+    // reads as it is written. Anything not known keeps the reading as written, which refuses.
+    private static (AnnotationTriviaNode Annotation, string CutAt)? Shortened(
         AnnotationTriviaNode annotation, AnnotationDeclaration declaration, ImmutableArray<AnnotationArgumentMismatch> mismatches)
     {
         if (!annotation.HasOpenEnd
@@ -108,11 +111,12 @@ public sealed class BoundAnnotation
         }
 
         var written = annotation.SourceLocation;
-        return annotation with
+        var shortened = annotation with
         {
             Children = [.. annotation.Children.Take(argument.Index), first.Operand],
             SourceLocation = new SourceLocation(written.Uri, new SourceRange(written.Range.Start, first.End)),
         };
+        return (shortened, first.Follower);
     }
 
     // the kinds whose argument words can end. The others take an expression: the shortest run of vbObjectError + 513 would name another error, and that
@@ -120,31 +124,48 @@ public sealed class BoundAnnotation
     private static bool MayBeShortened(AnnotationArgumentKind takes)
         => takes is not (AnnotationArgumentKind.ErrorNumber or AnnotationArgumentKind.Expression);
 
-    // the first operand of an expression that an operator continues after a blank, and where it ends as written; null for any other argument. A first
-    // argument in parentheses is what they enclose, as '@A ("x") alone is the list "x".
-    private static (SyntaxNode Operand, SourcePosition End)? FirstOperandOf(SyntaxNode argument, bool isFirst)
+    // the shortest run of words an argument begins with: the leftmost part of the expression that a blank ends, before an operator or the parenthesis of
+    // a note, and what follows it there; null for an argument no blank divides. A first argument in parentheses is what they enclose, as '@A ("x") alone
+    // is the list "x".
+    private static (SyntaxNode Operand, SourcePosition End, string Follower)? FirstOperandOf(SyntaxNode argument, bool isFirst)
     {
-        if (argument is not VBBinaryOperatorExpressionNode operation)
+        SyntaxNode? operand = null;
+        var follower = string.Empty;
+        for (var node = argument; LeftmostPartOf(node) is { } step; node = step.Part)
+        {
+            if (step.Written is { } written && !(written.Range.Start <= step.Part.SourceLocation.Range.End))
+            {
+                operand = step.Part;
+                follower = step.Token;
+            }
+        }
+
+        if (operand is null)
         {
             return null;
         }
 
-        while (operation.Left is VBBinaryOperatorExpressionNode left)
-        {
-            operation = left;
-        }
-
-        var operand = operation.Left;
         var end = operand.SourceLocation.Range.End;
-        if (operation.OperatorLocation is not { } written || written.Range.Start <= end)
+        operand = operand switch
         {
-            return null;
-        }
+            VBUnaryOperatorExpressionNode { Token: OperatorSymbolNames.UnaryArithmeticPrecedenceOp } parentheses when isFirst => parentheses.Operand,
+            // the parser says on a callee how many arguments it is called with; alone it is a name like any other.
+            SimpleNameExpressionNode { IndexArgumentCount: not null } name => name with { IndexArgumentCount = null },
+            _ => operand,
+        };
 
-        return isFirst && operand is VBUnaryOperatorExpressionNode { Token: OperatorSymbolNames.UnaryArithmeticPrecedenceOp } parentheses
-            ? (parentheses.Operand, end)
-            : (operand, end);
+        return (operand, end, follower);
     }
+
+    // what an expression begins with, what is written after that part, and where (null when nothing can stand between them, or it is not known).
+    private static (ExpressionNode Part, string Token, SourceLocation? Written)? LeftmostPartOf(SyntaxNode node) => node switch
+    {
+        VBBinaryOperatorExpressionNode operation => (operation.Left, operation.Token, operation.OperatorLocation),
+        IndexExpressionNode call => (call.Callee, "(", call.OpenParenthesisLocation),
+        MemberAccessExpressionNode { Owner: { } owner } => (owner, ".", null),
+        DictionaryAccessExpressionNode { Owner: { } owner } => (owner, "!", null),
+        _ => null,
+    };
 
     /// <summary>
     /// The annotation as read: the parser's own node when its arguments were not shortened; else a copy whose arguments and range end where the comment
@@ -154,6 +175,17 @@ public sealed class BoundAnnotation
     /// A copy is not one of the parse's trivia: don't look it up there by reference.
     /// </remarks>
     public AnnotationTriviaNode Annotation { get; }
+
+    /// <summary>
+    /// Where the annotation was cut (<strong>RD-VBAL §3.0.1.1.1</strong>): what follows its last argument, the token of an operator as the tree has it
+    /// (<see cref="Model.Tokens"/>, such as <c>&amp;</c> or <c>And</c>), or <c>(</c> for a note in parentheses. <see langword="null"/> when the annotation
+    /// reads as written.
+    /// </summary>
+    /// <remarks>
+    /// A consumer for which a value joined from several words would be a mistake can refuse the annotation: <c>'@KeptMachine game &amp; player</c> reads
+    /// as <c>game</c>, and the <c>&amp;</c> here says that more was joined to it.
+    /// </remarks>
+    public string? CutAt { get; }
 
     /// <summary>
     /// Its declaration.

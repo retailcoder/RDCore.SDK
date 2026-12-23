@@ -424,6 +424,26 @@ public sealed class AnnotationsTests
     public void AnAnnotation_IsNamed_WhateverTheCaseOfTheName(string name, bool expected)
         => Assert.AreEqual(expected, Annotation(0, "IgnoreModule").IsNamed(name));
 
+    // where a call's parenthesis is crosses the wire too; one that is not known is not written.
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void TheParenthesisOfACall_IsReadBack_AndWrittenOnlyWhenKnown(bool known)
+    {
+        var place = Lines(0, 0);
+        var call = new IndexExpressionNode(Id(), place, new SimpleNameExpressionNode(Id(), place, "orders"),
+            [new SimpleNameExpressionNode(Id(), place, "paged")])
+        {
+            OpenParenthesisLocation = known ? place : null,
+        };
+
+        var json = JsonSerializer.Serialize<SyntaxNode>(call, SyntaxNodeJson.Options);
+
+        var read = (IndexExpressionNode)JsonSerializer.Deserialize<SyntaxNode>(json, SyntaxNodeJson.Options)!;
+        Assert.AreEqual(call.OpenParenthesisLocation, read.OpenParenthesisLocation);
+        Assert.AreEqual(known, json.Contains(nameof(IndexExpressionNode.OpenParenthesisLocation), StringComparison.OrdinalIgnoreCase));
+    }
+
     // whether words after the arguments can be the comment's crosses the wire as a parse result does; a false one is not written.
     [TestMethod]
     [DataRow(true)]

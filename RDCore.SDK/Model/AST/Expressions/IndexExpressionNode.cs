@@ -23,6 +23,16 @@ public sealed record class IndexExpressionNode(
     : ExpressionNode(Identity, SourceLocation, [Callee, .. Arguments])
 {
     /// <summary>
+    /// Where in the document the opening parenthesis of the argument list is written; <see langword="null"/> for a node created without it, when it is
+    /// not known.
+    /// </summary>
+    /// <remarks>
+    /// A parenthesis that does not start where the callee ends has a blank before it (<c>F (x)</c>), which the arguments cannot say: <c>F( x)</c> has the
+    /// same ones at the same places.
+    /// </remarks>
+    public SourceLocation? OpenParenthesisLocation { get; init; }
+
+    /// <summary>
     /// Whether <paramref name="arguments"/> is an empty argument list (<strong>MS-VBAL 5.6.13.1</strong>): no argument at all, or the parentheses of <c>F()</c>,
     /// which the parser reads as one <see cref="MissingArgumentNode"/>.
     /// </summary>

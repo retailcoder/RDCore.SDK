@@ -331,6 +331,26 @@ public sealed class BoundAnnotationTests
         return new VBBinaryOperatorExpressionNode(token, Id(), At(at, EndOf(second) - at), [first, second]) { OperatorLocation = At(written, token.Length) };
     };
 
+    // a call: a blank before the parenthesis unless it is glued to the callee, and one after it where asked. The parser says on a name it calls how many
+    // arguments it has.
+    private static Func<int, ExpressionNode> Call(
+        Func<int, ExpressionNode> callee, Func<int, ExpressionNode> argument, bool glued = false, int inside = 0, bool placed = true) => at =>
+    {
+        var called = callee(at);
+        var open = EndOf(called) + (glued ? 0 : 1);
+        var passed = argument(open + 1 + inside);
+        var named = called is SimpleNameExpressionNode name ? name with { IndexArgumentCount = 1 } : called;
+        return new IndexExpressionNode(Id(), At(at, EndOf(passed) + 1 - at), named, [passed]) { OpenParenthesisLocation = placed ? At(open, 1) : null };
+    };
+
+    private static Func<int, ExpressionNode> Then(Func<int, ExpressionNode> owner, string member, bool bang = false) => at =>
+    {
+        var of = owner(at);
+        var accessed = new SimpleNameExpressionNode(Id(), At(EndOf(of) + 1, member.Length), member);
+        var whole = At(at, EndOf(accessed) - at);
+        return bang ? new DictionaryAccessExpressionNode(Id(), whole, of, accessed) : new MemberAccessExpressionNode(Id(), whole, of, accessed);
+    };
+
     private static Func<int, ExpressionNode> Prefix(string token, Func<int, ExpressionNode> operand, int before, int after) => at =>
     {
         var inside = operand(at + before);
@@ -366,6 +386,7 @@ public sealed class BoundAnnotationTests
     [DataRow("\"Admins\"", "Admins")]
     [DataRow("\"\"", "", DisplayName = "an empty policy written as such, as before")]
     [DataRow("game or so", "game")]
+    [DataRow("Admins (temporary)", "Admins")]
     public void AnAuthorizeLine_IsValid_WithExactlyThePolicyItNames(string written, string? policy)
     {
         var line = written switch
@@ -375,6 +396,7 @@ public sealed class BoundAnnotationTests
             "\"Admins\" & \"Editors\"" => Line("Authorize", true, Op(Text("Admins"), Tokens.ConcatOp, Text("Editors"))),
             "\"Admins\"" => Line("Authorize", true, Text("Admins")),
             "\"\"" => Line("Authorize", true, Text("")),
+            "Admins (temporary)" => Line("Authorize", true, Call(Word("Admins"), Word("temporary"))),
             _ => Line("Authorize", true, Op(Word("game"), Tokens.LogicalOrOp, Word("so"))),
         };
 
@@ -456,6 +478,89 @@ public sealed class BoundAnnotationTests
         var last = bound.Arguments[^1].Node;
         var parenthesis = written.StartsWith('(') ? 1 : 0;
         Assert.AreEqual(last.SourceLocation.Range.End.Character + parenthesis, bound.Annotation.SourceLocation.Range.End.Character);
+    }
+
+    [TestMethod]
+    [DataRow("orders (paged)")]
+    [DataRow("orders ( paged)")]
+    [DataRow("orders (paged) - see wiki")]
+    [DataRow("orders (a).b")]
+    [DataRow("orders (a)!b")]
+    [DataRow("orders (a) (b)")]
+    [DataRow("\"IClock\", orders (paged)")]
+    public void ANoteInParenthesesAfterABlank_IsTheComments(string written)
+    {
+        var list = Declared("Annotation", Optional("Values", AnnotationArgumentKind.Text) with { Repeats = true });
+        var line = written switch
+        {
+            "orders (paged)" => Line("Annotation", true, Call(Word("orders"), Word("paged"))),
+            "orders ( paged)" => Line("Annotation", true, Call(Word("orders"), Word("paged"), inside: 1)),
+            "orders (paged) - see wiki" => Line("Annotation", true, Op(Call(Word("orders"), Word("paged")), Tokens.SubtractionOp, Word("see"))),
+            "orders (a).b" => Line("Annotation", true, Then(Call(Word("orders"), Word("a")), "b")),
+            "orders (a)!b" => Line("Annotation", true, Then(Call(Word("orders"), Word("a")), "b", bang: true)),
+            "orders (a) (b)" => Line("Annotation", true, Call(Call(Word("orders"), Word("a")), Word("b"))),
+            _ => Line("Annotation", true, Text("IClock"), Call(Word("orders"), Word("paged"))),
+        };
+
+        var bound = list.Bind(line);
+
+        Assert.IsTrue(bound.IsValid);
+        var last = bound.ArgumentsOf("Values")[^1];
+        Assert.AreEqual("orders", last.Text);
+        Assert.IsNull(((SimpleNameExpressionNode)last.Node).IndexArgumentCount);
+        Assert.AreEqual(last.Node.SourceLocation.Range.End, bound.Annotation.SourceLocation.Range.End);
+        Assert.AreEqual("(", bound.CutAt);
+    }
+
+    [TestMethod]
+    [DataRow("Admins(x)")]
+    [DataRow("Admins( x)")]
+    [DataRow("a parenthesis that says no place")]
+    [DataRow("a.b (x)")]
+    [DataRow("a!b (x)")]
+    [DataRow("Admins(x) and y")]
+    public void ACallThatWordsCantEnd_IsReadAsWritten(string written)
+    {
+        var line = written switch
+        {
+            "Admins(x)" => Line("Authorize", true, Call(Word("Admins"), Word("x"), glued: true)),
+            "Admins( x)" => Line("Authorize", true, Call(Word("Admins"), Word("x"), glued: true, inside: 1)),
+            "a parenthesis that says no place" => Line("Authorize", true, Call(Word("Admins"), Word("x"), placed: false)),
+            "a.b (x)" => Line("Authorize", true, Call(Dot("a", "b"), Word("x"))),
+            "a!b (x)" => Line("Authorize", true, Call(Then(Word("a"), "b", bang: true), Word("x"))),
+            _ => Line("Authorize", true, Op(Call(Word("Admins"), Word("x"), glued: true), Tokens.LogicalAndOp, Word("y"))),
+        };
+
+        var bound = Authorize.Bind(line);
+
+        Assert.AreEqual(AnnotationArgumentMismatchKind.WrongKind, bound.Errors.Single().Kind);
+        Assert.AreSame(line, bound.Annotation);
+        Assert.IsNull(bound.CutAt);
+    }
+
+    [TestMethod]
+    [DataRow("game", null)]
+    [DataRow("game, not open", null)]
+    [DataRow("game & player", "&")]
+    [DataRow("game and player", "And")]
+    [DataRow("game - player", "-")]
+    [DataRow("game (player)", "(")]
+    [DataRow("game & player or so", "&")]
+    public void AShortenedAnnotation_SaysWhatItWasCutAt(string written, string? cutAt)
+    {
+        var line = written switch
+        {
+            "game" => Line("Authorize", true, Word("game")),
+            "game, not open" => Line("Authorize", false, Op(Word("game"), Tokens.ConcatOp, Word("player"))),
+            "game & player" => Line("Authorize", true, Op(Word("game"), Tokens.ConcatOp, Word("player"))),
+            "game and player" => Line("Authorize", true, Op(Word("game"), Tokens.LogicalAndOp, Word("player"))),
+            "game - player" => Line("Authorize", true, Op(Word("game"), Tokens.SubtractionOp, Word("player"))),
+            "game (player)" => Line("Authorize", true, Call(Word("game"), Word("player"))),
+            _ => Line("Authorize", true,
+                Op(Op(Word("game"), Tokens.ConcatOp, Word("player")), Tokens.LogicalOrOp, Word("so"))),
+        };
+
+        Assert.AreEqual(cutAt, Authorize.Bind(line).CutAt);
     }
 
     [TestMethod]
