@@ -393,8 +393,10 @@ public sealed class LibrarySymbolReader(Uri workspaceRoot, bool is64Bit)
             return null;
         }
 
+        // a constant declared As LongPtr keeps the name (MS-VBAL §2.2): its type is equal to its value's, which is named LongLong or Long.
+        var declared = type.Equals(value.TypeInfo) ? type : value.TypeInfo;
         Symbol constant = new VBConstantMemberSymbol(
-            workspaceRoot, moduleUri, description.Name, ScopeKind.Module, value.TypeInfo, SourceRange.Empty, SourceRange.Empty, AccessModifier.Public,
+            workspaceRoot, moduleUri, description.Name, ScopeKind.Module, declared, SourceRange.Empty, SourceRange.Empty, AccessModifier.Public,
             new LiteralExpressionNode(new SyntaxNodeId(moduleUri.AbsolutePath, []), new SourceLocation(moduleUri, SourceRange.Empty), value))
             .With(SymbolProperties.Library, library.Name);
 
@@ -608,12 +610,7 @@ public sealed class LibrarySymbolReader(Uri workspaceRoot, bool is64Bit)
                 return VBResizableArrayType.Of(Resolve(text[..^2], from));
             }
 
-            if (text.Equals("LongPtr", StringComparison.OrdinalIgnoreCase))
-            {
-                return is64Bit ? VBLongPtrType_x64.TypeInfo : VBLongPtrType_x86.TypeInfo;
-            }
-
-            if (IntrinsicVBTypes.TryResolve(text, out var intrinsic))
+            if (IntrinsicVBTypes.TryResolve(text, is64Bit, out var intrinsic))
             {
                 return intrinsic;
             }

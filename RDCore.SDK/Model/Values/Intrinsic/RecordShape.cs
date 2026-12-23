@@ -205,8 +205,9 @@ public sealed class RecordShape
     /// </para>
     /// <para>
     /// It is <see langword="false"/> for a record with a <c>String</c> (fixed-length or not), a <c>Variant</c>, a <c>Decimal</c>, an object or an array
-    /// (fixed-size or resizable) field, which the shape holds in a reference slot and the layout inline or as a pointer; for a <c>LongPtr</c> field whose
-    /// width is not the layout's <see cref="VBUserDefinedTypeLayout.PointerWidth"/>; and when the layout has another number of fields, another total
+    /// (fixed-size or resizable) field, which the shape holds in a reference slot and the layout inline or as a pointer; for a field of
+    /// <see cref="VBLongPtrType_x64"/> or <see cref="VBLongPtrType_x86"/> whose width is not the layout's
+    /// <see cref="VBUserDefinedTypeLayout.PointerWidth"/>; and when the layout has another number of fields, another total
     /// <see cref="VBUserDefinedTypeLayout.Size"/>, or a field at another offset or of another width. A nested record is compared with the layout of its own
     /// type for the same pointer width (<see cref="VBUserDefinedTypeLayout.Of(VBUserDefinedType, int)"/>).
     /// </para>

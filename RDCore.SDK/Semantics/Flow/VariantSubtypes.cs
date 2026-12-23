@@ -33,6 +33,35 @@ public sealed record class VariantSubtypes(ImmutableArray<string> Subtypes, bool
         => new([.. subtypes.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)], isComplete);
 
     /// <summary>
+    /// Whether one of the values the code gives has a declared type that is <c>LongPtr</c>, or is an array of <c>LongPtr</c>
+    /// (<see cref="DeclaredTypeKinds.IsLongPtr"/>, <strong>MS-VBAL §2.2</strong>). <see langword="false"/> when every value has a known subtype and
+    /// none is one; <see langword="null"/> when not known, which is never "no": no value is known to be one and the subtypes of some are not known, or
+    /// the host does not say.
+    /// </summary>
+    /// <remarks>
+    /// It takes no part in equality, as <see cref="VBType.IsLongPtr"/> takes none.
+    /// </remarks>
+    public bool? HasLongPtr { get; init; }
+
+    /// <summary>
+    /// The subtypes of values of the specified declared types (<see cref="Of"/>), complete when each value has one, with whether one of them is
+    /// <c>LongPtr</c> (<see cref="HasLongPtr"/>).
+    /// </summary>
+    /// <param name="types">
+    /// The declared type of each value the code gives, in any order and with repeats; <see langword="null"/> for a value whose subtype is not known.
+    /// </param>
+    /// <returns>The subtypes.</returns>
+    public static VariantSubtypes OfTypes(IEnumerable<VBType?> types)
+    {
+        var values = types.ToArray();
+        var longPtrs = values.Select(DeclaredTypeKinds.IsLongPtr).ToArray();
+        return Of(values.OfType<VBType>().Select(type => type.Name), isComplete: values.All(type => type is not null)) with
+        {
+            HasLongPtr = longPtrs.Any(isLongPtr => isLongPtr == true) ? true : longPtrs.All(isLongPtr => isLongPtr == false) ? false : null,
+        };
+    }
+
+    /// <summary>
     /// The one subtype the variable holds, when the subtypes are complete and there is one; <see langword="null"/> otherwise.
     /// </summary>
     public string? OnlySubtype => IsComplete && Subtypes.Length == 1 ? Subtypes[0] : null;
