@@ -282,7 +282,7 @@ public static partial class ModuleIndenter
 
     /// <summary>
     /// Counts the indenting work of this thread from 0: <see cref="Indent(ModuleParseResult, string, CodeFormattingOptions, int, int)"/> does as it starts,
-    /// and so do <see cref="ModuleBlocks.OpenAt(ModuleParseResult, string, int)"/> and <see cref="ModuleBlocks.OnLineBreakAsync"/>.
+    /// and so do <see cref="ModuleBlocks.OpenAt(ModuleParseResult, string, int)"/> and the edits of a line break there.
     /// </summary>
     internal static void ResetWork() => (t_lines, t_nodes) = (0, 0);
 
@@ -548,6 +548,19 @@ public static partial class ModuleIndenter
 
     // what ends each line of the text but the last, which nothing ends.
     internal static string[] LineEndsIn(string text) => [.. LineEnd().Split(text).Where((_, index) => index % 2 == 1)];
+
+    // the first and the last line of the statement a line is of, by the line continuations.
+    internal static (int First, int Last) StatementAround(string[] lines, int line)
+    {
+        var module = new ModuleLines(lines);
+        var first = line;
+        while (module.IsContinuation(first))
+        {
+            first--;
+        }
+
+        return (first, module.HeaderEnd(line));
+    }
 
     // a comment alone on its line: an apostrophe, or Rem.
     private static bool IsComment(string line) => CommentLine().IsMatch(line);

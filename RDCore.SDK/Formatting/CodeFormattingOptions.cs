@@ -149,7 +149,10 @@ public sealed record class CodeFormattingOptions
     /// <summary>Whether the <c>Property Get</c>, <c>Let</c> and <c>Set</c> of a property are kept together, in that order, one after another.</summary>
     public bool GroupRelatedProperties { get; init; }
 
-    /// <summary>Whether the line just finished is formatted, and the new one indented, when Enter is pressed.</summary>
+    /// <summary>
+    /// Whether pressing Enter formats the line just finished, indents the new one, closes a string literal that is not closed, and splits one that the break
+    /// falls in into two joined literals. When not set, pressing Enter brings no edit, a block closer included.
+    /// </summary>
     public bool FormatOnType { get; init; } = true;
 
     /// <summary>Whether pressing Enter after a block opener that has no closer inserts the closer, and leaves the caret in the indented body.</summary>

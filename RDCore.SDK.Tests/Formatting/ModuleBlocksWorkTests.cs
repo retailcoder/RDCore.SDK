@@ -310,4 +310,41 @@ public sealed class ModuleBlocksWorkTests
 
         CollectionAssert.AreEqual(new[] { "6:0-6:0 '            '", "7:0-7:0 '        Next\r\n'" }, Shown(edits));
     }
+
+    // the edits of a line break in P1, whose lines are given: the caret is on the second, at the character given.
+    private static async Task<string[]> EditsInP1Async(string[] lines, int caret, CodeFormattingOptions options)
+    {
+        var text = Before + $"Public Sub P1()\r\n{string.Join("\r\n", lines)}\r\nEnd Sub";
+        return Shown(await ModuleBlocks.OnLineBreakAsync(Parse(text), text, new SourcePosition(5, caret), options, (written, _) => Task.FromResult(Parse(written))));
+    }
+
+    [TestMethod]
+    public async Task ALineBreakAfterAnOpenString_ClosesIt_AndFormatsTheLine()
+        => CollectionAssert.AreEqual(new[] { "4:0-4:0 '    '", "4:8-4:8 '\"'", "5:0-5:0 '    '" }, await EditsInP1Async(["x = \"abc", ""], 0, Options));
+
+    // the quote is the last character of the edit that ends at the caret, and an edit after it is where the text without the quote has it.
+    [TestMethod]
+    public async Task ALineBreakInAString_SplitsIt_AndIndentsTheNewLineAsAContinuation()
+    {
+        CollectionAssert.AreEqual(new[] { "4:12-4:12 '\" & _'", "5:0-5:4 '        \"'" }, await EditsInP1Async(["    x = \"abc", "    def\""], 4, Options));
+        CollectionAssert.AreEqual(new[] { "4:12-4:12 '\" & _'", "5:0-5:0 '        \"'" }, await EditsInP1Async(["    x = \"abc", "def\""], 0, Options));
+    }
+
+    [TestMethod]
+    public async Task WithFormatOnTypeOff_ALineBreakBringsNoEdit()
+    {
+        var off = Options with { FormatOnType = false };
+
+        Assert.IsEmpty(await EditsInP1Async(["x = \"abc", ""], 0, off));
+        Assert.IsEmpty(await EditsInP1Async(["    If x Then", ""], 0, off));
+    }
+
+    [TestMethod]
+    public async Task WithCompleteBlocksOff_ALineBreakAfterAnOpener_ClosesNoBlock()
+    {
+        var edits = await EditsInP1Async(["If x Then", ""], 0, Options with { CompleteBlocks = false });
+
+        CollectionAssert.Contains(edits, "4:0-4:0 '    '", "the line is formatted all the same");
+        Assert.IsFalse(edits.Any(edit => edit.Contains("End If", StringComparison.Ordinal)));
+    }
 }

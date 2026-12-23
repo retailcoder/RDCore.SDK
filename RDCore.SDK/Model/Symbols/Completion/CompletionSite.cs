@@ -221,27 +221,40 @@ public sealed record class CompletionSite(CompletionSiteKind Kind, string Prefix
     }
 
     // a string literal that is not closed yet, or a comment, runs to the end of the line: nothing typed in either is a name.
-    internal static bool IsInLiteralOrComment(string text)
+    internal static bool IsInLiteralOrComment(string text) => PlaceAtEndOf(text) != LinePlace.Code;
+
+    // what the end of a line's text is in. A doubled `"` closes a string literal and opens it again, which leaves it open; what is in a name in brackets
+    // (MS-VBAL §3.3.5.3 <foreign-name>) is the name's, a `"` or a `'` included.
+    internal static LinePlace PlaceAtEndOf(string text)
     {
         var inString = false;
+        var inBrackets = false;
         for (var index = 0; index < text.Length; index++)
         {
             var character = text[index];
-            if (character == '"')
+            if (inBrackets)
+            {
+                inBrackets = character != ']';
+            }
+            else if (character == '"')
             {
                 inString = !inString;
             }
-            else if (!inString && character == '\'')
+            else if (inString)
             {
-                return true;
+                continue;
             }
-            else if (!inString && IsRemAt(text, index))
+            else if (character == '[')
             {
-                return true;
+                inBrackets = true;
+            }
+            else if (character == '\'' || IsRemAt(text, index))
+            {
+                return LinePlace.Comment;
             }
         }
 
-        return inString;
+        return inString ? LinePlace.StringLiteral : LinePlace.Code;
     }
 
     // `Rem` is a comment where a statement starts, and followed by a space or nothing: `Remark = 1` is an assignment.
@@ -408,4 +421,12 @@ public sealed record class CompletionSite(CompletionSiteKind Kind, string Prefix
 
         return last;
     }
+}
+
+// what the end of a line's text is in: a string literal that is not closed, a comment, or neither.
+internal enum LinePlace
+{
+    Code,
+    StringLiteral,
+    Comment,
 }

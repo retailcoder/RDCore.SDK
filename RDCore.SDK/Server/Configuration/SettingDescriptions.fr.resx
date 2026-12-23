@@ -203,7 +203,7 @@
     <value>Si le Get, le Let et le Set d'une propriété sont gardés ensemble, l'un après l'autre.</value>
   </data>
   <data name="Formatting_FormatOnType" xml:space="preserve">
-    <value>Si la ligne qu'on vient de finir est formatée, et la nouvelle indentée, quand vous appuyez sur Entrée.</value>
+    <value>Si la ligne qu'on vient de finir est formatée, et la nouvelle indentée, quand vous appuyez sur Entrée. Une chaîne ouverte reçoit son guillemet fermant, et une chaîne coupée en deux est jointe avec &amp;. Si l'option est désactivée, Entrée ne fait qu'insérer le saut de ligne, et aucun bloc n'est complété.</value>
   </data>
   <data name="Formatting_CompleteBlocks" xml:space="preserve">
     <value>Si appuyer sur Entrée après l'ouverture d'un bloc sans fermeture insère la fermeture et laisse le curseur dans le corps indenté.</value>
