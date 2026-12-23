@@ -203,7 +203,7 @@
     <value>Whether the Get, Let and Set of a property are kept together, one after another.</value>
   </data>
   <data name="Formatting_FormatOnType" xml:space="preserve">
-    <value>Whether the line just finished is formatted, and the new one indented, when you press Enter. An open string gets its closing quote.</value>
+    <value>Whether the line just finished is formatted, and the new one indented, when you press Enter. An open string gets its closing quote. When off, Enter only breaks the line: no block is completed, and no string is split.</value>
   </data>
   <data name="Formatting_CompleteBlocks" xml:space="preserve">
     <value>Whether pressing Enter after a block opener that has no closer inserts the closer and leaves the caret in the indented body.</value>

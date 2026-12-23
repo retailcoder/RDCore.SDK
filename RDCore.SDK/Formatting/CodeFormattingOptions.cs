@@ -150,7 +150,8 @@ public sealed record class CodeFormattingOptions
     public bool GroupRelatedProperties { get; init; }
 
     /// <summary>
-    /// Whether the line just finished is formatted, and the new one indented, when Enter is pressed; and a string literal left open on the line closed.
+    /// Whether pressing Enter formats the line just finished, indents the new one, and closes a string literal that is not closed. When not set, pressing
+    /// Enter brings no edit: no block is closed, and no string literal is split.
     /// </summary>
     public bool FormatOnType { get; init; } = true;
 
