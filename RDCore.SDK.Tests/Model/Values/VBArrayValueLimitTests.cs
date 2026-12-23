@@ -222,4 +222,39 @@ public sealed class VBArrayValueLimitTests
         Assert.AreEqual(int.MaxValue + 1L, VBArrayValue.LengthOf([(int.MinValue, int.MaxValue), (int.MinValue, int.MaxValue), (int.MinValue, int.MaxValue)]));
         Assert.AreEqual(0L, VBArrayValue.LengthOf([(0, int.MaxValue), (0, int.MaxValue), (5, 4)]));
     }
+
+    private static readonly (int, int) AllOfInt = (int.MinValue, int.MaxValue);
+    private static readonly (int, int) NoElement = (5, 4);
+
+    // the product of the lengths of two dimensions of 2^32 is 2^64, and that of 2^31 and 2^32 is 2^63: neither fits a long.
+    public static IEnumerable<object[]> TooManyElements =>
+    [
+        [new[] { AllOfInt, AllOfInt }],
+        [new[] { AllOfInt, AllOfInt, AllOfInt }],
+        [new[] { (0, int.MaxValue), AllOfInt }],
+    ];
+
+    public static IEnumerable<object[]> NoElements =>
+    [
+        [new[] { NoElement, AllOfInt }],
+        [new[] { AllOfInt, NoElement }],
+        [new[] { AllOfInt, AllOfInt, NoElement }],
+        [new[] { NoElement, AllOfInt, AllOfInt }],
+    ];
+
+    [TestMethod]
+    [DynamicData(nameof(TooManyElements))]
+    public void DimensionsWhoseProductOverflowsALong_AreMoreElementsThanAnyArrayHolds((int, int)[] bounds)
+    {
+        Assert.AreEqual(int.MaxValue + 1L, VBArrayValue.LengthOf(bounds));
+        Assert.ThrowsExactly<InsufficientMemoryException>(() => new VBResizableArrayValue(bounds, VBByteType.TypeInfo));
+    }
+
+    [TestMethod]
+    [DynamicData(nameof(NoElements))]
+    public void ADimensionOfNoElements_MakesNone_WhereverItStands((int, int)[] bounds)
+    {
+        Assert.AreEqual(0L, VBArrayValue.LengthOf(bounds));
+        Assert.AreEqual(0, new VBResizableArrayValue(bounds, VBByteType.TypeInfo).Length);
+    }
 }

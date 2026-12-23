@@ -1041,20 +1041,19 @@ public abstract record class VBArrayValue : VBTypedValue
     /// </returns>
     public static long LengthOf(IEnumerable<(int LBound, int UBound)> bounds)
     {
-        var lengths = bounds.Select(dimension => Math.Max(0L, (long)dimension.UBound - dimension.LBound + 1)).ToArray();
-        if (lengths.Contains(0L))
-        {
-            return 0;
-        }
-
         var total = 1L;
-        foreach (var length in lengths)
+        foreach (var (lower, upper) in bounds)
         {
-            total = Math.Min(total * length, int.MaxValue + 1L);
+            total = TimesLength(total, lower, upper);
         }
 
         return total;
     }
+
+    // a count of elements times the length of one more dimension, the length and the product each stopping at 2^31, so that no multiplication overflows a long.
+    // A dimension of no elements makes the count 0, and it stays 0.
+    private static long TimesLength(long count, int lower, int upper)
+        => Math.Min(count * Math.Clamp((long)upper - lower + 1, 0L, int.MaxValue + 1L), int.MaxValue + 1L);
 
     // the bytes from which an array's block is one whose memory may not be there.
     private const long LargeBlock = 1 << 24;
@@ -1451,7 +1450,7 @@ public abstract record class VBArrayValue : VBTypedValue
         var total = 1L;
         foreach (var dimension in dimensions)
         {
-            total = Math.Min(total * Math.Max(0L, (long)dimension.UpperBound - dimension.LowerBound + 1), int.MaxValue + 1L);
+            total = TimesLength(total, dimension.LowerBound, dimension.UpperBound);
         }
 
         return total <= Array.MaxLength
