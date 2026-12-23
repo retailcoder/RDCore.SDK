@@ -68,8 +68,8 @@ public static class IntrinsicVBTypes
     /// MS-VBAL §2.2: "an implementation-defined LongPtr type alias is also defined", a <c>Long</c> on a 32-bit implementation and a <c>LongLong</c> on a
     /// 64-bit one, so only an environment can resolve the name.
     /// <para>
-    /// An analyzer reads the bitness of the code from <see cref="RDCore.SDK.Semantics.ModuleSemanticModel.Is64Bit"/>. A caller that asks only what a name is in
-    /// every environment may give either: <c>LongPtr</c> is the one name it changes the answer for.
+    /// An analyzer reads the bitness of the code from <see cref="RDCore.SDK.Semantics.ModuleSemanticModel.Is64Bit"/>, and takes a host that does not say as a
+    /// 64-bit one. A caller that asks only what a name is in every environment may give either: <c>LongPtr</c> is the one name it changes the answer for.
     /// </para>
     /// </remarks>
     /// <param name="typeName">The name.</param>

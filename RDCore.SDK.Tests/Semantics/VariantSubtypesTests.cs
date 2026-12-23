@@ -21,8 +21,8 @@ public sealed class VariantSubtypesTests
     public void TheOrderTheCodeGivesTheSubtypesIn_DoesNotChangeThem()
     {
         // If c Then v = 1 Else v = "a", and the same with the branches swapped.
-        var written = VariantSubtypes.Of(["Integer", "String"], isComplete: true);
-        var swapped = VariantSubtypes.Of(["String", "Integer"], isComplete: true);
+        var written = VariantSubtypes.Of(["Integer", "String"], isComplete: true, is64Bit: null);
+        var swapped = VariantSubtypes.Of(["String", "Integer"], isComplete: true, is64Bit: null);
 
         Assert.AreEqual(written, swapped);
         Assert.AreEqual(written.GetHashCode(), swapped.GetHashCode());
@@ -30,7 +30,7 @@ public sealed class VariantSubtypesTests
 
     [TestMethod]
     public void ASubtypeGivenTwice_IsOneSubtype()
-        => CollectionAssert.AreEqual(new[] { "Integer" }, VariantSubtypes.Of(["Integer", "Integer"], isComplete: true).Subtypes.ToArray());
+        => CollectionAssert.AreEqual(new[] { "Integer" }, VariantSubtypes.Of(["Integer", "Integer"], isComplete: true, is64Bit: null).Subtypes.ToArray());
 
     [TestMethod]
     [DataRow("Integer", true, "Integer", DisplayName = "one known subtype")]
@@ -39,7 +39,7 @@ public sealed class VariantSubtypesTests
     [DataRow("Integer Empty", true, null, DisplayName = "a write on one path, the initial value on the other")]
     [DataRow("Integer", false, null, DisplayName = "a value whose subtype is not known also reaches it")]
     public void OnlySubtype(string subtypes, bool isComplete, string? only)
-        => Assert.AreEqual(only, VariantSubtypes.Of(subtypes.Split(' '), isComplete).OnlySubtype);
+        => Assert.AreEqual(only, VariantSubtypes.Of(subtypes.Split(' '), isComplete, is64Bit: null).OnlySubtype);
 
     public static IEnumerable<object?[]> DeclaredTypes() =>
     [
@@ -58,7 +58,7 @@ public sealed class VariantSubtypesTests
         var subtypes = VariantSubtypes.OfTypes(types);
 
         Assert.AreEqual((hasLongPtr, isComplete), (subtypes.HasLongPtr, subtypes.IsComplete));
-        CollectionAssert.AreEqual(VariantSubtypes.Of(types.OfType<VBType>().Select(type => type.Name), isComplete).Subtypes, subtypes.Subtypes);
+        CollectionAssert.AreEqual(VariantSubtypes.Of(types.OfType<VBType>().Select(type => type.Name), isComplete, is64Bit: null).Subtypes, subtypes.Subtypes);
     }
 
     // MS-VBAL §2.2: LongPtr is an alias of LongLong in a 64-bit environment, and of Long in a 32-bit one.
@@ -122,7 +122,7 @@ public sealed class VariantSubtypesTests
 
     [TestMethod]
     public void SubtypesThatAreComplete_AreNotTheSameAsTheSameSubtypesThatAreNot()
-        => Assert.AreNotEqual(VariantSubtypes.Of(["Long"], isComplete: true), VariantSubtypes.Of(["Long"], isComplete: false));
+        => Assert.AreNotEqual(VariantSubtypes.Of(["Long"], isComplete: true, is64Bit: null), VariantSubtypes.Of(["Long"], isComplete: false, is64Bit: null));
 
     [TestMethod]
     [DataRow("Integer", "Integer", DisplayName = "one subtype keeps its exact type")]
@@ -149,13 +149,13 @@ public sealed class VariantSubtypesTests
     [DataRow("Integer Empty", null, DisplayName = "the initial value on one path")]
     [DataRow("Null", null)]
     public void Resolve_GivesTheTypeADeclarationStates(string subtypes, string? resolved)
-        => Assert.AreEqual(resolved, VariantSubtypes.Of(subtypes.Split(' '), isComplete: true).Resolve());
+        => Assert.AreEqual(resolved, VariantSubtypes.Of(subtypes.Split(' '), isComplete: true, is64Bit: null).Resolve());
 
     [TestMethod]
     public void Resolve_GivesNoType_WhenAValueOfNoKnownSubtypeAlsoReachesIt()
-        => Assert.IsNull(VariantSubtypes.Of(["Integer"], isComplete: false).Resolve());
+        => Assert.IsNull(VariantSubtypes.Of(["Integer"], isComplete: false, is64Bit: null).Resolve());
 
     [TestMethod]
     public void Resolve_GivesNoType_WhenThereAreNoSubtypes()
-        => Assert.IsNull(VariantSubtypes.Of([], isComplete: true).Resolve());
+        => Assert.IsNull(VariantSubtypes.Of([], isComplete: true, is64Bit: null).Resolve());
 }
