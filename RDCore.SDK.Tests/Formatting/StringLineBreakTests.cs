@@ -32,6 +32,7 @@ public sealed class StringLineBreakTests
     [DataRow("x = \"abc|def\"", "x = \"abc\" & _|\"def\"")]
     [DataRow("x = \"abc|\"", "x = \"abc\" & _|\"\"", DisplayName = "right before the closing quote")]
     [DataRow("x = \"a|\"\"b\"", "x = \"a\" & _|\"\"\"b\"", DisplayName = "before a doubled quote")]
+    [DataRow("x = \"a\"|\"b\"", "x = \"a\"\"\" & _|\"b\"", DisplayName = "between the two of a doubled quote, after both")]
     [DataRow("Foo \"a|b\", \"c\" ' it's", "Foo \"a\" & _|\"b\", \"c\" ' it's", DisplayName = "what follows the literal goes with its end")]
     [DataRow("Private Const A = \"a|b\"", "Private Const A = \"a\" & _|\"b\"", DisplayName = "a constant's value is an expression")]
     public void ALiteralThatWasClosed_IsSplitInTwo(string typed, string expected)
@@ -43,6 +44,7 @@ public sealed class StringLineBreakTests
     [DataRow("Rem say \"a|b\"", DisplayName = "in a Rem comment")]
     [DataRow("[a\"b] = 1|", DisplayName = "after a name in brackets that has a quote")]
     [DataRow("x = \"abc _|", DisplayName = "a line that may be continued")]
+    [DataRow("x = \"a\"|\"b", DisplayName = "between the two of a doubled quote, in a string that is not closed")]
     [DataRow("#Const A = \"x|y\"", DisplayName = "in a directive")]
     [DataRow("Attribute VB_Description = \"x|y\"", DisplayName = "in an attribute")]
     [DataRow("Private Declare PtrSafe Sub A Lib \"x|y\" ()", DisplayName = "in the Lib of a Declare")]

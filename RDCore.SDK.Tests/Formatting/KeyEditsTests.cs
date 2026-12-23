@@ -142,6 +142,7 @@ public sealed class KeyEditsTests
     [DataRow("x = \"ab|cd\"", "x = \"ab\" & vbNewLine & _\n    \"|cd\"")]
     [DataRow("x = \"|\"", "x = \"\" & vbNewLine & _\n    \"|\"", DisplayName = "an empty string")]
     [DataRow("    Foo \"a|b\", c", "    Foo \"a\" & vbNewLine & _\n        \"|b\", c", DisplayName = "an argument, the second under the first")]
+    [DataRow("x = \"a\"|\"b\"", "x = \"a\"\"\" & vbNewLine & _\n    \"|b\"", DisplayName = "between the two of a doubled quote, after both")]
     public void CtrlEnterInAString_SplitsItWithANewLine(string typed, string expected)
     {
         Assert.AreEqual(expected + "\n", AfterCtrlEnter(typed + "\n"));
@@ -189,6 +190,16 @@ public sealed class KeyEditsTests
             Assert.AreEqual(written, AfterBackspace(AfterEnter(written, lineEnd)), "Enter");
             Assert.AreEqual(written, AfterBackspace(AfterCtrlEnter(written)), "Ctrl+Enter");
         }
+    }
+
+    // the caret is put back after the two quotes, which are one character of the text.
+    [TestMethod]
+    public void AStringSplitInADoubledQuote_IsJoinedAsItWas()
+    {
+        const string typed = "x = \"a\"|\"b\" & y\n";
+
+        Assert.AreEqual("x = \"a\"\"|b\" & y\n", AfterBackspace(AfterEnter(typed, "\n")), "Enter");
+        Assert.AreEqual("x = \"a\"\"|b\" & y\n", AfterBackspace(AfterCtrlEnter(typed)), "Ctrl+Enter");
     }
 
     [TestMethod]

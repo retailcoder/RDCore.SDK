@@ -330,6 +330,11 @@ public sealed class ModuleBlocksWorkTests
         CollectionAssert.AreEqual(new[] { "4:12-4:12 '\" & _'", "5:0-5:0 '        \"'" }, await EditsInP1Async(["    x = \"abc", "def\""], 0, Options));
     }
 
+    // the quote after the caret opens the second literal: it is written again with the indentation, so that the caret can be put in the literal.
+    [TestMethod]
+    public async Task ALineBreakInADoubledQuote_SplitsTheStringAfterIt()
+        => CollectionAssert.AreEqual(new[] { "4:10-4:10 '\"\" & _'", "5:0-5:1 '        \"'" }, await EditsInP1Async(["    x = \"a\"", "\"b\""], 0, Options));
+
     [TestMethod]
     public async Task WithFormatOnTypeOff_ALineBreakBringsNoEdit()
     {

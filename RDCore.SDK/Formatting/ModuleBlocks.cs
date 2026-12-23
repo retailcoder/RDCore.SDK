@@ -143,6 +143,10 @@ public static class ModuleBlocks
     /// is parsed again whole.
     /// </para>
     /// <para>
+    /// Between the two quotes of a doubled one, which are one character of the text, the literal is split after them: <c>"a""b"</c> is <c>"a""" &amp; _</c> and
+    /// <c>"b"</c>.
+    /// </para>
+    /// <para>
     /// A literal is not split in a directive, an <c>Attribute</c> line or a <c>Declare</c>, nor in a logical line of 25 lines, which takes no other
     /// continuation, nor when <see cref="CodeFormattingOptions.SplitStrings"/> is not set. One that is not closed, on a line that ends with <c> _</c>, does not
     /// get a quote. A <c>&amp;</c> binds less tightly than an arithmetic operator: a literal that is an operand of one is split without parentheses.
@@ -198,24 +202,26 @@ public static class ModuleBlocks
     }
 
     // the edits of the text with a string literal closed or split in it, as edits of the text without: what is written in the literal is an edit of its own at
-    // the end of the line the break ends, and the quote that starts the new line is written with the line's indentation, up to the caret.
+    // the end of the line the break ends, and the quote that starts the new line is written with the line's indentation: before the caret, or over the one after it,
+    // which opens the second literal when the break was between the two of a doubled quote.
     private static List<TextEdit> WithTheBreak(IReadOnlyList<TextEdit> edits, string[] lines, int line, int character, (string Ended, string Started) broken)
     {
         var end = lines[line - 1].Length;
         List<TextEdit> made = [.. edits.Where(edit => edit.Range.Start.Line < line && edit.Range.End.Character <= end),
             new TextEdit { Range = new Range(line - 1, end, line - 1, end), NewText = broken.Ended[end..] }];
-        if (broken.Started.Length == lines[line].Length)
+        if (broken.Ended.EndsWith('"'))
         {
             made.AddRange(edits.Where(edit => edit.Range.Start.Line >= line));
             return made;
         }
 
+        var added = broken.Started.Length - lines[line].Length;
         var started = edits.Where(edit => edit.Range.Start.Line == line).ToList();
         var indentation = started.Find(edit => edit.Range.End.Character <= character)?.NewText ?? lines[line][..character];
-        made.Add(new TextEdit { Range = new Range(line, 0, line, character), NewText = indentation + '"' });
+        made.Add(new TextEdit { Range = new Range(line, 0, line, character + 1 - added), NewText = indentation + '"' });
         made.AddRange(started.Where(edit => edit.Range.Start.Character > character).Select(edit => new TextEdit
         {
-            Range = new Range(line, edit.Range.Start.Character - 1, line, edit.Range.End.Character - 1),
+            Range = new Range(line, edit.Range.Start.Character - added, line, edit.Range.End.Character - added),
             NewText = edit.NewText,
         }));
         made.AddRange(edits.Where(edit => edit.Range.Start.Line > line));

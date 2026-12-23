@@ -29,7 +29,8 @@ internal static partial class StringLineBreak
     /// A literal is split when what is after the caret closes it. It is left as the break cut it in a directive, an <c>Attribute</c> line or a <c>Declare</c>,
     /// where a literal is not an expression, and where the logical line has no room for one more continuation. When nothing after the caret closes it, the
     /// literal gets its closing quote where the break ends the line, and what is after the caret is not changed; unless the line ends with <c> _</c>,
-    /// which may be the text of the literal or a continuation.
+    /// which may be the text of the literal or a continuation. Between the two quotes of a doubled one, a literal is split after both: the first
+    /// is doubled again, and the second opens the second literal.
     /// </remarks>
     /// <param name="lines">The lines of the text, the break in it.</param>
     /// <param name="line">The index of the line the break starts, 1 or more.</param>
@@ -43,6 +44,11 @@ internal static partial class StringLineBreak
         string[] unbroken = [.. lines[..(line - 1)], ended + after, .. lines[(line + 1)..]];
         var scan = LineScan.Around(unbroken, line - 1);
         var at = scan.OffsetOf(line - 1, ended.Length);
+        if (scan.IsInDoubledQuote(at))
+        {
+            return splits && scan.ClosingQuoteFrom(at + 1) is not null && CanSplit(unbroken, scan) ? (ended + Quote + Continued, lines[line]) : null;
+        }
+
         if (scan.PlaceAt(at) != LinePlace.StringLiteral)
         {
             return null;
@@ -68,15 +74,22 @@ internal static partial class StringLineBreak
     {
         var scan = LineScan.Around(lines, caret.Line);
         var at = scan.OffsetOf(caret.Line, caret.Character);
+        var doubled = scan.IsInDoubledQuote(at) ? 1 : 0;
+        at += doubled;
         if (scan.PlaceAt(at) != LinePlace.StringLiteral || scan.ClosingQuoteFrom(at) is null || !CanSplit(lines, scan))
         {
             return null;
         }
 
         var text = lines[caret.Line];
-        string[] statement = [.. lines[scan.First..caret.Line], text[..caret.Character] + ContinuedAfterNewLine];
-        var indentation = ModuleIndenter.ContinuationIndentation(statement, Quote + text[caret.Character..], options);
-        return new RefactorTextEdit { Range = new SourceRange(caret, caret), NewText = ContinuedAfterNewLine + lineEnd + indentation + Quote };
+        var ending = (doubled > 0 ? Quote : string.Empty) + ContinuedAfterNewLine;
+        string[] statement = [.. lines[scan.First..caret.Line], text[..caret.Character] + ending];
+        var indentation = ModuleIndenter.ContinuationIndentation(statement, Quote + text[(caret.Character + doubled)..], options);
+        return new RefactorTextEdit
+        {
+            Range = new SourceRange(caret, caret with { Character = caret.Character + doubled }),
+            NewText = ending + lineEnd + indentation + Quote,
+        };
     }
 
     /// <summary>
