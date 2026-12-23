@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.IO.Abstractions;
 using Microsoft.Extensions.Configuration;
 using RDCore.SDK.Runtime;
 
@@ -65,29 +66,69 @@ public record class SdkExecutionPolicyOptions
     public SdkExecutionRuleOptions FileIO { get; set; } = new();
 
     /// <summary>
-    /// The execution policy a platform settings file says, read the way the platform reads its own: for a host that runs a program under the policy of the
-    /// platform it is deployed with.
+    /// The execution policy a platform settings file says, for a host that runs a program under the policy of the platform it is deployed with. A file that
+    /// says it in a way that cannot be used is refused, so that no part of it is dropped with nothing said.
     /// </summary>
     /// <remarks>
-    /// A file that is not there gives a policy that allows everything (<see cref="ExecutionPolicy.Default"/>). So does a file that cannot be read, such as one
-    /// that is not valid JSON, and nothing in <paramref name="issues"/> says so: a caller that needs to know checks the file itself. The file is read when this
-    /// is called, and a later change to it has no effect on the policy.
+    /// <para>
+    /// A file that is not there (the file or one of its folders is not found), and one with neither a policy nor a switch turned off, give a policy that
+    /// allows everything (<see cref="ExecutionPolicy.Default"/>). The policy is the <c>Configuration:Environment:ExecutionPolicy</c> section, with
+    /// <c>Configuration:Environment:AllowDllImports</c> and <c>AllowAutomation</c> applied (<see cref="ExecutionPolicy.Allowing"/>). The other
+    /// settings of the file are not read. The file is read when this is called, and a later change to it has no effect on the policy.
+    /// </para>
+    /// <para>
+    /// These are refused: a file that is there and cannot be opened or read (the caller may lack the permission), or is not valid JSON, or does not
+    /// hold a JSON object; a setting written twice; a section or a list written as something else, <see langword="null"/> included; a key of the policy
+    /// that is not one of its settings (an unknown field of a rule of a library or member is reported in <paramref name="issues"/> instead); a mode, an
+    /// audit level or a switch that is not one of its names, a number included; <c>ExecutionPolicy</c>, <c>AllowDllImports</c> or
+    /// <c>AllowAutomation</c> anywhere in the file but at its own path, a name written with a <c>.</c> included; and a category or a field of a rule
+    /// written beside the policy or above it, where it is not a setting of the platform.
+    /// </para>
     /// </remarks>
     /// <param name="settingsPath">The full path of the file (<see cref="Platform.IPlatformEnvironment.SettingsPath"/>). A relative path is resolved from the
     /// application's base folder.</param>
-    /// <param name="issues">What is wrong with the rules of the file (<see cref="ToPolicy(out IReadOnlyList{ExecutionPolicyIssue})"/>). Empty when nothing is
-    /// wrong, and when the file is not there or cannot be read.</param>
+    /// <param name="issues">What is wrong with the rules of libraries and members of the file, which the policy does without
+    /// (<see cref="ToPolicy(out IReadOnlyList{ExecutionPolicyIssue})"/>), then each unknown field of a rule that also writes <c>Mode</c>, <c>Audit</c> or
+    /// <c>Rules</c>. Empty when nothing is wrong, and when the file is not there.</param>
     /// <returns>The policy.</returns>
     /// <exception cref="ArgumentException"><paramref name="settingsPath"/> is empty.</exception>
-    /// <exception cref="InvalidOperationException">A setting of the file has a value that is not of its type, such as a <c>Mode</c> that is not an
-    /// <see cref="ExecutionPolicyMode"/>.</exception>
+    /// <exception cref="InvalidDataException">The file cannot be used. The message names the file, and the setting and value where there is one.</exception>
     public static ExecutionPolicy ReadFrom(string settingsPath, out IReadOnlyList<ExecutionPolicyIssue> issues)
+        => ReadFromFile(settingsPath, new FileSystem(), out issues);
+
+    internal static ExecutionPolicy ReadFromFile(string settingsPath, IFileSystem fileSystem, out IReadOnlyList<ExecutionPolicyIssue> issues)
     {
         ArgumentException.ThrowIfNullOrEmpty(settingsPath);
-        var bound = new SdkAppOptions();
-        new ConfigurationBuilder().AddPlatformSettings(settingsPath, SettingsSchema.Platform).Build()
-            .GetSection(SettingsSchema.Root).Bind(bound);
-        return bound.Environment.ExecutionPolicy.ToPolicy(out issues);
+        var path = fileSystem.Path.IsPathRooted(settingsPath) ? settingsPath : fileSystem.Path.Combine(AppContext.BaseDirectory, settingsPath);
+        // opened and not asked about first: File.Exists is false for a file in a folder that may not be read, too.
+        byte[] content;
+        try
+        {
+            content = fileSystem.File.ReadAllBytes(path);
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            issues = [];
+            return ExecutionPolicy.Default;
+        }
+        catch (Exception exception)
+        {
+            throw new InvalidDataException(string.Format(Exceptions.SettingsFile_CannotOpen, path), exception);
+        }
+
+        using var document = PlatformSettingsFile.Parse(path, content);
+        var unknownFields = ExecutionPolicyFileCheck.Check(path, document.RootElement);
+
+        // bound from the bytes that were checked.
+        var environment = new ConfigurationBuilder().AddJsonStream(new MemoryStream(content, writable: false)).Build()
+            .GetSection($"{SettingsSchema.Root}:Environment");
+        var options = new SdkExecutionPolicyOptions();
+        environment.GetSection(nameof(SdkEnvironmentOptions.ExecutionPolicy)).Bind(options);
+        var policy = options.ToPolicy(out var rules).Allowing(
+            environment.GetValue(nameof(SdkEnvironmentOptions.AllowDllImports), true),
+            environment.GetValue(nameof(SdkEnvironmentOptions.AllowAutomation), true));
+        issues = [.. rules, .. unknownFields];
+        return policy;
     }
 
     /// <summary>

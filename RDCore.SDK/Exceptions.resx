@@ -255,11 +255,35 @@
   <data name="ClientCapability_NotAdvertised" xml:space="preserve">
     <value>The client did not advertise the &apos;{0}&apos; platform capability.</value>
   </data>
+  <data name="PolicyFile_FieldWrongLevel" xml:space="preserve">
+    <value>{0}: &apos;{1}&apos; is at the wrong level. Write it in a category of {2}.</value>
+  </data>
+  <data name="PolicyFile_NotAList" xml:space="preserve">
+    <value>{0}: &apos;{1}&apos; can&apos;t be {2}. It takes a list of names in square brackets.</value>
+  </data>
+  <data name="PolicyFile_NotAnObject" xml:space="preserve">
+    <value>{0}: &apos;{1}&apos; can&apos;t be {2}. It takes an object in braces.</value>
+  </data>
+  <data name="PolicyFile_UnknownKey" xml:space="preserve">
+    <value>{0}: &apos;{1}&apos; is not a setting of the execution policy. Check the spelling, or whether the file is meant for a newer version of RDCore.</value>
+  </data>
+  <data name="PolicyFile_UnknownValue" xml:space="preserve">
+    <value>{0}: &apos;{1}&apos; can&apos;t be {2}. Write one of: {3}.</value>
+  </data>
+  <data name="PolicyFile_WrongLevel" xml:space="preserve">
+    <value>{0}: &apos;{1}&apos; is at the wrong level. Write it at {2}.</value>
+  </data>
   <data name="SettingsFile_CannotOpen" xml:space="preserve">
     <value>{0}: this file can&apos;t be opened. Check its permissions, and that no other program holds it.</value>
   </data>
   <data name="SettingsFile_NotAllowed" xml:space="preserve">
     <value>{0}: you don&apos;t have permission to read this file.</value>
+  </data>
+  <data name="SettingsFile_DuplicateKey" xml:space="preserve">
+    <value>{0}: &apos;{1}&apos; is written twice. Keep one.</value>
+  </data>
+  <data name="SettingsFile_NotAnObject" xml:space="preserve">
+    <value>{0}: this file has to hold an object in braces.</value>
   </data>
   <data name="SettingsFile_NotJson" xml:space="preserve">
     <value>{0}: this file is not valid JSON. Look for a missing or extra comma, quote or bracket.</value>

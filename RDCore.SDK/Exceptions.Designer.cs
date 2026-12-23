@@ -439,6 +439,60 @@ namespace RDCore.SDK {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to {0}: &apos;{1}&apos; is at the wrong level. Write it in a category of {2}..
+        /// </summary>
+        internal static string PolicyFile_FieldWrongLevel {
+            get {
+                return ResourceManager.GetString("PolicyFile_FieldWrongLevel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: &apos;{1}&apos; can&apos;t be {2}. It takes a list of names in square brackets..
+        /// </summary>
+        internal static string PolicyFile_NotAList {
+            get {
+                return ResourceManager.GetString("PolicyFile_NotAList", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: &apos;{1}&apos; can&apos;t be {2}. It takes an object in braces..
+        /// </summary>
+        internal static string PolicyFile_NotAnObject {
+            get {
+                return ResourceManager.GetString("PolicyFile_NotAnObject", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: &apos;{1}&apos; is not a setting of the execution policy. Check the spelling, or whether the file is meant for a newer version of RDCore..
+        /// </summary>
+        internal static string PolicyFile_UnknownKey {
+            get {
+                return ResourceManager.GetString("PolicyFile_UnknownKey", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: &apos;{1}&apos; can&apos;t be {2}. Write one of: {3}..
+        /// </summary>
+        internal static string PolicyFile_UnknownValue {
+            get {
+                return ResourceManager.GetString("PolicyFile_UnknownValue", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: &apos;{1}&apos; is at the wrong level. Write it at {2}..
+        /// </summary>
+        internal static string PolicyFile_WrongLevel {
+            get {
+                return ResourceManager.GetString("PolicyFile_WrongLevel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to {0}: this file can&apos;t be opened. Check its permissions, and that no other program holds it..
         /// </summary>
         internal static string SettingsFile_CannotOpen {
@@ -453,6 +507,24 @@ namespace RDCore.SDK {
         internal static string SettingsFile_NotAllowed {
             get {
                 return ResourceManager.GetString("SettingsFile_NotAllowed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: &apos;{1}&apos; is written twice. Keep one..
+        /// </summary>
+        internal static string SettingsFile_DuplicateKey {
+            get {
+                return ResourceManager.GetString("SettingsFile_DuplicateKey", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: this file has to hold an object in braces..
+        /// </summary>
+        internal static string SettingsFile_NotAnObject {
+            get {
+                return ResourceManager.GetString("SettingsFile_NotAnObject", resourceCulture);
             }
         }
         
