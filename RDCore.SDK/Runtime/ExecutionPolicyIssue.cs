@@ -27,6 +27,9 @@ internal enum ExecutionPolicyIssueKind
 
     // a trusted library whose rule makes none of its calls (Block or Halt): the grant is kept, and never used.
     TrustNeverUsed,
+
+    // a rule has a field that is neither Mode nor Audit, beside one that is: the field is ignored.
+    UnknownField,
 }
 
 /// <summary>
@@ -35,8 +38,9 @@ internal enum ExecutionPolicyIssueKind
 public sealed class ExecutionPolicyIssue
 {
     internal ExecutionPolicyIssue(string category, string key, ExecutionPolicyIssueKind kind, ExecutionRule? rule = null, ExecutionRule? parent = null,
-        string? parentKey = null, string? sameAs = null, string? list = null)
+        string? parentKey = null, string? sameAs = null, string? list = null, string? field = null)
     {
+        Field = field;
         Category = category;
         Key = key;
         Kind = kind;
@@ -69,6 +73,9 @@ public sealed class ExecutionPolicyIssue
     // for a key of a list of grants (TrustedLibraries, UntrustedFunctions): the list's name; null for a rule.
     internal string? List { get; }
 
+    // for UnknownField: the field's name.
+    internal string? Field { get; }
+
     /// <summary>
     /// The issue as one line of a log, in English: the warning a component logs, and a built program writes to its error output.
     /// </summary>
@@ -94,6 +101,8 @@ public sealed class ExecutionPolicyIssue
             (ExecutionPolicyIssueKind.NothingSet, _)
                 => $"execution policy: the rule '{Key}' of {Category} sets neither Mode nor Audit: it is ignored, and the rule it is under applies. "
                 + "A field may be misspelt, or a ':' in the key split it (a key cannot hold a drive-letter path)",
+            (ExecutionPolicyIssueKind.UnknownField, _)
+                => $"execution policy: '{Field}' of the rule '{Key}' of {Category} is neither Mode nor Audit: it is ignored",
             _ => $"execution policy: the rule '{Key}' of {Category} has rules of its own, which are ignored: rules go one level under a category",
         };
 

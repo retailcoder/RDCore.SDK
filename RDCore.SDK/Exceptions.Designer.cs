@@ -439,6 +439,96 @@ namespace RDCore.SDK {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to {0}: &apos;{1}&apos; can&apos;t be {2}. It takes a list of names in square brackets..
+        /// </summary>
+        internal static string PolicyFile_NotAList {
+            get {
+                return ResourceManager.GetString("PolicyFile_NotAList", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: &apos;{1}&apos; can&apos;t be {2}. It takes an object in braces..
+        /// </summary>
+        internal static string PolicyFile_NotAnObject {
+            get {
+                return ResourceManager.GetString("PolicyFile_NotAnObject", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: &apos;{1}&apos; is not a setting of the execution policy. Check the spelling..
+        /// </summary>
+        internal static string PolicyFile_UnknownKey {
+            get {
+                return ResourceManager.GetString("PolicyFile_UnknownKey", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: &apos;{1}&apos; can&apos;t be {2}. Write one of: {3}..
+        /// </summary>
+        internal static string PolicyFile_UnknownValue {
+            get {
+                return ResourceManager.GetString("PolicyFile_UnknownValue", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: &apos;{1}&apos; is at the wrong level. The execution policy goes in Configuration:Environment:ExecutionPolicy..
+        /// </summary>
+        internal static string PolicyFile_WrongLevel {
+            get {
+                return ResourceManager.GetString("PolicyFile_WrongLevel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: this file can&apos;t be opened. Check its permissions, and that no other program holds it..
+        /// </summary>
+        internal static string SettingsFile_CannotOpen {
+            get {
+                return ResourceManager.GetString("SettingsFile_CannotOpen", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: &apos;{1}&apos; is written twice. Keep one..
+        /// </summary>
+        internal static string SettingsFile_DuplicateKey {
+            get {
+                return ResourceManager.GetString("SettingsFile_DuplicateKey", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: this file has to hold an object in braces..
+        /// </summary>
+        internal static string SettingsFile_NotAnObject {
+            get {
+                return ResourceManager.GetString("SettingsFile_NotAnObject", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: this file is not valid JSON. Look for a missing or extra comma, quote or bracket..
+        /// </summary>
+        internal static string SettingsFile_NotJson {
+            get {
+                return ResourceManager.GetString("SettingsFile_NotJson", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}, line {1}: this file is not valid JSON. Look for a missing or extra comma, quote or bracket..
+        /// </summary>
+        internal static string SettingsFile_NotJsonAtLine {
+            get {
+                return ResourceManager.GetString("SettingsFile_NotJsonAtLine", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The platform root is not given: start the process with --platform-root &lt;path&gt;, or set the RDCORE_PLATFORM_ROOT environment variable to the platform&apos;s folder..
         /// </summary>
         internal static string PlatformRootNotGivenException_Message {

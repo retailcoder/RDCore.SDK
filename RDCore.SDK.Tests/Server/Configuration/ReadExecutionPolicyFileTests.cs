@@ -74,15 +74,6 @@ public sealed class ReadExecutionPolicyFileTests
     }
 
     [TestMethod]
-    public void AFileThatIsNotJson_IsIgnoredAsThePlatformIgnoresIt()
-    {
-        File.WriteAllText(File_, "{ \"Configuration\": { not json");
-
-        var policy = SdkExecutionPolicyOptions.ReadFrom(File_, out var issues);
-
-        Assert.IsEmpty(issues);
-        Assert.AreEqual(ExecutionPolicyMode.Allow, policy.ProcessLaunch.Mode);
-    }
 
     [TestMethod]
     public void APathThatIsEmpty_Throws() =>

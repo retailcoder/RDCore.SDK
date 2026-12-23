@@ -255,4 +255,34 @@
   <data name="ClientCapability_NotAdvertised" xml:space="preserve">
     <value>Le client n&apos;a pas annoncé la capacité de plateforme « {0} ».</value>
   </data>
+  <data name="PolicyFile_NotAList" xml:space="preserve">
+    <value>{0} : « {1} » ne peut pas valoir {2}. Il faut une liste de noms entre crochets.</value>
+  </data>
+  <data name="PolicyFile_NotAnObject" xml:space="preserve">
+    <value>{0} : « {1} » ne peut pas valoir {2}. Il faut un objet entre accolades.</value>
+  </data>
+  <data name="PolicyFile_UnknownKey" xml:space="preserve">
+    <value>{0} : « {1} » n&apos;est pas un paramètre de la politique d&apos;exécution. Vérifiez l&apos;orthographe.</value>
+  </data>
+  <data name="PolicyFile_UnknownValue" xml:space="preserve">
+    <value>{0} : « {1} » ne peut pas valoir {2}. Écrivez l&apos;une de ces valeurs : {3}.</value>
+  </data>
+  <data name="PolicyFile_WrongLevel" xml:space="preserve">
+    <value>{0} : « {1} » n&apos;est pas au bon niveau. La politique d&apos;exécution va dans Configuration:Environment:ExecutionPolicy.</value>
+  </data>
+  <data name="SettingsFile_CannotOpen" xml:space="preserve">
+    <value>{0} : impossible d&apos;ouvrir ce fichier. Vérifiez ses permissions et qu&apos;aucun autre programme ne le retient.</value>
+  </data>
+  <data name="SettingsFile_DuplicateKey" xml:space="preserve">
+    <value>{0} : « {1} » est écrit deux fois. Gardez-en un seul.</value>
+  </data>
+  <data name="SettingsFile_NotAnObject" xml:space="preserve">
+    <value>{0} : ce fichier doit contenir un objet entre accolades.</value>
+  </data>
+  <data name="SettingsFile_NotJson" xml:space="preserve">
+    <value>{0} : ce fichier n&apos;est pas un JSON valide. Cherchez une virgule, un guillemet ou une accolade en trop ou manquants.</value>
+  </data>
+  <data name="SettingsFile_NotJsonAtLine" xml:space="preserve">
+    <value>{0}, ligne {1} : ce fichier n&apos;est pas un JSON valide. Cherchez une virgule, un guillemet ou une accolade en trop ou manquants.</value>
+  </data>
 </root>
