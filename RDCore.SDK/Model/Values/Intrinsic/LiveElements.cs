@@ -19,7 +19,7 @@ namespace RDCore.SDK.Model.Values.Intrinsic;
 /// </para>
 /// <para>
 /// There can be more elements than an ordinary array holds (<see cref="VBArrayValue.MaximumLengthOf(VBType)"/>), and more bytes of them than an
-/// <see cref="int"/> counts. A reset of the array writes them in several calls of <see cref="TryWriteBytes"/>.
+/// <see cref="int"/> counts. A reset of elements of a fixed-width type writes at most 64 KB of them in one call of <see cref="TryWriteBytes"/>.
 /// </para>
 /// </remarks>
 internal abstract class LiveElements

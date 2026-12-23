@@ -200,7 +200,7 @@ public abstract record class VBArrayValue : VBTypedValue
         return copy;
     }
 
-    // a number of elements an array of this one's element type holds itself: one read elsewhere, which can be any, is no memory for more.
+    // length, when an array of this one's element type holds that many elements itself. A number read elsewhere can be any: more is memory that is not there.
     private int HeldLength(int length) => length <= MaximumLengthOf(ItemType)
         ? length
         : throw new InsufficientMemoryException($"An array of {length} elements of this type cannot be made.");
@@ -1016,6 +1016,8 @@ public abstract record class VBArrayValue : VBTypedValue
     /// <param name="source">The array the <c>ReDim Preserve</c> resizes.</param>
     /// <returns><see langword="false"/> when <paramref name="source"/> has another element type, another rank, or other bounds than the last upper one:
     /// nothing is kept.</returns>
+    /// <exception cref="InsufficientMemoryException">The elements of <paramref name="source"/> are elsewhere, and more than an array of the element type holds
+    /// (<see cref="MaximumLengthOf(VBType)"/>) would have to be held: by this array, or, for records, by the copy of <paramref name="source"/>.</exception>
     public bool TryPreserveFrom(VBArrayValue source)
     {
         if (!Equals(ItemType, source.ItemType) || Rank != source.Rank || Rank == 0
