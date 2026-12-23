@@ -33,8 +33,9 @@ public sealed record class VariantSubtypes(ImmutableArray<string> Subtypes, bool
     /// <param name="subtypes">The names of the subtypes of the values the code gives, in any order and with repeats.</param>
     /// <param name="isComplete">Whether every value the code gives has a known subtype.</param>
     /// <param name="is64Bit">
-    /// Whether the environment the code is analyzed for is 64-bit (<see cref="ModuleSemanticModel.Is64Bit"/>), which says what <c>LongPtr</c> is an alias of;
-    /// <see langword="null"/> when not known, and each name is then a subtype.
+    /// Whether the environment the code is analyzed for is 64-bit (<see cref="ModuleSemanticModel.Is64Bit"/>), which says what <c>LongPtr</c> is an alias of.
+    /// Pass it whenever it is known. With <see langword="null"/>, the default, <c>LongPtr</c> and <c>LongLong</c> or <c>Long</c> stay two subtypes, so a
+    /// variable given both has no <see cref="OnlySubtype"/>, and <see cref="Is64Bit"/> is <see langword="null"/>.
     /// </param>
     /// <returns>The subtypes.</returns>
     public static VariantSubtypes Of(IEnumerable<string> subtypes, bool isComplete, bool? is64Bit = null)
@@ -51,8 +52,8 @@ public sealed record class VariantSubtypes(ImmutableArray<string> Subtypes, bool
 
     /// <summary>
     /// When <c>LongPtr</c> is one of the <see cref="Subtypes"/>, whether it is the <c>LongLong</c> of a 64-bit environment, as opposed to the <c>Long</c> of a
-    /// 32-bit one (<strong>MS-VBAL §2.2</strong>). <see langword="null"/> when it is not one of them, and when the host does not say: <see cref="Resolve"/>
-    /// then takes it as a <c>LongLong</c>.
+    /// 32-bit one (<strong>MS-VBAL §2.2</strong>). <see langword="null"/> when it is not one of them, and when the bitness is not known (the host does not say,
+    /// or <see cref="Of"/> was not given it): <see cref="Resolve"/> then takes it as a <c>LongLong</c>.
     /// </summary>
     public bool? Is64Bit { get; init; }
 
@@ -69,7 +70,7 @@ public sealed record class VariantSubtypes(ImmutableArray<string> Subtypes, bool
 
     /// <summary>
     /// The subtypes of values of the specified declared types (<see cref="Of"/>), complete when each value has one, with whether one of them is
-    /// <c>LongPtr</c> (<see cref="HasLongPtr"/>).
+    /// <c>LongPtr</c> (<see cref="HasLongPtr"/>). The bitness <see cref="Of"/> takes is that of the <c>LongPtr</c> types among them.
     /// </summary>
     /// <param name="types">
     /// The declared type of each value the code gives, in any order and with repeats; <see langword="null"/> for a value whose subtype is not known.

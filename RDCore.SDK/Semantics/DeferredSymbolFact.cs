@@ -48,7 +48,7 @@ public sealed record class DeferredUseFact(DeferredUseKind Kind, SourceLocation 
     public ImmutableArray<string> ArgumentTypes { get; init; } = [];
 
     /// <summary>
-    /// For each argument that <see cref="ArgumentTypes"/> names the type of, in the same order, its declared type with what an array's elements are and
+    /// The declared type of each argument, one for each entry of <see cref="ArgumentTypes"/> and in the same order, with what an array's elements are and
     /// whether it is <c>LongPtr</c> (<see cref="DeclaredTypeFact"/>). Empty where <see cref="ArgumentTypes"/> is; <see langword="null"/> when the host does
     /// not say.
     /// </summary>
