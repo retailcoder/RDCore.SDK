@@ -280,9 +280,9 @@
     <value>{0} : ce fichier doit contenir un objet entre accolades.</value>
   </data>
   <data name="SettingsFile_NotJson" xml:space="preserve">
-    <value>{0} : ce fichier n&apos;est pas un JSON valide. Cherchez une virgule, un guillemet ou une accolade en trop ou manquants.</value>
+    <value>{0} : ce fichier n&apos;est pas un JSON valide. Cherchez une virgule, un guillemet, une accolade ou un crochet en trop ou manquants.</value>
   </data>
   <data name="SettingsFile_NotJsonAtLine" xml:space="preserve">
-    <value>{0}, ligne {1} : ce fichier n&apos;est pas un JSON valide. Cherchez une virgule, un guillemet ou une accolade en trop ou manquants.</value>
+    <value>{0}, ligne {1} : ce fichier n&apos;est pas un JSON valide. Cherchez une virgule, un guillemet, une accolade ou un crochet en trop ou manquants.</value>
   </data>
 </root>
