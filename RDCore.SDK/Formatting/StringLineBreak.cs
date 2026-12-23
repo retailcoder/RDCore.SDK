@@ -24,12 +24,12 @@ internal static partial class StringLineBreak
     /// </summary>
     /// <remarks>
     /// A literal is split when what is after the caret closes it. It is left as the break cut it in a directive, an <c>Attribute</c> line or a <c>Declare</c>,
-    /// where a literal is no expression, and where the logical line has no room for one more continuation. When nothing after the caret closes it, the literal
+    /// where a literal is not an expression, and where the logical line has no room for one more continuation. When nothing after the caret closes it, the literal
     /// gets its closing quote where the break ends the line, and what is after the caret is not changed; unless the line ends with <c> _</c>, which may be
     /// the text of the literal or a continuation.
     /// </remarks>
     /// <param name="lines">The lines of the text, the break in it.</param>
-    /// <param name="line">The line the break starts, from 1.</param>
+    /// <param name="line">The index of the line the break starts, 1 or more.</param>
     /// <param name="caret">Where the text that was after the caret starts on that line: what is before it is the indentation an editor gave the line.</param>
     /// <returns>The line the break ends and the line it starts; <see langword="null"/> when both stay as they are.</returns>
     public static (string Ended, string Started)? Break(string[] lines, int line, int caret)
@@ -106,7 +106,7 @@ internal static partial class StringLineBreak
         return false;
     }
 
-    // the lines whose string literals are no expressions: a directive, an Attribute, and a Declare with its Lib and its Alias.
+    // the lines whose string literals are not expressions: a directive, an Attribute, and a Declare with its Lib and its Alias.
     [GeneratedRegex(@"^[ \t]*(?:#|Attribute[ \t]|(?:(?:Public|Private)[ \t]+)?Declare[ \t])", RegexOptions.IgnoreCase)]
     private static partial Regex TakesNoExpression();
 
