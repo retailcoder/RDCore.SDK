@@ -122,8 +122,8 @@ public static class ModuleNodeExtensions
         => module.Children.OfType<ModuleOptionDirectiveNode>().Where(directive => !directive.IsExcluded);
 
     /// <summary>
-    /// Whether the module declares <c>Option Private Module</c> (<strong>MS-VBAL §5.2.1.4</strong>); <see langword="false"/> when it does not. A directive that is
-    /// <see cref="DirectiveNode.IsExcluded"/> declares nothing.
+    /// Whether the module declares <c>Option Private Module</c> (<strong>MS-VBAL §5.2.1.4</strong>); <see langword="false"/> when it does not. A
+    /// directive that is <see cref="DirectiveNode.IsExcluded"/> declares nothing.
     /// </summary>
     /// <param name="module">The module.</param>
     public static bool HasOptionPrivateModule(this ModuleNode module)
