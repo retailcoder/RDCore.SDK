@@ -62,7 +62,8 @@ public sealed class ExecutionPolicyFileRefusalTests
         DisplayName = "a category beside the policy")]
     [DataRow("""{ "Configuration": { "Environment": { "AllowDllImports": "no" } } }""", "Environment:AllowDllImports", DisplayName = "an unreadable switch")]
     [DataRow("""{ "Configuration": [] }""", "Configuration", DisplayName = "a list for Configuration")]
-    [DataRow("""{ "Configuration:Environment:ExecutionPolicy:Network:Mode": "Block", "configuration": { "Environment": { "ExecutionPolicy": { "Network": { "Mode": "Allow" } } } } }""",
+    [DataRow("""{ "Configuration:Environment:ExecutionPolicy:Network:Mode": "Block", """
+        + """ "configuration": { "Environment": { "ExecutionPolicy": { "Network": { "Mode": "Allow" } } } } }""",
         "Network:Mode", DisplayName = "a setting written twice")]
     public void AFileThatCannotBeUsed_IsRefused_NamingTheSetting(string content, string setting) =>
         Assert.Contains(setting, Refusal(content), StringComparison.OrdinalIgnoreCase);
