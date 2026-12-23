@@ -109,7 +109,8 @@ public sealed class LibrarySymbolReader(Uri workspaceRoot, bool is64Bit)
                 symbols.AddRange(((VBEnumType)symbol.ResolvedType).Members.Select(member => Ranked(member.With(SymbolProperties.Library, library.Name))));
             }
 
-            foreach (var description in library.Classes.Where(description => !IsApplicationModule(library, description)))
+            // the first class of a name is the one read, so the default interface that only another of the name has is declared by nothing.
+            foreach (var description in library.Classes.Where(description => !IsApplicationModule(library, description)).DistinctBy(description => description.Name, StringComparer.OrdinalIgnoreCase))
             {
                 foreach (var name in new[] { description.Name, description.DefaultInterface }.OfType<string>())
                 {

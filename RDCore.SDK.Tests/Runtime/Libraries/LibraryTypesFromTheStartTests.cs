@@ -196,6 +196,29 @@ public sealed class LibraryTypesFromTheStartTests
         Assert.AreSame(TypeOf(symbols, name), ReturnOf(ClassOf(symbols, "User"), "Use"));
     }
 
+    // of a class listed twice, the first is the one read: what only the second has as its default interface is no class of the library, whichever case the
+    // second is written in.
+    [TestMethod]
+    [DataRow("Twice")]
+    [DataRow("TWICE")]
+    public void TheDefaultInterfaceOfTheSecondClassOfAName_IsUnresolved(string second)
+    {
+        var library = new LibraryDescription
+        {
+            Name = "L",
+            Classes =
+            [
+                new ClassDescription { Name = "Twice" },
+                new ClassDescription { Name = second, DefaultInterface = "ISecond" },
+                new ClassDescription { Name = "User", Members = [new MemberDescription { Name = "Use", Type = "ISecond" }] },
+            ],
+        };
+
+        var symbols = new LibrarySymbolReader(Root, true).Read([library]);
+
+        Assert.IsInstanceOfType<VBUnresolvedType>(ReturnOf(ClassOf(symbols, "User"), "Use"));
+    }
+
     // Visual Basic's Global is a standard module of its library: Screen is a name of the project, and Global names no type.
     [TestMethod]
     public void TheApplicationObjectOfVisualBasic_IsAModule_AndNoType()
