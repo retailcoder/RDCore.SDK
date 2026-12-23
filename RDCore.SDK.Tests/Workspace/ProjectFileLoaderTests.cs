@@ -265,6 +265,22 @@ public sealed class ProjectFileLoaderTests
         CollectionAssert.AreEqual(new[] { "a" }, project.ProjectInfo.Folders);
     }
 
+    private static string Designed(string rootClass, string name) => $"VERSION 5.00\r\nBegin {rootClass} {name} \r\nEnd\r\n{Named(name)}";
+
+    // as the VBE adds the reference when a UserForm is inserted; a Visual Basic 6 form has no use of it.
+    [TestMethod]
+    [DataRow("{C62A69F0-16DC-11CE-9E98-00AA00574A4F}", "MSForms", DisplayName = "UserForms")]
+    [DataRow("VB.Form", "", DisplayName = "Visual Basic 6 forms")]
+    public async Task LoadOrSynthesizeAsync_AFolderWithUserForms_ReferencesMSFormsOnce(string rootClass, string expected)
+    {
+        var fs = FolderWith(("Main.bas", Named("Main")), ("Fleet.frm", Designed(rootClass, "Fleet")), ("Views/Grid.frm", Designed(rootClass, "Grid")));
+
+        var project = await Loader(fs).LoadOrSynthesizeAsync(Root, SupportedLanguages.RDVBA);
+
+        Assert.HasCount(3, project.ProjectInfo.Modules);
+        Assert.AreEqual(expected, string.Join(", ", project.ProjectInfo.References.Select(reference => reference.Name)));
+    }
+
     // two names that differ by an accented letter are two modules, in the environment's code page as in UTF-8: read as UTF-8, the bytes of both letters in
     // the code page would be one replacement character.
     [TestMethod]

@@ -1,4 +1,5 @@
 using RDCore.SDK.Runtime.Libraries;
+using RDCore.SDK.Workspace.Forms;
 using System.IO.Abstractions;
 using System.Text;
 using System.Text.Json;
@@ -57,6 +58,10 @@ public interface IProjectFileLoader
     /// A module name is unique in a project (<strong>RD-VBAL §2.2.3.3</strong>): of two files that declare the same <c>VB_Name</c>, the first in that order
     /// is the module, and the other is not in the project. The project is named after the folder when its name is an identifier, and <c>VBAProject</c>
     /// otherwise, as the VBE names a new one.
+    /// </para>
+    /// <para>
+    /// A project with a UserForm among its modules references <c>MSForms</c>, the library of the form's controls, as the VBE adds the reference when a
+    /// UserForm is inserted. It references no other library.
     /// </para>
     /// <para>
     /// A folder that holds exactly one Visual Basic 6 project (a <c>.vbp</c>) directly under it, and no project group (a <c>.vbg</c>), is that project, as
@@ -195,11 +200,13 @@ public sealed class ProjectFileLoader(IFileSystem fileSystem, ILibrarySource lib
         var modules = new List<RDCoreModule>();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var folders = new List<string>();
-        await ScanAsync(workspaceRoot, workspaceRoot, language, modules, names, folders, token);
+        var references = new List<RDCoreReference>();
+        await ScanAsync(workspaceRoot, workspaceRoot, language, modules, names, folders, references, token);
 
         var project = new RDCoreProject
         {
             Name = FolderNameOf(workspaceRoot),
+            References = [.. references],
             Modules = [.. modules],
             Folders = [.. folders.Order(StringComparer.Ordinal)],
         };
@@ -227,7 +234,7 @@ public sealed class ProjectFileLoader(IFileSystem fileSystem, ILibrarySource lib
     private bool HasExtension(string path, string extension) => string.Equals(fileSystem.Path.GetExtension(path), extension, StringComparison.OrdinalIgnoreCase);
 
     private async Task ScanAsync(string root, string directory, SupportedLanguage language,
-        List<RDCoreModule> modules, HashSet<string> names, List<string> folders, CancellationToken token)
+        List<RDCoreModule> modules, HashSet<string> names, List<string> folders, List<RDCoreReference> references, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         string[] files, directories;
@@ -245,10 +252,14 @@ public sealed class ProjectFileLoader(IFileSystem fileSystem, ILibrarySource lib
         foreach (var file in files.Where(language.IsModuleFile))
         {
             var relativeUri = RelativeUriOf(root, file);
-            var name = ModuleName.Resolve(await ReadSourceAsync(file, token), relativeUri);
-            if (names.Add(name))
+            var source = await ReadSourceAsync(file, token);
+            if (names.Add(ModuleName.Resolve(source, relativeUri)))
             {
                 modules.Add(new RDCoreModule { RelativeUri = relativeUri });
+                if (references.Count == 0 && FormDesigner.KindOf(source) == FormDesignerKind.MSForms)
+                {
+                    references.Add(new RDCoreReference { Name = "MSForms" });
+                }
             }
         }
 
@@ -261,7 +272,7 @@ public sealed class ProjectFileLoader(IFileSystem fileSystem, ILibrarySource lib
             }
 
             var count = modules.Count;
-            await ScanAsync(root, subdirectory, language, modules, names, folders, token);
+            await ScanAsync(root, subdirectory, language, modules, names, folders, references, token);
             if (modules.Count > count)
             {
                 folders.Add(RelativeUriOf(root, subdirectory));
