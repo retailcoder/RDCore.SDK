@@ -11,7 +11,8 @@ namespace RDCore.SDK.Runtime.Shared;
 /// <remarks>
 /// <para>
 /// <strong>The address is valid for as long as this object is reachable.</strong> Native code holds no reference to it: whoever gives the address away
-/// keeps the object until native code no longer has the address. A call to the address of a collected callback ends the process.
+/// keeps the object until native code no longer has the address. A call to the address of a collected callback ends the process or runs
+/// another callback, because the runtime reuses function pointers.
 /// </para>
 /// <para>
 /// No exception leaves the callback: one that did would unwind native frames, which ends the process. The handler runs on whichever thread native code
@@ -86,7 +87,7 @@ public sealed unsafe class NativeCallback
     /// </summary>
     /// <remarks>
     /// It is passed as a C structure of 64-bit integers. On Windows x64 only the size decides how a structure travels, so it stands for any structure of
-    /// the size. Elsewhere the fields can decide too,and it can't stand for a structure whose floating-point fields travel in floating-point registers: one
+    /// the size. Elsewhere the fields can decide too, and it can't stand for a structure whose floating-point fields travel in floating-point registers: one
     /// of up to 16 bytes, or, on Arm64, one made only of up to four floating-point fields of one type.
     /// </remarks>
     /// <param name="size">The size of the structure in bytes: a positive multiple of 8.</param>
