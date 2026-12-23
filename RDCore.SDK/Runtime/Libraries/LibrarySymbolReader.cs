@@ -42,7 +42,8 @@ namespace RDCore.SDK.Runtime.Libraries;
 /// <para>
 /// An object of a class is of the class's default interface (<see cref="ClassDescription.DefaultInterface"/>) and of each class its description names
 /// (<see cref="ClassDescription.Implements"/>): each is one of the class symbol's <see cref="VBClassModuleSymbol.ImplementedInterfaces"/>, the default
-/// interface first, and the class's type has the type of each among its <see cref="VBClassType.Supertypes"/>, whatever the order of the list.
+/// interface ahead of the others the library declares, and the class's type has the type of each among its <see cref="VBClassType.Supertypes"/>, whatever the
+/// order of the list.
 /// Several classes can have one default interface (<c>DAO.DBEngine</c> and <c>DAO.PrivDBEngine</c>): an object of any of them is of it.
 /// Where classes name one another so, a walk of the interfaces that starts at any of them reaches every other: the symbol that closes the cycle has no
 /// interfaces of its own, and is of a class the walk has been to.
@@ -316,7 +317,7 @@ public sealed class LibrarySymbolReader(Uri workspaceRoot, bool is64Bit)
     }
 
     // the default interface of a class: no class of its own, and none that is created; its members are the class's, called on the object as the class's are. The
-    // events are not: the class is what raises them (MS-VBAL §5.3.1.8).
+    // events are not: the class is what raises them (MS-VBAL §5.2.4.3).
     private VBClassModuleSymbol InterfaceOf(LibraryDescription library, VBClassModuleSymbol coclass, string name)
     {
         var symbol = (VBClassModuleSymbol)ClassSymbolOf(library, name)

@@ -128,7 +128,7 @@ public sealed class LibraryTypesFromTheStartTests
         Assert.AreEqual(name, Assert.IsInstanceOfType<VBUnresolvedType>(ReturnOf(ClassOf(symbols, "Node"), member)).DeclaredName);
     }
 
-    // A's Node raises Moved and its default interface does not: the class is what raises an event (MS-VBAL §5.3.1.8), and only INode's members are the
+    // A's Node raises Moved and its default interface does not: the class is what raises an event (MS-VBAL §5.2.4.3), and only INode's members are the
     // interface's.
     [TestMethod]
     public void TheTypeOfADefaultInterface_HasTheClassesMembers_AndNotItsEvents()
@@ -208,7 +208,7 @@ public sealed class LibraryTypesFromTheStartTests
         Assert.AreSame(TypeOf(symbols, name), ReturnOf(ClassOf(symbols, "User"), "Use"));
     }
 
-    // of a class listed twice, the first is the one read: what only the second has as its default interface is no class of the library, whichever case the
+    // of a class listed twice, the first is the one read: what only the second has as its default interface is not a class of the library, whichever case the
     // second is written in.
     [TestMethod]
     [DataRow("Twice")]
