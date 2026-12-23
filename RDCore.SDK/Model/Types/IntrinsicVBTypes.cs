@@ -15,8 +15,8 @@ namespace RDCore.SDK.Model.Types;
 /// side is <c>VBUnknownType</c> on the other.
 /// </summary>
 /// <remarks>
-/// The type <c>LongPtr</c> names depends on the bitness of the environment (<c>RuntimeEnvironmentProfile.Is64Bit</c>): <see cref="LongPtrOf"/> and
-/// <see cref="TryResolve(string, bool, out VBType)"/> are given it, and <see cref="TryResolve(string, out VBType)"/> does not resolve the name.
+/// The type <c>LongPtr</c> names depends on the bitness of the environment (<c>RuntimeEnvironmentProfile.Is64Bit</c>), so <see cref="LongPtrOf"/> and
+/// <see cref="TryResolve"/> are given it.
 /// </remarks>
 public static class IntrinsicVBTypes
 {
@@ -49,12 +49,6 @@ public static class IntrinsicVBTypes
     }.ToImmutableDictionary();
 
     /// <summary>
-    /// Resolves an intrinsic type by its reserved name (case-insensitive).
-    /// </summary>
-    public static bool TryResolve(string typeName, [NotNullWhen(true)] out VBType? type)
-        => _byName.TryGetValue(typeName, out type);
-
-    /// <summary>
     /// The declared type <c>LongPtr</c> names in an environment of the given bitness: <c>LongLong</c> in a 64-bit one, <c>Long</c> in a 32-bit one
     /// (<strong>MS-VBAL §2.2</strong>).
     /// </summary>
@@ -73,6 +67,10 @@ public static class IntrinsicVBTypes
     /// <remarks>
     /// MS-VBAL §2.2: "an implementation-defined LongPtr type alias is also defined", a <c>Long</c> on a 32-bit implementation and a <c>LongLong</c> on a
     /// 64-bit one, so only an environment can resolve the name.
+    /// <para>
+    /// An analyzer reads the bitness of the code from <see cref="RDCore.SDK.Semantics.ModuleSemanticModel.Is64Bit"/>. A caller that asks only what a name is in
+    /// every environment may give either: <c>LongPtr</c> is the one name it changes the answer for.
+    /// </para>
     /// </remarks>
     /// <param name="typeName">The name.</param>
     /// <param name="is64Bit">Whether the environment is 64-bit.</param>
@@ -85,7 +83,7 @@ public static class IntrinsicVBTypes
             return true;
         }
 
-        return TryResolve(typeName, out type);
+        return _byName.TryGetValue(typeName, out type);
     }
 
     /// <summary>
@@ -182,7 +180,7 @@ public static class IntrinsicVBTypes
     /// interfaces are declared that way.
     /// <para>
     /// The mapping covers exactly the intrinsics a declaration can name, which is the same set
-    /// <see cref="TryResolve(string, out VBType)"/> resolves by name. The values that have no declarable type (a
+    /// <see cref="TryResolve"/> resolves by name, but for <c>LongPtr</c>. The values that have no declarable type (a
     /// <see cref="VBEmptyValue"/>, a <see cref="VBMissingValue"/>, a <see cref="VBErrorValue"/>) are
     /// subtypes a <c>Variant</c> holds rather than types anything is declared as, and resolve here no
     /// more than <c>Dim x As Empty</c> compiles. <see cref="VBLongPtrValue"/> is absent: the type
