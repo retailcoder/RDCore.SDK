@@ -472,7 +472,7 @@ public sealed class VBArrayValueLiveElementsTests
     [DataRow(true, "(0 To -1)", 1)]
     public void AnOrdinaryArrayOfNoElement_HasNone(bool isDimensioned, string bounds, int rank)
     {
-        foreach (var type in new[] { VBLongType.TypeInfo, VBStringType.TypeInfo, Block })
+        foreach (var type in new VBType[] { VBLongType.TypeInfo, VBStringType.TypeInfo, Block })
         {
             var array = new VBResizableArrayValue(isDimensioned ? [(0, -1)] : [], type);
 
