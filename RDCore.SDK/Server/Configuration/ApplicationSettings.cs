@@ -41,7 +41,8 @@ public static class ApplicationSettingsConfiguration
     /// </para>
     /// <para>
     /// The files are read when this is called, and are not watched. A file that is not there sets nothing, and neither does a user's file that cannot be read,
-    /// or a platform's file that is refused, which <see cref="PlatformSettingsConfiguration.RefusalIn"/> says. Name the platform root first (<see cref="PlatformEnvironment.ApplyRoot"/>) in a process that is not given one.
+    /// or a platform's file that is refused, which <see cref="PlatformSettingsConfiguration.RefusalIn"/> says. Name the platform root first
+    /// (<see cref="PlatformEnvironment.ApplyRoot"/>) in a process that is not given one.
     /// </para>
     /// </remarks>
     /// <param name="schema">The settings of the application: <see cref="SettingsSchema.Platform"/> for one with none of its own.</param>
