@@ -18,9 +18,9 @@ namespace RDCore.SDK.Runtime.Shared;
 /// Nothing here allocates a descriptor, finds one in memory or reads an array's elements; it is the one place that knows where each field is.
 /// </para>
 /// <para>
-/// OLE keeps more about some arrays in the <see cref="PrefixSize"/> bytes right before the descriptor, at both pointer widths, and reads them there without
-/// being told to: the <c>VARTYPE</c> when <see cref="FadfHaveVarType"/> is set (see <see cref="WriteVarType"/>), or the interface identifier when
-/// <see cref="FadfHaveIid"/> is. Whoever places a descriptor with either flag in memory that native code is given has to leave that room before it.
+/// OLE keeps more about some arrays in the <see cref="PrefixSize"/> bytes right before the descriptor, at both pointer widths, and the descriptor's flags
+/// alone tell it to read them there: the <c>VARTYPE</c> when <see cref="FadfHaveVarType"/> is set (see <see cref="WriteVarType"/>), or the interface
+/// identifier when <see cref="FadfHaveIid"/> is. A descriptor with either flag that native code is given needs that room before it, in the same block.
 /// </para>
 /// </remarks>
 public static class SafeArrayLayout
@@ -77,7 +77,8 @@ public static class SafeArrayLayout
 
     /// <summary>
     /// How many bytes to reserve right before a descriptor for what OLE keeps there: 16, the size of an interface identifier, at both pointer widths.
-    /// The descriptor begins this many bytes into the block that holds it. <see cref="SizeFor"/> does not count them.
+    /// The descriptor begins this many bytes into the block that holds it, so the block is freed by its own address, not the descriptor's.
+    /// <see cref="SizeFor"/> does not count these bytes.
     /// </summary>
     public const int PrefixSize = 16;
 
