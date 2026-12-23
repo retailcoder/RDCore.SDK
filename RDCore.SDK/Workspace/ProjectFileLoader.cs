@@ -106,8 +106,8 @@ public interface IProjectFileLoader
 /// The descriptions of the libraries a <c>.vbp</c> references, which its import resolves them against.
 /// </param>
 /// <param name="ansiCodePage">
-/// The ANSI code page a <c>.vbp</c> without a byte order mark is written in: the environment's (<c>Environment.AnsiCodePage</c>), asked for each time a
-/// project file is read.
+/// The ANSI code page a <c>.vbp</c> or a module file that has no byte order mark and is not UTF-8 is written in: the environment's
+/// (<c>Environment.AnsiCodePage</c>), asked for each time one is read.
 /// </param>
 public sealed class ProjectFileLoader(IFileSystem fileSystem, ILibrarySource libraries, Func<int> ansiCodePage) : IProjectFileLoader
 {
@@ -116,7 +116,7 @@ public sealed class ProjectFileLoader(IFileSystem fileSystem, ILibrarySource lib
     /// </summary>
     /// <param name="fileSystem">The file system the project is read from.</param>
     /// <param name="libraries">The descriptions of the libraries a <c>.vbp</c> references, which its import resolves them against.</param>
-    /// <param name="ansiCodePage">The ANSI code page a <c>.vbp</c> without a byte order mark is written in.</param>
+    /// <param name="ansiCodePage">The ANSI code page a <c>.vbp</c> or a module file that has no byte order mark and is not UTF-8 is written in.</param>
     public ProjectFileLoader(IFileSystem fileSystem, ILibrarySource libraries, int ansiCodePage)
         : this(fileSystem, libraries, () => ansiCodePage)
     {
@@ -273,7 +273,8 @@ public sealed class ProjectFileLoader(IFileSystem fileSystem, ILibrarySource lib
     {
         try
         {
-            return ProjectModuleKinds.ReadText(await fileSystem.File.ReadAllBytesAsync(path, token));
+            // decoded as the module's text is (ModuleFileText): the name is the one the module declares.
+            return ModuleFileText.Decode(await fileSystem.File.ReadAllBytesAsync(path, token), ansiCodePage()).Text;
         }
         catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
         {

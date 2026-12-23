@@ -265,6 +265,25 @@ public sealed class ProjectFileLoaderTests
         CollectionAssert.AreEqual(new[] { "a" }, project.ProjectInfo.Folders);
     }
 
+    // two names that differ by an accented letter are two modules, in the environment's code page as in UTF-8: read as UTF-8, the bytes of both letters in
+    // the code page would be one replacement character.
+    [TestMethod]
+    [DataRow(1252, 1252, DisplayName = "in the environment's code page")]
+    [DataRow(65001, 1252, DisplayName = "UTF-8, with no byte order mark")]
+    public async Task LoadOrSynthesizeAsync_AModulesName_IsReadInTheEncodingOfItsFile(int written, int ansiCodePage)
+    {
+        var encoding = written == 65001 ? new System.Text.UTF8Encoding(false) : System.Text.CodePagesEncodingProvider.Instance.GetEncoding(written)!;
+        var fs = new MockFileSystem();
+        fs.AddFile(Path.Combine(Root, "A.bas"), new MockFileData(encoding.GetBytes(Named("Modèle"))));
+        fs.AddFile(Path.Combine(Root, "B.bas"), new MockFileData(encoding.GetBytes(Named("Modéle"))));
+        fs.AddFile(Path.Combine(Root, "C.bas"), new MockFileData(encoding.GetBytes(Named("MODÈLE"))));
+
+        var project = await new ProjectFileLoader(fs, new CompositeLibrarySource(), ansiCodePage).LoadOrSynthesizeAsync(Root, SupportedLanguages.RDVBA);
+
+        CollectionAssert.AreEqual(new[] { "A.bas", "B.bas" }, project.ProjectInfo.Modules.Select(module => module.RelativeUri).ToArray(),
+            "C.bas declares the name of A.bas");
+    }
+
     [TestMethod]
     [DataRow("Battleship", "Battleship", DisplayName = "an identifier")]
     [DataRow("my project", "VBAProject", DisplayName = "a space")]
