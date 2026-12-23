@@ -149,6 +149,30 @@ public sealed class AppHostConfigurationLayersTests
         Assert.AreEqual("Trace", configuration[Setting], "the other layers are read");
     }
 
+    // a process with no host reads the configuration a host started with no command line has, setting for setting: a layer that one of the two moves, adds or
+    // drops is told by the row that reaches it.
+    [TestMethod]
+    [DataRow("DOTNET_ environment")]
+    [DataRow("platform file")]
+    [DataRow("appsettings.json")]
+    [DataRow("appsettings.Production.json")]
+    [DataRow("user file")]
+    [DataRow("environment")]
+    public async Task TheConfigurationReadWithNoHost_IsTheHosts(string highest)
+    {
+        List<string> commandLine = [];
+        foreach (var (layer, level) in Layers.Take(Array.FindIndex(Layers, each => each.Layer == highest) + 1))
+        {
+            Say(layer, level, commandLine);
+        }
+
+        var read = SettingsOf(ApplicationSettingsConfiguration.Read(SettingsSchema.Platform));
+
+        CollectionAssert.AreEquivalent((await ConfigurationOfTheHostAsync([])).ToList(), read.ToList());
+        Assert.AreEqual(Layers.Single(layer => layer.Layer == highest).Level, read[Setting]);
+        Assert.AreEqual(highest == "DOTNET_ environment" ? "4096" : "16", read[PlatformSetting]);
+    }
+
     // a host that puts its command line in its configuration as a server's does. The platform's command line has no option that names a setting by its path,
     // and refuses one; this host lets it through, as one with a command line of its own may, and it is no layer all the same.
     private sealed class LayersAppHost : AppHost<LayersApp>
