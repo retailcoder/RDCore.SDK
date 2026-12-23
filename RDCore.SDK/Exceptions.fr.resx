@@ -255,4 +255,19 @@
   <data name="ClientCapability_NotAdvertised" xml:space="preserve">
     <value>Le client n&apos;a pas annoncé la capacité de plateforme « {0} ».</value>
   </data>
+  <data name="SettingsFile_CannotOpen" xml:space="preserve">
+    <value>{0} : impossible d&apos;ouvrir ce fichier. Vérifiez que vous avez la permission de le lire et qu&apos;aucun autre programme ne le verrouille.</value>
+  </data>
+  <data name="SettingsFile_NotAllowed" xml:space="preserve">
+    <value>{0} : vous n&apos;avez pas la permission de lire ce fichier.</value>
+  </data>
+  <data name="SettingsFile_NotJson" xml:space="preserve">
+    <value>{0} : ce fichier n&apos;est pas un JSON valide. Cherchez une virgule, un guillemet, une accolade ou un crochet en trop ou manquants.</value>
+  </data>
+  <data name="SettingsFile_NotJsonAtLine" xml:space="preserve">
+    <value>{0}, ligne {1} : ce fichier n&apos;est pas un JSON valide. Cherchez une virgule, un guillemet, une accolade ou un crochet en trop ou manquants.</value>
+  </data>
+  <data name="SettingsFile_NotLoaded" xml:space="preserve">
+    <value>{0} : impossible de charger les paramètres de ce fichier. Il doit contenir un objet entre accolades, et chaque paramètre ne doit y figurer qu&apos;une fois.</value>
+  </data>
 </root>

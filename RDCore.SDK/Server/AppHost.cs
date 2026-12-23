@@ -306,8 +306,8 @@ public abstract class AppHost<TApp>() : IDisposable
     /// </remarks>
     /// <param name="args">The process's command-line arguments.</param>
     /// <returns>
-    /// The exit code: the application's (<see cref="ExitCode"/>), at least 1 when it faulted, or -1 when it could not be configured or started. A cancellation
-    /// is its normal exit.
+    /// The exit code: the application's (<see cref="ExitCode"/>), at least 1 when it faulted, 2 when one of the application's own settings files,
+    /// or its user secrets, cannot be loaded, or -1 when it could not otherwise be configured or started. A cancellation is its normal exit.
     /// </returns>
     public async Task<int> RunAsync(string[] args)
     {
@@ -379,6 +379,11 @@ public abstract class AppHost<TApp>() : IDisposable
         catch (OperationCanceledException)
         {
             // normal exit
+        }
+        catch (Exception exception) when (SettingsFileFailure.Is(exception))
+        {
+            await (WritesToConsole ? Console.Out : Console.Error).WriteLineAsync(exception.Message);
+            return SettingsFileFailure.ExitCode;
         }
         catch (Exception exception)
         {

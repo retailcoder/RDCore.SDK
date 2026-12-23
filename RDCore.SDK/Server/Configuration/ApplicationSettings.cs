@@ -47,8 +47,8 @@ public static class ApplicationSettingsConfiguration
     /// <param name="schema">The settings of the application: <see cref="SettingsSchema.Platform"/> for one with none of its own.</param>
     /// <returns>The configuration. The platform's settings are under <see cref="SettingsSchema.Root"/>.</returns>
     /// <exception cref="InvalidDataException">One of the application's files, or its user secrets, is not valid JSON: the message names the file.</exception>
-    /// <exception cref="IOException">One of those files cannot be opened, for example because another process has it locked.</exception>
-    /// <exception cref="UnauthorizedAccessException">The process is not allowed to read one of those files.</exception>
+    /// <exception cref="IOException">One of those files cannot be opened, for example because another process has it locked: the message names the file.</exception>
+    /// <exception cref="UnauthorizedAccessException">The process is not allowed to read one of those files: the message names the file.</exception>
     /// <exception cref="PlatformRootNotGivenException">The process was given no platform root.</exception>
     public static IConfigurationRoot Read(SettingsSchema schema)
     {
@@ -65,7 +65,16 @@ public static class ApplicationSettingsConfiguration
         // the deployed files are the ones in the application's own folder, wherever the process was started from: the generic host's default is the working
         // directory. The builder has them already, and the environment above them. They are not added again: added after the environment, they would say what a
         // Configuration__ variable is meant to override.
-        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { Args = hostArguments, ContentRootPath = AppContext.BaseDirectory });
+        // the files that set no handler of their own, the application's and its user secrets, say in one line which of them cannot be loaded. The handler is
+        // set before the builder is made, which loads them as it adds them.
+        var configuration = new ConfigurationManager();
+        configuration.SetFileLoadExceptionHandler(SettingsFileFailure.Refuse);
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+        {
+            Args = hostArguments,
+            Configuration = configuration,
+            ContentRootPath = AppContext.BaseDirectory,
+        });
 
         // the platform's file goes below all of them, and above all of them for the settings only the platform sets; the user's, right after appsettings.
         builder.Configuration.AddPlatformSettings(PlatformEnvironment.Default.SettingsPath, schema);

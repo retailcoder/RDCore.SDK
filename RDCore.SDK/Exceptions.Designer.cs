@@ -439,6 +439,51 @@ namespace RDCore.SDK {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to {0}: this file can&apos;t be opened. Check its permissions, and that no other program holds it..
+        /// </summary>
+        internal static string SettingsFile_CannotOpen {
+            get {
+                return ResourceManager.GetString("SettingsFile_CannotOpen", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: you don&apos;t have permission to read this file..
+        /// </summary>
+        internal static string SettingsFile_NotAllowed {
+            get {
+                return ResourceManager.GetString("SettingsFile_NotAllowed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: this file is not valid JSON. Look for a missing or extra comma, quote or bracket..
+        /// </summary>
+        internal static string SettingsFile_NotJson {
+            get {
+                return ResourceManager.GetString("SettingsFile_NotJson", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}, line {1}: this file is not valid JSON. Look for a missing or extra comma, quote or bracket..
+        /// </summary>
+        internal static string SettingsFile_NotJsonAtLine {
+            get {
+                return ResourceManager.GetString("SettingsFile_NotJsonAtLine", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: this file can&apos;t be loaded as settings. It has to hold an object in braces, with each setting written once..
+        /// </summary>
+        internal static string SettingsFile_NotLoaded {
+            get {
+                return ResourceManager.GetString("SettingsFile_NotLoaded", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The platform root is not given: start the process with --platform-root &lt;path&gt;, or set the RDCORE_PLATFORM_ROOT environment variable to the platform&apos;s folder..
         /// </summary>
         internal static string PlatformRootNotGivenException_Message {

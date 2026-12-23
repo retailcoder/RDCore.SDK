@@ -205,6 +205,15 @@ public sealed class AppHostConfigurationLayersTests
         Assert.ThrowsExactly<InvalidDataException>(() => ApplicationSettingsConfiguration.Read(SettingsSchema.Platform));
     }
 
+    [TestMethod]
+    public async Task AHost_WithASettingsFileThatIsNotJson_ExitsWith2()
+    {
+        File.WriteAllText(Path.Combine(_folder, "app", "appsettings.json"), "{ not JSON");
+        using var host = new LayersAppHost();
+
+        Assert.AreEqual(2, await host.RunAsync([]));
+    }
+
     // a host that puts its command line in its configuration as a server's does. The platform's command line has no option that names a setting by its path,
     // and refuses one; this host lets it through, as one with a command line of its own may, and it is no layer all the same.
     private sealed class LayersAppHost : AppHost<LayersApp>
