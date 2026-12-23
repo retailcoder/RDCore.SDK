@@ -72,6 +72,17 @@ public sealed class ExcludedDirectivesTests
     }
 
     [TestMethod]
+    public void ADeadBranchOfSeveralLines_ExcludesEveryDirectiveDownToItsLast()
+    {
+        var module = ModuleOf(
+                Option(ModuleOptions.OptionExplicit, 1), Option(ModuleOptions.OptionPrivateModule, 2),
+                Option(ModuleOptions.OptionCompareText, 3), Option(ModuleOptions.OptionBase1, 4))
+            .WithExcludedDirectives([new SourceLocation(Module, new SourceRange(1, 0, 3, 0))]);
+
+        CollectionAssert.AreEqual(new[] { true, true, true, false }, module.Children.Cast<DirectiveNode>().Select(directive => directive.IsExcluded).ToArray());
+    }
+
+    [TestMethod]
     public void TheLiveImplementsAfterADeadOne_IsTheOnlyInterface()
     {
         var live = new ImplementsDirectiveNode(Id(), At(2), new SimpleNameExpressionNode(Id(), At(2), "ILive"));
