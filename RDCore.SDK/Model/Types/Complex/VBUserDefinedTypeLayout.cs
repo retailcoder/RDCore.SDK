@@ -66,9 +66,11 @@ public sealed class VBUserDefinedTypeLayout
     }
 
     /// <summary>
-    /// The host's pointer width in bytes the layout was made for: the width of a <c>String</c>, an object, a resizable array or a <c>LongPtr</c> field.
+    /// The host's pointer width in bytes the layout was made for: the width of a <c>String</c>, an object or a resizable array field.
     /// </summary>
     /// <remarks>
+    /// A <c>LongPtr</c> field is as wide as the type its declaration is bound to (<see cref="IntrinsicVBTypes.LongPtrOf"/>), which is the pointer width of
+    /// the environment it was bound for.
     /// A nested record of the type is laid out for the same width, which <see cref="RecordShape.IsLaidOutAs"/> compares a nested record's bytes with.
     /// </remarks>
     public int PointerWidth { get; }

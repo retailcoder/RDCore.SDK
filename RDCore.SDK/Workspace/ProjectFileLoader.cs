@@ -1,4 +1,5 @@
 using RDCore.SDK.Runtime.Libraries;
+using RDCore.SDK.Workspace.Forms;
 using System.IO.Abstractions;
 using System.Text;
 using System.Text.Json;
@@ -59,6 +60,10 @@ public interface IProjectFileLoader
     /// otherwise, as the VBE names a new one.
     /// </para>
     /// <para>
+    /// A project with a UserForm among its modules references <c>MSForms</c>, the library of the form's controls, as the VBE adds the reference when a
+    /// UserForm is inserted. It references no other library.
+    /// </para>
+    /// <para>
     /// A folder that holds exactly one Visual Basic 6 project (a <c>.vbp</c>) directly under it, and no project group (a <c>.vbg</c>), is that project, as
     /// VB6 opens it and as an import of it makes it (<see cref="VbpProjectImporter.Import"/>): the files the <c>.vbp</c> lists are the project's modules,
     /// wherever they are (<c>..\Shared\Util.bas</c>), a file in the folder that it does not list is not, and its references and conditional compilation
@@ -106,8 +111,8 @@ public interface IProjectFileLoader
 /// The descriptions of the libraries a <c>.vbp</c> references, which its import resolves them against.
 /// </param>
 /// <param name="ansiCodePage">
-/// The ANSI code page a <c>.vbp</c> without a byte order mark is written in: the environment's (<c>Environment.AnsiCodePage</c>), asked for each time a
-/// project file is read.
+/// The ANSI code page a <c>.vbp</c> or a module file that has no byte order mark and is not UTF-8 is written in: the environment's
+/// (<c>Environment.AnsiCodePage</c>), asked for each time one is read.
 /// </param>
 public sealed class ProjectFileLoader(IFileSystem fileSystem, ILibrarySource libraries, Func<int> ansiCodePage) : IProjectFileLoader
 {
@@ -116,7 +121,7 @@ public sealed class ProjectFileLoader(IFileSystem fileSystem, ILibrarySource lib
     /// </summary>
     /// <param name="fileSystem">The file system the project is read from.</param>
     /// <param name="libraries">The descriptions of the libraries a <c>.vbp</c> references, which its import resolves them against.</param>
-    /// <param name="ansiCodePage">The ANSI code page a <c>.vbp</c> without a byte order mark is written in.</param>
+    /// <param name="ansiCodePage">The ANSI code page a <c>.vbp</c> or a module file that has no byte order mark and is not UTF-8 is written in.</param>
     public ProjectFileLoader(IFileSystem fileSystem, ILibrarySource libraries, int ansiCodePage)
         : this(fileSystem, libraries, () => ansiCodePage)
     {
@@ -195,11 +200,13 @@ public sealed class ProjectFileLoader(IFileSystem fileSystem, ILibrarySource lib
         var modules = new List<RDCoreModule>();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var folders = new List<string>();
-        await ScanAsync(workspaceRoot, workspaceRoot, language, modules, names, folders, token);
+        var references = new List<RDCoreReference>();
+        await ScanAsync(workspaceRoot, workspaceRoot, language, modules, names, folders, references, token);
 
         var project = new RDCoreProject
         {
             Name = FolderNameOf(workspaceRoot),
+            References = [.. references],
             Modules = [.. modules],
             Folders = [.. folders.Order(StringComparer.Ordinal)],
         };
@@ -227,7 +234,7 @@ public sealed class ProjectFileLoader(IFileSystem fileSystem, ILibrarySource lib
     private bool HasExtension(string path, string extension) => string.Equals(fileSystem.Path.GetExtension(path), extension, StringComparison.OrdinalIgnoreCase);
 
     private async Task ScanAsync(string root, string directory, SupportedLanguage language,
-        List<RDCoreModule> modules, HashSet<string> names, List<string> folders, CancellationToken token)
+        List<RDCoreModule> modules, HashSet<string> names, List<string> folders, List<RDCoreReference> references, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         string[] files, directories;
@@ -245,10 +252,14 @@ public sealed class ProjectFileLoader(IFileSystem fileSystem, ILibrarySource lib
         foreach (var file in files.Where(language.IsModuleFile))
         {
             var relativeUri = RelativeUriOf(root, file);
-            var name = ModuleName.Resolve(await ReadSourceAsync(file, token), relativeUri);
-            if (names.Add(name))
+            var source = await ReadSourceAsync(file, token);
+            if (names.Add(ModuleName.Resolve(source, relativeUri)))
             {
                 modules.Add(new RDCoreModule { RelativeUri = relativeUri });
+                if (references.Count == 0 && FormDesigner.KindOf(source) == FormDesignerKind.MSForms)
+                {
+                    references.Add(new RDCoreReference { Name = "MSForms" });
+                }
             }
         }
 
@@ -261,7 +272,7 @@ public sealed class ProjectFileLoader(IFileSystem fileSystem, ILibrarySource lib
             }
 
             var count = modules.Count;
-            await ScanAsync(root, subdirectory, language, modules, names, folders, token);
+            await ScanAsync(root, subdirectory, language, modules, names, folders, references, token);
             if (modules.Count > count)
             {
                 folders.Add(RelativeUriOf(root, subdirectory));
@@ -273,7 +284,8 @@ public sealed class ProjectFileLoader(IFileSystem fileSystem, ILibrarySource lib
     {
         try
         {
-            return ProjectModuleKinds.ReadText(await fileSystem.File.ReadAllBytesAsync(path, token));
+            // decoded as the module's text is (ModuleFileText): the name is the one the module declares.
+            return ModuleFileText.Decode(await fileSystem.File.ReadAllBytesAsync(path, token), ansiCodePage()).Text;
         }
         catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
         {
