@@ -79,8 +79,9 @@ public record class SdkExecutionPolicyOptions
     /// <para>
     /// These are refused: a file that is there and cannot be opened or read, or that the caller may not read, or is not a JSON object; a setting
     /// written twice; a section or a list written as something else, <see langword="null"/> included; a key that is not a setting of the policy; a
-    /// mode, an audit level or a switch that is not one of its names, a number included; and a key of the policy (a category, a switch, a field of a
-    /// rule) written at another level, where it is no setting of the platform.
+    /// mode, an audit level or a switch that is not one of its names, a number included; <c>ExecutionPolicy</c>, <c>AllowDllImports</c> or
+    /// <c>AllowAutomation</c> anywhere in the file but at its own path, a name written with a <c>.</c> included; and a category or a field of a rule
+    /// written beside the policy or above it, where it is no setting of the platform.
     /// </para>
     /// </remarks>
     /// <param name="settingsPath">The full path of the file (<see cref="Platform.IPlatformEnvironment.SettingsPath"/>). A relative path is resolved from the

@@ -28,6 +28,12 @@ internal static class ExecutionPolicyFileCheck
     // every name of the policy, and the path it is written at; null for a field of a rule, which goes in any category.
     private static readonly Dictionary<string, string?> Places = PlacesOfThePolicy();
 
+    // the names that have one place in the whole file: the policy, and the switches that go with it.
+    private static readonly HashSet<string> OnePlace = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ExecutionPolicySection, nameof(SdkEnvironmentOptions.AllowDllImports), nameof(SdkEnvironmentOptions.AllowAutomation),
+    };
+
     private enum Kind
     {
         // nothing of the policy: not checked.
@@ -46,9 +52,51 @@ internal static class ExecutionPolicyFileCheck
     // throws for what cannot be used; returns the issues of the rules of libraries and members.
     public static IReadOnlyList<ExecutionPolicyIssue> Check(string path, JsonElement root)
     {
+        RefuseOutOfPlace(path, [], root);
         var issues = new List<ExecutionPolicyIssue>();
         Visit(path, [], root, issues);
         return issues;
+    }
+
+    // refuses a name of OnePlace anywhere but at its own path, at any depth of the file. A name is split at '.' as well as at ':': the configuration reads
+    // no level at a '.', so a name written with one is at no path of a setting.
+    private static void RefuseOutOfPlace(string path, List<string> keys, JsonElement element)
+    {
+        if (element.ValueKind is JsonValueKind.Array)
+        {
+            var index = 0;
+            foreach (var item in element.EnumerateArray())
+            {
+                RefuseOutOfPlace(path, [.. keys, $"{index++}"], item);
+            }
+
+            return;
+        }
+
+        if (element.ValueKind is not JsonValueKind.Object)
+        {
+            return;
+        }
+
+        // the key of a rule names a library or a member, not a setting.
+        var ruleKeys = keys is [var first, var second, var third, .., var last]
+            && Same(first, Configuration) && Same(second, Environment) && Same(third, ExecutionPolicySection) && Same(last, Rules);
+
+        foreach (var property in element.EnumerateObject())
+        {
+            List<string> here = [.. keys];
+            foreach (var segment in ruleKeys ? [property.Name] : property.Name.Split(':'))
+            {
+                here.Add(segment);
+                if (!ruleKeys && segment.Split('.').FirstOrDefault(OnePlace.Contains) is { } name
+                    && !(Same(segment, name) && here is [var root, var section, _] && Same(root, Configuration) && Same(section, Environment)))
+                {
+                    throw new InvalidDataException(string.Format(Exceptions.PolicyFile_WrongLevel, path, string.Join(':', here), Places[name]));
+                }
+            }
+
+            RefuseOutOfPlace(path, here, property.Value);
+        }
     }
 
     private static void Visit(string path, List<string> keys, JsonElement element, List<ExecutionPolicyIssue> issues)

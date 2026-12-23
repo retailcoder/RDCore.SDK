@@ -71,6 +71,19 @@ public sealed class ExecutionPolicyFileRefusalTests
     [DataRow("""{ "AllowAutomation": false }""", "AllowAutomation", "Configuration:Environment:AllowAutomation", DisplayName = "a switch at the root")]
     [DataRow("""{ "Configuration": { "Environment": { "UntrustedFunctions": [ "kernel32!Beep" ] } } }""", "Environment:UntrustedFunctions",
         Key + ":LibraryImports:UntrustedFunctions", DisplayName = "a list of grants beside the policy")]
+    [DataRow("""{ "Configuration": { "Environment.ExecutionPolicy.Network.Mode": "Block" } }""", "Configuration:Environment.ExecutionPolicy.Network.Mode",
+        Key, DisplayName = "the documented dotted name")]
+    [DataRow("""{ "Environment.ExecutionPolicy.Network.Mode": "Block" }""", "Environment.ExecutionPolicy.Network.Mode", Key,
+        DisplayName = "the dotted name at the root")]
+    [DataRow("""{ "Configuration": { "Environment.AllowDllImports": false } }""", "Configuration:Environment.AllowDllImports",
+        "Configuration:Environment:AllowDllImports", DisplayName = "a switch by its dotted name")]
+    [DataRow("""{ "Configuration": { "Platform": { "ExecutionPolicy": { "Network": { "Mode": "Block" } } } } }""",
+        "Configuration:Platform:ExecutionPolicy", Key, DisplayName = "the policy under Platform")]
+    [DataRow("""{ "Configuration": { "CLI": { "AllowAutomation": false } } }""", "Configuration:CLI:AllowAutomation",
+        "Configuration:Environment:AllowAutomation", DisplayName = "a switch in a component's section")]
+    [DataRow("""{ "Other": [ { "ExecutionPolicy": {} } ] }""", "Other:0:ExecutionPolicy", Key, DisplayName = "the policy in a list")]
+    [DataRow("""{ "Configuration": { "Environment": { "ExecutionPolicy": { "AllowDllImports": false } } } }""", "ExecutionPolicy:AllowDllImports",
+        "Configuration:Environment:AllowDllImports", DisplayName = "a switch inside the policy")]
     [DataRow("""{ "Configuration": { "Rules": {} } }""", "Configuration:Rules", Key, DisplayName = "rules with no category")]
     [DataRow("""{ "Configuration": { "Environment": { "AllowDllImports": "no" } } }""", "Environment:AllowDllImports", "true, false",
         DisplayName = "an unreadable switch")]
@@ -90,6 +103,11 @@ public sealed class ExecutionPolicyFileRefusalTests
     [DataRow("""{ "Configuration": { "Audit": {} } }""", DisplayName = "the audit log's section, which has the name of a rule's field")]
     [DataRow("""{ "Configuration": { "Environment": { "Configuration": "Release", "Regional": {} } } }""", DisplayName = "settings of the environment")]
     [DataRow("""{ "Configuration": { "CLI": { "Theme": "dark" }, "Diagnostics": { "Mode": "x" } } }""", DisplayName = "a component's own section")]
+    [DataRow("""{ "Logging": { "LogLevel": { "Microsoft.Hosting": "Warning" } } }""", DisplayName = "a name with a dot")]
+    [DataRow("""{ "Logging": {}, "Logging": {} }""", DisplayName = "an empty section written twice")]
+    [DataRow("""{ "Configuration:Environment:AllowDllImports": true }""", DisplayName = "a switch, the whole path as one name")]
+    [DataRow("""{ "Configuration": { "Environment": { "ExecutionPolicy": { "Automation": { "Rules": { "Lib.ExecutionPolicy": { "Mode": "Block" } } } } } } }""",
+        DisplayName = "a rule's key, which names no setting")]
     public void ASettingThatIsNoKeyOfThePolicyOutOfPlace_IsNotRefused(string content) => Read(content, out _, out _);
 
     [TestMethod]
