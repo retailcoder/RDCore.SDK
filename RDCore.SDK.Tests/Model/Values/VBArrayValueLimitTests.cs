@@ -1,9 +1,13 @@
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.Source;
+using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
+using RDCore.SDK.Model.Types.Complex;
+using RDCore.SDK.Model.Values.Abstract;
+using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 
 namespace RDCore.Tests.Model.Values;
@@ -30,6 +34,93 @@ public sealed class VBArrayValueLimitTests
         var uri = TestUri.TestUserDefinedTypeMemberUri(name, typeName);
         return new VBUserDefinedTypeFieldSymbol(uri, uri, name, type, SourceRange.Empty, SourceRange.Empty, AccessModifier.Public);
     }
+
+    public static IEnumerable<object[]> FixedWidthTypes =>
+    [
+        [VBByteType.TypeInfo, 2_147_483_591L],
+        [VBIntegerType.TypeInfo, 1_073_741_795L],
+        [VBBooleanType.TypeInfo, 1_073_741_795L],
+        [VBLongType.TypeInfo, 536_870_897L],
+        [VBSingleType.TypeInfo, 536_870_897L],
+        [new VBEnumType(RecordOfDoubles(1).Symbol), 536_870_897L],
+        [VBLongLongType.TypeInfo, 268_435_448L],
+        [VBDoubleType.TypeInfo, 268_435_448L],
+        [VBCurrencyType.TypeInfo, 268_435_448L],
+        [VBDateType.TypeInfo, 268_435_448L],
+    ];
+
+    // the bytes of the most elements are at offsets an int counts, and those of one more element are not in the largest block.
+    [TestMethod]
+    [DynamicData(nameof(FixedWidthTypes))]
+    public void AnArrayOfAFixedWidthType_HoldsAsManyElementsAsItsBytesLetOneBlockHold(VBType type, long expected)
+    {
+        var width = RecordShape.WidthOf(new VBResizableArrayValue([(1, 1)], type).ElementEncoding);
+
+        Assert.AreEqual(expected, VBArrayValue.MaximumLengthOf(type));
+        Assert.IsLessThanOrEqualTo(Array.MaxLength, expected * width);
+        Assert.IsGreaterThan(Array.MaxLength, (expected + 1) * width);
+        Assert.AreEqual((int)expected, new VBResizableArrayValue([(1, (int)expected)], type).Length);
+    }
+
+    [TestMethod]
+    public void AnArrayWhoseElementsAreInCells_HoldsTwoToTheTwentyFourth()
+    {
+        Assert.AreEqual(16_777_216L, VBArrayValue.MaximumLengthOf(VBStringType.TypeInfo));
+        Assert.AreEqual(16_777_216L, VBArrayValue.MaximumLengthOf(VBVariantType.TypeInfo));
+        Assert.AreEqual(16_777_216L, VBArrayValue.MaximumLengthOf(VBObjectType.TypeInfo));
+    }
+
+    // the last subscripts of an array of two dimensions are those of its last element, past 2^24.
+    [TestMethod]
+    public void TheLastElementOfALargeArray_IsAtItsFlatIndex()
+    {
+        var array = new VBResizableArrayValue([(1, 40_000), (1, 50_000)], VBByteType.TypeInfo);
+
+        Assert.AreEqual(1_999_999_999, array.IndexOf([40_000, 50_000]));
+        Assert.AreEqual(-1, array.IndexOf([40_001, 50_000]));
+    }
+
+    [TestMethod]
+    public void ADeclaration_IsHeldToTheLimitOfItsElementType_AndAFieldToTheLimitOfARecord()
+    {
+        var bytes = new VBFixedSizeArrayType(VBByteType.TypeInfo);
+
+        Assert.AreEqual(2_147_483_591L, VBArrayValue.MaximumLengthOf(Variable(bytes)));
+        Assert.AreEqual(16_777_216L, VBArrayValue.MaximumLengthOf(Variable(new VBFixedSizeArrayType(VBStringType.TypeInfo))));
+        Assert.AreEqual(16_777_216L, VBArrayValue.MaximumLengthOf(Variable(new VBFixedSizeArrayType(RecordOfDoubles(33)))));
+        Assert.AreEqual((long)Array.MaxLength, VBArrayValue.MaximumLengthOf(Variable(new VBFixedSizeArrayType(new VBUnresolvedType("Colour")))));
+        Assert.AreEqual(16_777_216L, VBArrayValue.MaximumLengthOf(Field("TWide", "Buffer", bytes)));
+    }
+
+    private static VBLocalVariableSymbol Variable(VBType type)
+        => new(TestUri.WorkspaceRoot(), TestUri.TestSubProcUri(), "b", ScopeKind.Local, SourceRange.Empty, SourceRange.Empty, ResolvedType: type);
+
+    [TestMethod]
+    public void ForgettingTheElementsOfALargeArray_TakesNoMemory_AndNoneIsKnown_WhateverIsWritten()
+    {
+        var array = new VBResizableArrayValue([(0, 100_000_000)], VBLongType.TypeInfo);
+        var start = GC.GetAllocatedBytesForCurrentThread();
+
+        array.ForgetElements(new VBLongValue(0).RuntimeValue);
+        Assert.IsTrue(array.TryWriteElementAt(3, RecordFieldEncoding.Int32, 5, 0));
+        Assert.IsTrue(array.TryLetElementAt(4, new VBLongValue(6)));
+        Assert.IsTrue(array.TryReserveElements());
+        var copy = array.DataCopy();
+        var longer = new VBResizableArrayValue([(0, 100_000_001)], VBLongType.TypeInfo);
+        Assert.IsTrue(longer.TryPreserveFrom(array));
+        array.ResetElements();
+
+        foreach (var forgotten in new VBArrayValue[] { array, copy, longer })
+        {
+            Assert.IsFalse(IsKnown(forgotten, 3));
+            Assert.IsFalse(IsKnown(forgotten, 4));
+            Assert.IsFalse(IsKnown(forgotten, 100_000_000));
+        }
+
+        Assert.IsLessThan(1L << 20, GC.GetAllocatedBytesForCurrentThread() - start);
+    }
+
+    private static bool IsKnown(VBArrayValue array, int index) => ((IKnowledgeBinding)array.CellAt(index)!).IsKnown;
 
     [TestMethod]
     [DataRow(1, 16_777_216L, DisplayName = "of 8 bytes: the most of any record")]
