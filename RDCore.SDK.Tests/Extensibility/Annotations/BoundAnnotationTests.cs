@@ -256,6 +256,25 @@ public sealed class BoundAnnotationTests
     }
 
     [TestMethod]
+    [DataRow(0, DisplayName = "'@AllowAnonymous ' temporary")]
+    [DataRow(1, DisplayName = "'@AllowAnonymous(\"x\") temporary")]
+    public void TextLeftOver_AfterAnAnnotationWithNoParameter_IsAnError_WhereItIsWritten(int arguments)
+    {
+        var annotation = Annotation("AllowAnonymous", [.. Enumerable.Repeat(Str("x"), arguments)]) with
+        {
+            HasParentheses = arguments > 0,
+            Leftover = Text(),
+        };
+
+        var bound = AllowAnonymous.Bind(annotation);
+
+        Assert.IsFalse(bound.IsValid);
+        Assert.AreEqual(new AnnotationArgumentMismatch(AnnotationArgumentMismatchKind.LeftoverText, null, null, After), bound.Errors.Single());
+        Assert.AreEqual(arguments, bound.Mismatches.Count(mismatch => mismatch.Kind is AnnotationArgumentMismatchKind.Superfluous),
+            "an argument in parentheses is still listed");
+    }
+
+    [TestMethod]
     public void AnAnnotationWithNoParameter_WrittenAlone_IsValid()
         => Assert.IsEmpty(AllowAnonymous.Bind(Annotation("AllowAnonymous")).Mismatches);
 
@@ -415,6 +434,8 @@ public sealed class BoundAnnotationTests
     [TestMethod]
     [DataRow("a member access")]
     [DataRow("a sum with a member access")]
+    [DataRow("a sum that starts with a member access")]
+    [DataRow("a member access in parentheses")]
     [DataRow("a literal the parser could not read")]
     public void AnExpressionArgument_ThatIsNotAConstantExpression_IsOfTheWrongKind(string written)
     {
@@ -422,6 +443,8 @@ public sealed class BoundAnnotationTests
         {
             "a member access" => Member("Foo", "Bar"),
             "a sum with a member access" => Binary(Tokens.AdditionOp, Lit(new VBIntegerValue(1)), Member("Foo", "Bar")),
+            "a sum that starts with a member access" => Binary(Tokens.AdditionOp, Member("Foo", "Bar"), Lit(new VBIntegerValue(1))),
+            "a member access in parentheses" => Unary(OperatorSymbolNames.UnaryLetCoerceOp, Member("Foo", "Bar")),
             _ => Lit(VBUnknownValue.DefaultValue),
         };
 

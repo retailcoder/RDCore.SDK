@@ -82,6 +82,7 @@ public sealed class AnnotationCompletionTests
     [DataRow("'@Route \"x\" : see a, ", null)]
     [DataRow("'@Route(\"x\" : see a, ", null)]
     [DataRow("'@Route 1#, 2: see a, ", null)]
+    [DataRow("'@Route x_#, 2: see a, ", null)]
     [DataRow("'@Route #1:30#, 2: see a, ", null)]
     [DataRow("'@Route # : see a, ", null)]
     [DataRow("'@Route \":\", ", 1)]
