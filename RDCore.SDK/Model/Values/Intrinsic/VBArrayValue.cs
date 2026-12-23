@@ -710,7 +710,7 @@ public abstract record class VBArrayValue : VBTypedValue
     }
 
     // the elements that are elsewhere, when there is one at the index: what a member that finds no element here asks before it answers that there is none.
-    // It and its callers are calls of their own, so that the member that reads an element held here grows by no more than the call.
+    // The members that call it are calls of their own, so that the member that reads an element held here grows by no more than the call.
     private LiveElements? LiveAt(int flatIndex) => _store.Live is { } live && (uint)flatIndex < (uint)live.Length ? live : null;
 
     [MethodImpl(MethodImplOptions.NoInlining)]

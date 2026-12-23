@@ -15,7 +15,8 @@ namespace RDCore.SDK.Model.Values.Intrinsic;
 /// </para>
 /// <para>
 /// The elements are of a fixed-width intrinsic type (<see cref="VBArrayValue.ElementEncoding"/>) or of a user-defined type. A member that is given a flat index
-/// is given one from 0 to <see cref="Length"/> minus 1, in the order <see cref="VBArrayValue.ElementAt"/> reads the elements.
+/// is given one from 0 to <see cref="Length"/> minus 1, in the order <see cref="VBArrayValue.ElementAt"/> reads the elements. The exception is a reset of
+/// an array with no element, which gives <see cref="TryWriteBytes"/> the index 0 and no bytes.
 /// </para>
 /// </remarks>
 internal abstract class LiveElements
@@ -59,7 +60,8 @@ internal abstract class LiveElements
     public abstract bool TryWriteBytes(int flatIndex, ReadOnlySpan<byte> source);
 
     /// <summary>
-    /// A cell that reads and writes the element at a flat index where it is; for an element that is a record, one that holds a record whose fields are.
+    /// A cell that reads and writes the element at a flat index where it is; for an element that is a record, one that holds a record whose fields are read
+    /// and written there.
     /// </summary>
     /// <param name="flatIndex">The element's flat index.</param>
     /// <returns><see langword="null"/> when there is no element at the index.</returns>
