@@ -6,6 +6,7 @@ using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using System.Buffers;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
@@ -55,7 +56,10 @@ public abstract record class VBArrayValue : VBTypedValue
     // the cells this view was given in place of the shared ones (TrySetElementAt), by flat index; null until it is given one.
     private IBindingHandle?[]? _own;
 
-    private readonly int _length;
+    // the bounds and the number of elements this array holds itself: none for an uninitialized array, and none for one whose elements are elsewhere
+    // (LiveElements), which each member that finds no element here asks about (ElementStore.Live).
+    private ImmutableArray<VBArrayDimension> _dimensions;
+    private int _length;
 
     /// <summary>
     /// Creates an array value with the given dimension bounds and element type.
@@ -73,9 +77,18 @@ public abstract record class VBArrayValue : VBTypedValue
         : base(VBArrayType.TypeInfo)
     {
         ItemType = itemType;
-        Dimensions = [.. dimensions.Select(d => new VBArrayDimension(d.lBound, d.uBound))];
-        _length = LengthOf(Dimensions);
+        _dimensions = [.. dimensions.Select(d => new VBArrayDimension(d.lBound, d.uBound))];
+        _length = LengthOf(_dimensions);
         _store = new ElementStore(_length, itemType, elementDefault, itemType is VBUserDefinedType ? null : elementCell);
+    }
+
+    // an array whose bounds and elements are elsewhere, read there at each access: it holds none itself, as an array never dimensioned does.
+    private protected VBArrayValue(LiveElements live, VBType itemType)
+        : base(VBArrayType.TypeInfo)
+    {
+        ItemType = itemType;
+        _dimensions = [];
+        _store = ElementStore.Over(live, itemType);
     }
 
     /// <summary>
@@ -98,7 +111,7 @@ public abstract record class VBArrayValue : VBTypedValue
     protected VBArrayValue(VBArrayValue original) : base(original)
     {
         ItemType = original.ItemType;
-        Dimensions = original.Dimensions;
+        _dimensions = original._dimensions;
         _length = original._length;
         _store = original._store;
         _own = original._own is null ? null : [.. original._own];
@@ -126,6 +139,11 @@ public abstract record class VBArrayValue : VBTypedValue
     /// </remarks>
     public VBArrayValue DataCopy()
     {
+        if (_length == 0 && _store.Live is { } live)
+        {
+            return OrdinaryCopyOf(live);
+        }
+
         var copy = this with { Handle = InvalidBindingHandle.Default };
         copy._store = _store.Fresh();
         copy._own = null;
@@ -160,6 +178,45 @@ public abstract record class VBArrayValue : VBTypedValue
         return copy;
     }
 
+    // the copy of an array whose elements are elsewhere: an array of the bounds they have now, which holds its elements itself.
+    private VBArrayValue OrdinaryCopyOf(LiveElements live)
+    {
+        var copy = this with { Handle = InvalidBindingHandle.Default };
+        copy._dimensions = live.Dimensions;
+        copy._length = live.Length;
+        copy._store = new ElementStore(copy._length, ItemType, live.ElementDefault, elementCell: null);
+        _ = copy.LetEachFrom(this);
+        return copy;
+    }
+
+    // the elements of this array let what those of source hold, an array of the same element type and bounds, where the elements of either are elsewhere:
+    // the bytes at once, or each record in place.
+    private bool LetEachFrom(VBArrayValue source)
+    {
+        var length = Length;
+        if (!_store.IsBytes)
+        {
+            for (var index = 0; index < length; index++)
+            {
+                _ = IsRecordLetInPlace(CellAt(index)!, source.CellAt(index)!);
+            }
+
+            return true;
+        }
+
+        var size = checked(length * _store.Width);
+        var rented = ArrayPool<byte>.Shared.Rent(size);
+        try
+        {
+            var bytes = rented.AsSpan(0, size);
+            return source.TryCopyElementBytesTo(bytes) && TryLetElementBytesFrom(bytes);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rented);
+        }
+    }
+
     /// <summary>
     /// Let-assigns the elements of <paramref name="source"/> to the elements of this array, in place (MS-VBAL §5.4.3.8). A fixed-size array
     /// field of a record is let this way when the record is let, since the record holds the array's elements itself.
@@ -181,9 +238,14 @@ public abstract record class VBArrayValue : VBTypedValue
     /// <returns><see langword="false"/> when <paramref name="source"/> has another element type or other bounds, and nothing is written.</returns>
     public bool TryLetFrom(VBArrayValue source)
     {
-        if (!Equals(ItemType, source.ItemType) || !Dimensions.SequenceEqual(source.Dimensions) || _length != source._length)
+        if (!Equals(ItemType, source.ItemType) || !Dimensions.SequenceEqual(source.Dimensions) || Length != source.Length)
         {
             return false;
+        }
+
+        if ((_length == 0 || source._length == 0) && (_store.Live ?? source._store.Live) is not null)
+        {
+            return LetEachFrom(source);
         }
 
         if (_store.IsBytes)
@@ -239,6 +301,12 @@ public abstract record class VBArrayValue : VBTypedValue
     /// </remarks>
     public void ResetElements()
     {
+        if (_length == 0 && _store.Live is { } live)
+        {
+            ResetEach(live);
+            return;
+        }
+
         // the bytes of a record with no cell are the block's: zero, and known (TryGetRecordField).
         _store.BlockOrNone?.Clear(_store.PlacesOf(_length), _store.BytesOf(_length));
         if (_store.IsBytes)
@@ -268,18 +336,37 @@ public abstract record class VBArrayValue : VBTypedValue
 
             if (ItemType is VBUserDefinedType)
             {
-                if (to.Value is VBRuntimeValue<VBRuntimeUserDefinedTypeValue> { StoredValue.UserDefinedType: { } record })
-                {
-                    for (var field = 0; field < record.FieldCount; field++)
-                    {
-                        _ = record.TryResetFieldAt(field);
-                    }
-                }
-
+                ResetRecordIn(to);
                 continue;
             }
 
             _ = IsWrittenInItsCell(to, InvalidBindingHandle.Default);
+        }
+    }
+
+    private void ResetEach(LiveElements live)
+    {
+        if (_store.IsBytes)
+        {
+            _ = live.TryWriteBytes(0, new byte[checked(live.Length * _store.Width)]);
+            return;
+        }
+
+        for (var index = 0; index < live.Length; index++)
+        {
+            ResetRecordIn(live.CellAt(index)!);
+        }
+    }
+
+    // each field of the record a cell holds, reset in place.
+    private static void ResetRecordIn(IBindingHandle cell)
+    {
+        if (cell.Value is VBRuntimeValue<VBRuntimeUserDefinedTypeValue> { StoredValue.UserDefinedType: { } record })
+        {
+            for (var field = 0; field < record.FieldCount; field++)
+            {
+                _ = record.TryResetFieldAt(field);
+            }
         }
     }
 
@@ -299,7 +386,7 @@ public abstract record class VBArrayValue : VBTypedValue
     {
         if (flatIndex < 0 || flatIndex >= _length)
         {
-            return false;
+            return TryWriteLive(flatIndex, value.Handle);
         }
 
         if (_store.IsBytes)
@@ -575,8 +662,7 @@ public abstract record class VBArrayValue : VBTypedValue
     {
         if (encoding == RecordFieldEncoding.None || encoding != _store.Encoding || flatIndex < 0 || flatIndex >= _length)
         {
-            (integral, floating) = (0, 0);
-            return false;
+            return TryReadLive(flatIndex, encoding, out integral, out floating);
         }
 
         if (_store.BlockOrNone is not { } block)
@@ -610,7 +696,7 @@ public abstract record class VBArrayValue : VBTypedValue
     {
         if (encoding == RecordFieldEncoding.None || encoding != _store.Encoding || flatIndex < 0 || flatIndex >= _length)
         {
-            return false;
+            return TryWriteLive(flatIndex, encoding, integral, floating);
         }
 
         var block = _store.Block;
@@ -619,6 +705,84 @@ public abstract record class VBArrayValue : VBTypedValue
         block.Written();
         return true;
     }
+
+    // the elements that are elsewhere, when there is one at the index: what a member that finds no element here asks before it answers that there is none.
+    // It and its callers are calls of their own, so that the member that reads an element held here grows by no more than the call.
+    private LiveElements? LiveAt(int flatIndex) => _store.Live is { } live && (uint)flatIndex < (uint)live.Length ? live : null;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool TryReadLive(int flatIndex, RecordFieldEncoding encoding, out long integral, out double floating)
+    {
+        (integral, floating) = (0, 0);
+        if (encoding == RecordFieldEncoding.None || encoding != _store.Encoding || LiveAt(flatIndex) is not { } live)
+        {
+            return false;
+        }
+
+        Span<byte> bytes = stackalloc byte[sizeof(long)];
+        if (!live.TryReadBytes(flatIndex, bytes[.._store.Width]))
+        {
+            return false;
+        }
+
+        BlockBytesCell.Read(bytes, encoding, out integral, out floating);
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool TryWriteLive(int flatIndex, RecordFieldEncoding encoding, long integral, double floating)
+    {
+        if (encoding == RecordFieldEncoding.None || encoding != _store.Encoding || LiveAt(flatIndex) is not { } live)
+        {
+            return false;
+        }
+
+        Span<byte> bytes = stackalloc byte[sizeof(long)];
+        BlockBytesCell.Write(bytes, encoding, integral, floating);
+        return live.TryWriteBytes(flatIndex, bytes[.._store.Width]);
+    }
+
+    // an element that is elsewhere written what a binding holds, a record in place: the default for a binding that cannot be read, as WriteBytes writes one.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool TryWriteLive(int flatIndex, IBindingHandle from)
+    {
+        if (LiveAt(flatIndex) is not { } live)
+        {
+            return false;
+        }
+
+        var isRead = from.BindingCapabilities.HasFlag(BindingCapabilities.GetValue);
+        if (_store.IsBytes)
+        {
+            Span<byte> bytes = stackalloc byte[sizeof(long)];
+            BlockBytesCell.Encode(isRead ? from.Value : ItemType.DefaultValue.RuntimeValue, bytes, _store.Encoding);
+            return live.TryWriteBytes(flatIndex, bytes[.._store.Width]);
+        }
+
+        var cell = live.CellAt(flatIndex)!;
+        if (isRead)
+        {
+            return IsRecordLetInPlace(cell, from);
+        }
+
+        ResetRecordIn(cell);
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private IBindingHandle? LiveCellAt(int flatIndex) => LiveAt(flatIndex)?.CellAt(flatIndex);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private VBTypedValue? LiveElementAt(int flatIndex) => LiveCellAt(flatIndex) is { } cell ? ReadElement(cell) : null;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private int IndexInLive(ReadOnlySpan<int> subscripts) => _store.Live?.IndexOf(subscripts) ?? -1;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private ImmutableArray<VBArrayDimension> LiveDimensions() => _store.Live?.Dimensions ?? _dimensions;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private int LiveLength() => _store.Live?.Length ?? 0;
 
     /// <summary>
     /// The bytes of the field at <paramref name="place"/> of the record at a flat index of an array of records, held as bytes encoded as
@@ -721,9 +885,9 @@ public abstract record class VBArrayValue : VBTypedValue
     /// records), or <paramref name="destination"/> is not <see cref="Length"/> times the width of an element.</returns>
     public bool TryCopyElementBytesTo(Span<byte> destination)
     {
-        if (!_store.IsBytes || destination.Length != _length * _store.Width)
+        if (_length == 0 || !_store.IsBytes || destination.Length != _length * _store.Width)
         {
-            return false;
+            return IsEveryElement(destination.Length) && (destination.IsEmpty || _store.Live!.TryReadBytes(0, destination));
         }
 
         if (_store.BlockOrNone is { } block)
@@ -758,18 +922,18 @@ public abstract record class VBArrayValue : VBTypedValue
     /// records), or <paramref name="source"/> is not <see cref="Length"/> times the width of an element.</returns>
     public bool TryLetElementBytesFrom(ReadOnlySpan<byte> source)
     {
-        if (!_store.IsBytes || source.Length != _length * _store.Width)
+        if (_length == 0 || !_store.IsBytes || source.Length != _length * _store.Width)
         {
-            return false;
+            return IsEveryElement(source.Length) && (source.IsEmpty || _store.Live!.TryWriteBytes(0, source));
         }
 
-        if (_length > 0)
-        {
-            _store.Block.LetBytes(source, _length);
-        }
-
+        _store.Block.LetBytes(source, _length);
         return true;
     }
+
+    // whether a number of bytes is that of every element, asked where no element is held here or the number is not theirs: when it is, there are either no
+    // bytes, or elements that are elsewhere.
+    private bool IsEveryElement(int bytes) => _store.IsBytes && bytes == (long)Length * _store.Width;
 
     /// <summary>
     /// Gives this array the elements of <paramref name="source"/> that a <c>ReDim Preserve</c> keeps (<strong>MS-VBAL §5.4.3.3</strong>): this array is the
@@ -794,9 +958,16 @@ public abstract record class VBArrayValue : VBTypedValue
     {
         if (!Equals(ItemType, source.ItemType) || Rank != source.Rank || Rank == 0
             || !Dimensions.Take(Rank - 1).SequenceEqual(source.Dimensions.Take(Rank - 1))
-            || Dimensions[^1].LowerBound != source.Dimensions[^1].LowerBound)
+            || Dimensions[^1].LowerBound != source.Dimensions[^1].LowerBound
+            || (_length == 0 && _store.Live is not null))
         {
+            // an array whose elements are elsewhere is never the one a ReDim makes.
             return false;
+        }
+
+        if (source._length == 0 && source._store.Live is not null)
+        {
+            return TryPreserveFrom(source.DataCopy());
         }
 
         var kept = Math.Min(_length, source._length);
@@ -873,12 +1044,16 @@ public abstract record class VBArrayValue : VBTypedValue
     /// <summary>
     /// The bounds of each dimension (outermost first). Empty for an uninitialized array.
     /// </summary>
-    public ImmutableArray<VBArrayDimension> Dimensions { get; init; }
+    public ImmutableArray<VBArrayDimension> Dimensions
+    {
+        get => _dimensions.Length != 0 ? _dimensions : LiveDimensions();
+        init => _dimensions = value;
+    }
 
     /// <summary>
     /// The number of dimensions of this array. <c>0</c> for an uninitialized array.
     /// </summary>
-    public int Rank => Dimensions.Length;
+    public int Rank => _dimensions.Length is not 0 and var rank ? rank : LiveDimensions().Length;
 
     /// <summary>
     /// <c>true</c> if this array has at least one dimension.
@@ -940,7 +1115,7 @@ public abstract record class VBArrayValue : VBTypedValue
     /// <summary>
     /// The total number of elements across every dimension.
     /// </summary>
-    public int Length => _length;
+    public int Length => _length is not 0 and var length ? length : LiveLength();
 
     /// <summary>
     /// The most elements an array holds in RD-VBA: 16,777,216 (2<sup>24</sup>), in every dimension together.
@@ -980,7 +1155,7 @@ public abstract record class VBArrayValue : VBTypedValue
     }
 
     /// <inheritdoc/>
-    public override int Size => _length == 0 ? 0 : ItemType.DefaultValue.Size * _length;
+    public override int Size => Length is not 0 and var length ? ItemType.DefaultValue.Size * length : 0;
 
     /// <summary>
     /// Gets the element at the given subscripts, or <c>null</c> when any subscript is out of bounds
@@ -988,14 +1163,7 @@ public abstract record class VBArrayValue : VBTypedValue
     /// the array rank.
     /// </summary>
     /// <param name="subscripts">One subscript per dimension, outermost first.</param>
-    public VBTypedValue? this[params int[] subscripts]
-    {
-        get
-        {
-            var index = LinearIndex(subscripts);
-            return index < 0 ? null : ReadElement(Cell(index));
-        }
-    }
+    public VBTypedValue? this[params int[] subscripts] => ElementAt(LinearIndex(subscripts));
 
     // an element of an array that is not known is not known either, whatever its own cell says: the cells are shared by every view of the array,
     // so what the array is read as decides.
@@ -1074,7 +1242,7 @@ public abstract record class VBArrayValue : VBTypedValue
     /// re-deriving per-dimension subscripts.
     /// </remarks>
     public VBTypedValue? ElementAt(int flatIndex)
-        => flatIndex < 0 || flatIndex >= _length ? null : ReadElement(Cell(flatIndex));
+        => flatIndex < 0 || flatIndex >= _length ? LiveElementAt(flatIndex) : ReadElement(Cell(flatIndex));
 
     /// <summary>
     /// Gets the binding of the element at the given subscripts, or <c>null</c> when any subscript is out of
@@ -1087,11 +1255,7 @@ public abstract record class VBArrayValue : VBTypedValue
     /// and writes the element's bytes.
     /// </remarks>
     /// <param name="subscripts">One subscript for each dimension of the array, in declaration order.</param>
-    public IBindingHandle? GetElementHandle(params int[] subscripts)
-    {
-        var index = LinearIndex(subscripts);
-        return index < 0 ? null : Cell(index);
-    }
+    public IBindingHandle? GetElementHandle(params int[] subscripts) => CellAt(LinearIndex(subscripts));
 
     /// <summary>
     /// Gets the binding of the element at a flat index, in the order <see cref="ElementAt"/> reads them, or <c>null</c> when there is no element
@@ -1103,7 +1267,7 @@ public abstract record class VBArrayValue : VBTypedValue
     /// variable in two objects, and <see cref="IsCellOfAnElement"/> tells one.
     /// </remarks>
     /// <param name="flatIndex">From 0 to <see cref="Length"/> - 1.</param>
-    public IBindingHandle? CellAt(int flatIndex) => flatIndex < 0 || flatIndex >= _length ? null : Cell(flatIndex);
+    public IBindingHandle? CellAt(int flatIndex) => flatIndex < 0 || flatIndex >= _length ? LiveCellAt(flatIndex) : Cell(flatIndex);
 
     /// <summary>
     /// The elements of this array that have a cell, each with its flat index and its cell. Walking them makes no cell.
@@ -1165,6 +1329,11 @@ public abstract record class VBArrayValue : VBTypedValue
     /// <returns><see langword="true"/> when <paramref name="handle"/> reads and writes an element of this array.</returns>
     public bool IsCellOfAnElement(IBindingHandle handle)
     {
+        if (_length == 0 && _store.Live is { } live)
+        {
+            return live.IsCellOf(handle);
+        }
+
         if (_store.IsBytes)
         {
             return handle is BlockBytesCell cell && ReferenceEquals(cell.Block, _store.BlockOrNone);
@@ -1209,10 +1378,18 @@ public abstract record class VBArrayValue : VBTypedValue
     {
         if (flatIndex < 0 || flatIndex >= _length)
         {
-            return false;
+            return TryWriteLive(flatIndex, value);
         }
 
-        SetOrWrite(flatIndex, value);
+        if (_store.IsBytes)
+        {
+            WriteBytes(flatIndex, value);
+        }
+        else
+        {
+            SetCell(flatIndex, value);
+        }
+
         return true;
     }
 
@@ -1225,29 +1402,7 @@ public abstract record class VBArrayValue : VBTypedValue
     /// <param name="value">The element's new binding.</param>
     /// <param name="subscripts">One subscript per dimension of the array.</param>
     /// <returns><c>false</c> when the subscripts are out of bounds or their count does not match the array's rank.</returns>
-    public bool TrySetElement(IBindingHandle value, params int[] subscripts)
-    {
-        var index = LinearIndex(subscripts);
-        if (index < 0)
-        {
-            return false;
-        }
-
-        SetOrWrite(index, value);
-        return true;
-    }
-
-    private void SetOrWrite(int index, IBindingHandle value)
-    {
-        if (_store.IsBytes)
-        {
-            WriteBytes(index, value);
-        }
-        else
-        {
-            SetCell(index, value);
-        }
-    }
+    public bool TrySetElement(IBindingHandle value, params int[] subscripts) => TrySetElementAt(LinearIndex(subscripts), value);
 
     /// <summary>
     /// Reserves storage sized for this array's own slot through <paramref name="storage"/>, and returns
@@ -1285,16 +1440,16 @@ public abstract record class VBArrayValue : VBTypedValue
 
     private int LinearIndex(ReadOnlySpan<int> subscripts)
     {
-        if (_length == 0 || subscripts.Length != Dimensions.Length)
+        if (_length == 0 || subscripts.Length != _dimensions.Length)
         {
-            return -1;
+            return IndexInLive(subscripts);
         }
 
         var index = 0;
         var stride = 1;
-        for (var k = 0; k < Dimensions.Length; k++)
+        for (var k = 0; k < _dimensions.Length; k++)
         {
-            var dimension = Dimensions[k];
+            var dimension = _dimensions[k];
             var subscript = subscripts[k];
             if (subscript < dimension.LowerBound || subscript > dimension.UpperBound)
             {
@@ -1344,6 +1499,12 @@ public abstract record class VBArrayValue : VBTypedValue
         public int Width => RecordShape.WidthOf(Encoding);
 
         public bool IsBytes => Encoding != RecordFieldEncoding.None;
+
+        // where the elements are, when they are not here (Over): the store then holds none, and makes none of its own.
+        public LiveElements? Live => _making as LiveElements;
+
+        // the store of an array whose elements are elsewhere.
+        public static ElementStore Over(LiveElements live, VBType itemType) => new(0, itemType, null, null) { _making = live };
 
         // the shape of an element that is a record; null for an element of another type.
         public RecordShape? Records => (_making as RecordStart)?.Shape;
