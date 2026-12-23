@@ -21,7 +21,7 @@ public readonly record struct ModuleBlock(int Opener, int Branch, string Closer,
 
 /// <summary>
 /// The blocks of a module that a line is in and that the module does not close, and what an editor does with them when a line break is typed: it indents the
-/// new line, and closes the block the line before it opens.
+/// new line, closes the block the line before it opens, and closes or splits the string literal the break is in.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -116,15 +116,56 @@ public static class ModuleBlocks
     /// <param name="parse">The module, as it was parsed from <paramref name="text"/>, the line break in it.</param>
     /// <param name="text">The text of the module, the line break in it. A line ends with a carriage return, a line feed, or both, as the Language Server
     /// Protocol counts them.</param>
-    /// <param name="line">The line the break starts, from 0.</param>
-    /// <param name="options">How code is indented.</param>
+    /// <param name="line">The line the break starts, from 0. All that is on it was after the caret; the overload that takes the caret tells the indentation an
+    /// editor gave the line from the text of a string literal the break is in.</param>
+    /// <param name="options">How code is indented, and what a line break does (<see cref="CodeFormattingOptions.FormatOnType"/>,
+    /// <see cref="CodeFormattingOptions.CompleteBlocks"/>).</param>
     /// <param name="reparse">Parses a text of the module with the closer in it: the procedure the line is in, from its first line to its closer, or the whole
     /// module.</param>
     /// <param name="token">A token that cancels the parse.</param>
     /// <returns>The edits, in the order they are to be made: by line, then by character, and the closer's insertion after the edits of the new line.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="parse"/>, <paramref name="text"/>, <paramref name="options"/> or <paramref name="reparse"/> is
     /// <see langword="null"/>.</exception>
-    public static async Task<IReadOnlyList<TextEdit>> OnLineBreakAsync(ModuleParseResult parse, string text, int line, CodeFormattingOptions options,
+    public static Task<IReadOnlyList<TextEdit>> OnLineBreakAsync(ModuleParseResult parse, string text, int line, CodeFormattingOptions options,
+        Func<string, CancellationToken, Task<ModuleParseResult>> reparse, CancellationToken token = default)
+        => OnLineBreakAsync(parse, text, new SourcePosition(line, 0), options, reparse, token);
+
+    /// <summary>
+    /// The edits a line break typed into a module brings, from where the caret is once the break is typed: as the overload that takes the line
+    /// has them, the indentation before the caret told from the text after it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A break typed in a string literal (<strong>MS-VBAL §3.3.4</strong>) leaves two lines that are not code, and is completed. When what was after the caret
+    /// closes the literal, the literal is split: the line the break ends gets <c>" &amp; _</c>, and the new line starts with a quote, so that
+    /// <c>x = "abcdef"</c> broken after the <c>c</c> is <c>x = "abc" &amp; _</c> and <c>"def"</c>. Otherwise the literal was never closed, and gets its
+    /// closing quote at the end of the line the break ends. The two lines are then indented, and a block closed, as in the module with those edits in it, which
+    /// is parsed again whole.
+    /// </para>
+    /// <para>
+    /// A literal is not split in a directive, an <c>Attribute</c> line or a <c>Declare</c>, nor in a logical line of 25 lines, which takes no other
+    /// continuation. One that is not closed, on a line that ends with <c> _</c>, does not get a quote. A <c>&amp;</c> binds less tightly than an arithmetic
+    /// operator: a literal that is an operand of one is split without parentheses.
+    /// </para>
+    /// <para>
+    /// The quote that starts the second literal is the last character of the edit of the new line, which replaces what is before the caret: an editor that
+    /// puts the caret after what such an edit writes has it in the literal.
+    /// </para>
+    /// </remarks>
+    /// <param name="parse">The module, as it was parsed from <paramref name="text"/>, the line break in it.</param>
+    /// <param name="text">The text of the module, the line break in it. A line ends with a carriage return, a line feed, or both, as the Language Server
+    /// Protocol counts them.</param>
+    /// <param name="caret">Where the caret is after the break, on the line the break starts: the spaces and tabs before it are the indentation the editor gave
+    /// the line, and what is after it is the rest of the line the break was typed in.</param>
+    /// <param name="options">How code is indented, and what a line break does: nothing when <see cref="CodeFormattingOptions.FormatOnType"/> is not set, and no
+    /// block is closed when <see cref="CodeFormattingOptions.CompleteBlocks"/> is not.</param>
+    /// <param name="reparse">Parses a text of the module with what the break adds in it: the procedure the line is in, from its first line to its closer, or
+    /// the whole module.</param>
+    /// <param name="token">A token that cancels the parse.</param>
+    /// <returns>The edits, in the order they are to be made: by line, then by character, and the closer's insertion after the edits of the new line.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="parse"/>, <paramref name="text"/>, <paramref name="options"/> or <paramref name="reparse"/> is
+    /// <see langword="null"/>.</exception>
+    public static async Task<IReadOnlyList<TextEdit>> OnLineBreakAsync(ModuleParseResult parse, string text, SourcePosition caret, CodeFormattingOptions options,
         Func<string, CancellationToken, Task<ModuleParseResult>> reparse, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(parse);
@@ -133,17 +174,64 @@ public static class ModuleBlocks
         ArgumentNullException.ThrowIfNull(reparse);
         ModuleIndenter.ResetWork();
         var lines = ModuleIndenter.LinesIn(text);
-        if (line < 1 || line >= lines.Length)
+        var line = caret.Line;
+        if (!options.FormatOnType || line < 1 || line >= lines.Length)
         {
             return [];
         }
 
+        // what is before the caret on the new line is the editor's only when it is blank: the text of the line is the user's.
+        var character = caret.Character > 0 && caret.Character <= lines[line].Length && Blanks.IsAll(lines[line][..caret.Character]) ? caret.Character : 0;
+        if (StringLineBreak.Break(lines, line, character) is not { } broken)
+        {
+            return await FormattedAsync(parse, text, lines, line, options, reparse, token);
+        }
+
+        var ends = ModuleIndenter.LineEndsIn(text);
+        var start = Enumerable.Range(0, line - 1).Sum(index => lines[index].Length + ends[index].Length);
+        var rest = start + lines[line - 1].Length + ends[line - 1].Length + lines[line].Length;
+        var written = text[..start] + broken.Ended + ends[line - 1] + broken.Started + text[rest..];
+        var reparsed = await reparse(written, token);
+        var edits = await FormattedAsync(reparsed.First ?? reparsed, written, ModuleIndenter.LinesIn(written), line, options, reparse, token);
+        return WithTheBreak(edits, lines, line, character, broken);
+    }
+
+    // the edits of the text with a string literal closed or split in it, as edits of the text without: what is written in the literal is an edit of its own at
+    // the end of the line the break ends, and the quote that starts the new line is written with the line's indentation, up to the caret.
+    private static List<TextEdit> WithTheBreak(IReadOnlyList<TextEdit> edits, string[] lines, int line, int character, (string Ended, string Started) broken)
+    {
+        var end = lines[line - 1].Length;
+        List<TextEdit> made = [.. edits.Where(edit => edit.Range.Start.Line < line && edit.Range.End.Character <= end),
+            new TextEdit { Range = new Range(line - 1, end, line - 1, end), NewText = broken.Ended[end..] }];
+        if (broken.Started.Length == lines[line].Length)
+        {
+            made.AddRange(edits.Where(edit => edit.Range.Start.Line >= line));
+            return made;
+        }
+
+        var started = edits.Where(edit => edit.Range.Start.Line == line).ToList();
+        var indentation = started.Find(edit => edit.Range.End.Character <= character)?.NewText ?? lines[line][..character];
+        made.Add(new TextEdit { Range = new Range(line, 0, line, character), NewText = indentation + '"' });
+        made.AddRange(started.Where(edit => edit.Range.Start.Character > character).Select(edit => new TextEdit
+        {
+            Range = new Range(line, edit.Range.Start.Character - 1, line, edit.Range.End.Character - 1),
+            NewText = edit.NewText,
+        }));
+        made.AddRange(edits.Where(edit => edit.Range.Start.Line > line));
+        return made;
+    }
+
+    // the two lines of a break indented, and the block the first opens closed.
+    private static async Task<IReadOnlyList<TextEdit>> FormattedAsync(ModuleParseResult parse, string text, string[] lines, int line,
+        CodeFormattingOptions options, Func<string, CancellationToken, Task<ModuleParseResult>> reparse, CancellationToken token)
+    {
         // the empty line indented as the code around it is; the procedures left as they are spaced, which a line break does not change.
         var indenting = options with { EmptyLineHandlingMethod = EmptyLineHandlingMethod.Indent, VerticallySpaceProcedures = false };
         // in a file of blocks, the blocks and the procedure are those of the module the line the break ends is in.
         var module = ModuleIndenter.ModuleAt(parse, line - 1);
         var procedure = ModuleIndenter.ProcedureAround(module, lines, line - 1, line);
-        if (!Blanks.IsAll(lines[line]) || OpenAt(module, lines, line - 1, procedure) is not [{ Opener: var opener, HasBody: false } block, ..]
+        if (!options.CompleteBlocks || !Blanks.IsAll(lines[line])
+            || OpenAt(module, lines, line - 1, procedure) is not [{ Opener: var opener, HasBody: false } block, ..]
             || opener != line - 1)
         {
             var edits = procedure is { } around
