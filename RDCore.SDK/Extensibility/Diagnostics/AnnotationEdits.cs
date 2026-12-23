@@ -3,6 +3,7 @@ using RDCore.SDK.Extensibility.Annotations;
 using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.Source;
+using System.Collections.Immutable;
 
 namespace RDCore.SDK.Extensibility.Diagnostics;
 
@@ -105,31 +106,44 @@ public static class AnnotationEdits
     }
 
     /// <summary>
-    /// The edit that makes the text left over after an annotation a comment, which starts with a colon (<strong>RD-VBAL §3.0.1.1.1</strong>):
+    /// The edit that makes the text left over after the annotations of a line a comment, which starts with a colon (<strong>RD-VBAL §3.0.1.1.1</strong>):
     /// <c>'@Ignore RDC00315 legacy code</c> becomes <c>'@Ignore RDC00315 : legacy code</c>, and <c>'@Folder "Tools" ' shared</c> becomes
     /// <c>'@Folder "Tools" : shared</c>.
     /// </summary>
     /// <remarks>
-    /// Nothing after the colon is read. An annotation that the text names (<see cref="AnnotationLeftover.Names"/>), or that is written after the text,
-    /// is then part of the comment and has no effect: a caller that must not hide one checks both before it offers the edit.
+    /// The declarations decide where the text starts: <c>some words</c> of <c>'@NoIndent some words</c> is left over from its first word when
+    /// <c>'@NoIndent</c> declares no parameter. Nothing after the colon is read, so there is no edit where the colon would hide an annotation, such as an
+    /// <c>'@Authorize</c> that protects an endpoint.
     /// </remarks>
-    /// <param name="annotation">
-    /// The annotation read against its declaration, which decides where the text starts: <c>some words</c> of <c>'@NoIndent some words</c> is left over
-    /// from its first word when <c>'@NoIndent</c> declares no parameter. Of several annotations on a line, the one whose text starts first.
+    /// <param name="line">
+    /// Every annotation of the comment line, as <see cref="Model.AST.Annotations.GetAnnotationLines"/> gives them, declared or not.
+    /// </param>
+    /// <param name="bind">
+    /// Reads an annotation of the line against its declaration, such as <see cref="AnnotationCatalogue.Bind"/>; it gives <see langword="null"/> for one that
+    /// nothing declares.
     /// </param>
     /// <returns>
     /// The edit that writes the colon in place of the apostrophe that starts the text, or before the text when none does; <see langword="null"/> when no
-    /// text is left over after the annotation (<see cref="AnnotationArgumentMismatchKind.LeftoverText"/>).
+    /// text is left over (<see cref="AnnotationArgumentMismatchKind.LeftoverText"/>), when an annotation of the line has another error
+    /// (<see cref="BoundAnnotation.Errors"/>), which the colon would not correct, and when the text names an annotation
+    /// (<see cref="AnnotationLeftover.Names"/>) or one is written after it.
     /// </returns>
-    public static TextEdit? CommentLeftover(BoundAnnotation annotation)
+    public static TextEdit? CommentLeftover(ImmutableArray<AnnotationTriviaNode> line, Func<AnnotationTriviaNode, BoundAnnotation?> bind)
     {
-        if (annotation.Errors.FirstOrDefault(error => error.Kind is AnnotationArgumentMismatchKind.LeftoverText) is not { Range.Start: var start })
+        AnnotationArgumentMismatch[] errors = [.. line.Select(bind).OfType<BoundAnnotation>().SelectMany(annotation => annotation.Errors)];
+        if (errors.Length == 0 || errors.Any(error => error.Kind is not AnnotationArgumentMismatchKind.LeftoverText))
+        {
+            return null;
+        }
+
+        var start = errors.Min(error => error.Range.Start);
+        if (line.Any(annotation => annotation.Leftover is { Names.IsEmpty: false } || annotation.SourceLocation.Range.Start >= start))
         {
             return null;
         }
 
         // the text of an annotation that declares no parameter starts at its argument, before what the parser left over: an apostrophe there is inside it.
-        return annotation.Annotation.Leftover is { StartsWithApostrophe: true } leftover && leftover.Range.Start == start
+        return line[0].Leftover is { StartsWithApostrophe: true } leftover && leftover.Range.Start == start
             ? SyntaxEdits.Replace(SyntaxEdits.Following(start, 1), ":")
             : SyntaxEdits.Insert(start, ": ");
     }
