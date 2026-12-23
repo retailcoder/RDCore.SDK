@@ -17,6 +17,11 @@ namespace RDCore.SDK.Runtime.Shared;
 /// <para>
 /// Nothing here allocates a descriptor, finds one in memory or reads an array's elements; it is the one place that knows where each field is.
 /// </para>
+/// <para>
+/// OLE keeps more about some arrays in the <see cref="PrefixSize"/> bytes right before the descriptor, at both pointer widths, and reads them there without
+/// being told to: the <c>VARTYPE</c> when <see cref="FadfHaveVarType"/> is set (see <see cref="WriteVarType"/>), or the interface identifier when
+/// <see cref="FadfHaveIid"/> is. Whoever places a descriptor with either flag in memory that native code is given has to leave that room before it.
+/// </para>
 /// </remarks>
 public static class SafeArrayLayout
 {
@@ -69,6 +74,12 @@ public static class SafeArrayLayout
     /// <c>FADF_VARIANT</c>: an array of <c>VARIANT</c>s.
     /// </summary>
     public const short FadfVariant = 0x0800;
+
+    /// <summary>
+    /// How many bytes to reserve right before a descriptor for what OLE keeps there: 16, the size of an interface identifier, at both pointer widths.
+    /// The descriptor begins this many bytes into the block that holds it. <see cref="SizeFor"/> does not count them.
+    /// </summary>
+    public const int PrefixSize = 16;
 
     // cDims, fFeatures, cbElements, cLocks: where pvData would begin were a pointer 1 byte wide.
     private const int FixedFieldsSize = 12;
@@ -228,6 +239,29 @@ public static class SafeArrayLayout
             BinaryPrimitives.WriteInt32LittleEndian(destination[at..], header.Bounds[dimension].Count);
             BinaryPrimitives.WriteInt32LittleEndian(destination[(at + sizeof(int))..], header.Bounds[dimension].LowerBound);
         }
+    }
+
+    /// <summary>
+    /// Writes the <c>VARTYPE</c> of an array's elements where OLE's <c>SafeArrayGetVartype</c> reads it when the descriptor has
+    /// <see cref="FadfHaveVarType"/>: in the 4 bytes right before the descriptor, as a 32-bit value whose upper half is zero.
+    /// </summary>
+    /// <param name="prefix">
+    /// The bytes that end where the descriptor begins, normally <see cref="PrefixSize"/> of them. Only the last 4 are written; the others are left as they are.
+    /// </param>
+    /// <param name="varType">The <c>VARTYPE</c> of the elements, without <c>VT_ARRAY</c>: 3 (<c>VT_I4</c>) for an array of 32-bit integers.</param>
+    /// <remarks>
+    /// This does not set <see cref="FadfHaveVarType"/>: that is in <see cref="SafeArrayHeader.Features"/>, which <see cref="Write"/> puts in the descriptor.
+    /// An array with <see cref="FadfHaveIid"/> has no <c>VARTYPE</c>: its interface identifier takes these bytes.
+    /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="prefix"/> is shorter than 4 bytes.</exception>
+    public static void WriteVarType(Span<byte> prefix, short varType)
+    {
+        if (prefix.Length < sizeof(int))
+        {
+            throw new ArgumentException($"A VARTYPE takes the {sizeof(int)} bytes before the descriptor.", nameof(prefix));
+        }
+
+        BinaryPrimitives.WriteUInt32LittleEndian(prefix[^sizeof(int)..], (ushort)varType);
     }
 
     private static void CheckWidth(int pointerWidth)
