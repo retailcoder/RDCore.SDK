@@ -78,6 +78,15 @@ public sealed class AnnotationCompletionTests
     [DataRow("'@IgnoreModule RDC01001, RDC01002, ", 2)]
     [DataRow("'@Route(\"a\")", null)]
     [DataRow("'@Route)", null)]
+    [DataRow("'@Route \"x\" : ", null)]
+    [DataRow("'@Route \"x\" : see a, ", null)]
+    [DataRow("'@Route(\"x\" : see a, ", null)]
+    [DataRow("'@Route 1# : see a, ", null)]
+    [DataRow("'@Route #1:30# : see a, ", null)]
+    [DataRow("'@Route # : see a, ", null)]
+    [DataRow("'@Route \":\", ", 1)]
+    [DataRow("'@Route #1:30#, ", 1)]
+    [DataRow("'@Route Path:=", 0)]
     public void TheArgumentBeingWritten_IsTheOneAfterTheCommasOfTheArgumentList(string text, int? index)
     {
         var site = AnnotationSite.Read(text);
