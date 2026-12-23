@@ -20,7 +20,7 @@ public sealed class SymbolDescriptorReaderTests
 {
     private static readonly Uri WorkspaceRoot = new("file:///c:/ws/");
 
-    private static VBType? Intrinsic(string name) => IntrinsicVBTypes.TryResolve(name, out var type) ? type : null;
+    private static VBType? Intrinsic(string name) => IntrinsicVBTypes.TryResolve(name, is64Bit: true, out var type) ? type : null;
 
     private static Symbol[] Read(params SymbolDescriptor[] symbols) => [.. SymbolDescriptorReader.Read(
         new DefineSymbolsParams { WorkspaceRoot = WorkspaceRoot, ModuleName = "Mod1", Symbols = [.. symbols] },
