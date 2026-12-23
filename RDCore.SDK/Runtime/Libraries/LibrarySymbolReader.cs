@@ -43,6 +43,7 @@ namespace RDCore.SDK.Runtime.Libraries;
 /// An object of a class is of the class's default interface (<see cref="ClassDescription.DefaultInterface"/>) and of each class its description names
 /// (<see cref="ClassDescription.Implements"/>): each is one of the class symbol's <see cref="VBClassModuleSymbol.ImplementedInterfaces"/>, the default
 /// interface first, and the class's type has the type of each among its <see cref="VBClassType.Supertypes"/>, whatever the order of the list.
+/// Several classes can have one default interface (<c>DAO.DBEngine</c> and <c>DAO.PrivDBEngine</c>): an object of any of them is of it.
 /// Where classes name one another so, a walk of the interfaces that starts at any of them reaches every other: the symbol that closes the cycle has no
 /// interfaces of its own, and is of a class the walk has been to.
 /// </para>
@@ -127,16 +128,14 @@ public sealed class LibrarySymbolReader(Uri workspaceRoot, bool is64Bit)
             foreach (var description in library.Classes.Where(description => !IsApplicationModule(library, description) && !bodies.Contains((library.Name, description.Name))))
             {
                 var symbol = Ranked(ReadClass(library, description, types));
-                var implemented = ClassBodies.NamesOf(library, description);
 
-                // the class's default interface is a type name too (`As MSForms.IReturnBoolean`), with the class's members, and an object of the class is one.
+                // the class's default interface is a type name too (`As MSForms.IReturnBoolean`), with the members of the first class that has it.
                 if (description.DefaultInterface is { Length: > 0 } name && !named.Contains(name) && !bodies.Contains((library.Name, name)))
                 {
                     bodies.Add((library.Name, name), Ranked(InterfaceOf(library, symbol, name)), []);
-                    implemented = implemented.Prepend((library.Name, name));
                 }
 
-                bodies.Add((library.Name, description.Name), symbol, [.. implemented]);
+                bodies.Add((library.Name, description.Name), symbol, [.. ClassBodies.NamesOf(library, description)]);
             }
         }
 
@@ -172,7 +171,7 @@ public sealed class LibrarySymbolReader(Uri workspaceRoot, bool is64Bit)
             .. constants.Select(constant => ReadConstant(library, constant, module.Uri, types)).OfType<Symbol>()];
     }
 
-    // the classes read, each with the classes an object of it is as well (ClassDescription.Implements, after its default interface), which are given to the
+    // the classes read, each with the classes an object of it is as well (its default interface, then ClassDescription.Implements), which are given to the
     // class's symbol once all of them are read: each is one of its implemented interfaces.
     private sealed class ClassBodies
     {
@@ -192,11 +191,13 @@ public sealed class LibrarySymbolReader(Uri workspaceRoot, bool is64Bit)
             Keys.Add(key);
         }
 
-        // a qualified name is a class of the library it names, and one that is not is a class of this library; the class itself is left out.
+        // the default interface, whether or not another class has it too, then the classes the description names: a qualified name is a class of the library
+        // it names, and one that is not is a class of this library; the class itself is left out.
         public static IEnumerable<(string Library, string Name)> NamesOf(LibraryDescription library, ClassDescription description)
             => description.Implements
                 .Select(name => name.Trim())
                 .Select(name => name.IndexOf('.') is var split and > 0 ? (name[..split], name[(split + 1)..]) : (library.Name, name))
+                .Prepend((library.Name, description.DefaultInterface ?? string.Empty))
                 .Where(key => !TypeKeyComparer.Instance.Equals(key, (library.Name, description.Name)));
 
         // the class with its interfaces, each with its own.
