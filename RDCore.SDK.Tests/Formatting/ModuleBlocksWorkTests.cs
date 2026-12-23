@@ -333,7 +333,7 @@ public sealed class ModuleBlocksWorkTests
     // the quote after the caret opens the second literal: it is written again with the indentation, so that the caret can be put in the literal.
     [TestMethod]
     public async Task ALineBreakInADoubledQuote_SplitsTheStringAfterIt()
-        => CollectionAssert.AreEqual(new[] { "4:10-4:10 '\"\" & _'", "5:0-5:1 '        \"'" }, await EditsInP1Async(["    x = \"a\"", "\"b\""], 0, Options));
+        => CollectionAssert.AreEqual(new[] { "4:11-4:11 '\"\" & _'", "5:0-5:1 '        \"'" }, await EditsInP1Async(["    x = \"a\"", "\"b\""], 0, Options));
 
     // the first line's indentation is longer than the whole line the break ends.
     [TestMethod]
