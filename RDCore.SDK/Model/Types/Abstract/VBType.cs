@@ -48,8 +48,10 @@ public abstract record class VBType
     /// <para>
     /// An analyzer reads the answer from the facts of the static pass: <see cref="RDCore.SDK.Semantics.DeclarationFact.IsLongPtr"/>,
     /// <see cref="RDCore.SDK.Semantics.ArgumentFact.ParameterIsLongPtr"/>, <see cref="RDCore.SDK.Semantics.DefaultMemberFact.IsLongPtr"/>,
-    /// <see cref="RDCore.SDK.Semantics.ClassMemberFact.IsLongPtr"/>, <see cref="RDCore.SDK.Semantics.Flow.VariantSubtypes.HasLongPtr"/>, and from the
-    /// members of the facts as they travel whose names end in <c>IsLongPtr</c>, such as
+    /// <see cref="RDCore.SDK.Semantics.ClassMemberFact.IsLongPtr"/>, <see cref="RDCore.SDK.Semantics.Flow.VariantSubtypes.HasLongPtr"/>,
+    /// <see cref="RDCore.SDK.Semantics.DeclaredTypeFact.IsLongPtr"/> (in <see cref="RDCore.SDK.Semantics.DeferredUseFact.ArgumentDeclaredTypes"/>,
+    /// <see cref="RDCore.SDK.Semantics.DeferredSymbolFact.CandidateTypes"/> and <see cref="RDCore.SDK.Semantics.DeferredMemberFact.CandidateTypes"/>), and from
+    /// the members of the facts as they travel whose names end in <c>IsLongPtr</c>, such as
     /// <see cref="RDCore.SDK.Platform.Protocol.ExpressionFactDto.IsLongPtr"/> and
     /// <see cref="RDCore.SDK.Platform.Protocol.ConversionFactDto.SourceIsLongPtr"/>. In a fact, an array answers for its elements, and
     /// <see langword="null"/> means not known. <see cref="RDCore.SDK.Semantics.ModuleSemanticModel.Is64Bit"/> says which type the name stands for.
