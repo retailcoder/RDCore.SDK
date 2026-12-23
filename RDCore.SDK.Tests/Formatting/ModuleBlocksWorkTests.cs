@@ -364,11 +364,6 @@ public sealed class ModuleBlocksWorkTests
     }
 
     [TestMethod]
-    public async Task WithCompleteBlocksOff_ALineBreakAfterAnOpener_ClosesNoBlock()
-    {
-        var edits = await EditsInP1Async(["If x Then", ""], 0, Options with { CompleteBlocks = false });
-
-        CollectionAssert.Contains(edits, "4:0-4:0 '    '", "the line is formatted all the same");
-        Assert.IsFalse(edits.Any(edit => edit.Contains("End If", StringComparison.Ordinal)));
-    }
+    public async Task WithCompleteBlocksOff_ALineBreakAfterAnOpener_IndentsItsBody_AndClosesNoBlock()
+        => CollectionAssert.AreEqual(new[] { "4:0-4:0 '    '", "5:0-5:0 '        '" }, await EditsInP1Async(["If x Then", ""], 0, Options with { CompleteBlocks = false }));
 }

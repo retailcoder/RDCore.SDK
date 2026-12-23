@@ -237,7 +237,7 @@ public static class ModuleBlocks
         // in a file of blocks, the blocks and the procedure are those of the module the line the break ends is in.
         var module = ModuleIndenter.ModuleAt(parse, line - 1);
         var procedure = ModuleIndenter.ProcedureAround(module, lines, line - 1, line);
-        if (!options.CompleteBlocks || !Blanks.IsAll(lines[line])
+        if (!Blanks.IsAll(lines[line])
             || OpenAt(module, lines, line - 1, procedure) is not [{ Opener: var opener, HasBody: false } block, ..]
             || opener != line - 1)
         {
@@ -248,6 +248,7 @@ public static class ModuleBlocks
         }
 
         // the closer after the new line, as the opener is indented: the text with it in it is parsed and indented again, the closer's line with the others.
+        // The new line is in the block's body whether the closer is written or not.
         // That text is the procedure the line is in, from its first line to its closer, when nothing outside it reaches into it; the whole module otherwise.
         var ends = ModuleIndenter.LineEndsIn(text);
         var written = lines[opener][..(lines[opener].Length - lines[opener].TrimStart(Blanks.Characters).Length)] + block.Closer;
@@ -263,9 +264,14 @@ public static class ModuleBlocks
                 inserted.Text));
         var closedLines = ModuleIndenter.LinesIn(closed);
         var indentation = ModuleIndenter.IndentLines(await reparse(closed, token), closed, closedLines, indenting, line - 1 - first, line + 1 - first);
-        var closer = ModuleIndenter.LinesIn(ModuleIndenter.Apply(closed, indentation))[line + 1 - first];
-        return [.. indentation.Where(edit => edit.Line <= line - first).Select(edit => Edit(edit, first)),
-            new TextEdit { Range = inserted.At, NewText = line + 1 < lines.Length ? closer + ends[line] : ends[line - 1] + closer }];
+        List<TextEdit> edited = [.. indentation.Where(edit => edit.Line <= line - first).Select(edit => Edit(edit, first))];
+        if (options.CompleteBlocks)
+        {
+            var closer = ModuleIndenter.LinesIn(ModuleIndenter.Apply(closed, indentation))[line + 1 - first];
+            edited.Add(new TextEdit { Range = inserted.At, NewText = line + 1 < lines.Length ? closer + ends[line] : ends[line - 1] + closer });
+        }
+
+        return edited;
     }
 
     // an indentation edit as an edit of the module, its lines from the line of the module that is the first of the text it was made in.
