@@ -11,6 +11,19 @@ namespace RDCore.SDK.Model.Types.Complex;
 /// <summary>
 /// Represents any <c>Enum</c> type.
 /// </summary>
+/// <remarks>
+/// <para>
+/// An enumeration is the same type wherever its declaration is read: two are equal when their symbols have the same address
+/// (<see cref="Symbols.Abstract.Symbol.SemanticId"/>), and nothing else is compared. A value of either is a <c>Long</c>
+/// (<strong>MS-VBAL §5.2.3.4</strong>), which an edit of the constants does not change.
+/// </para>
+/// <para>
+/// So two equal types can have other <see cref="Members"/>: constants added, removed or given another value. Code that must know whether the constants changed
+/// compares the <see cref="Members"/> themselves, by name and by what gives each its value: <see cref="VBEnumConstMemberSymbol.DeclaredValue"/> in a
+/// workspace, <see cref="SymbolProperties.EnumValue"/> in a library. A set, a cache or a dictionary keyed by the type, or an immutable dictionary whose value
+/// holds it, can keep the older of two equal types and its members.
+/// </para>
+/// </remarks>
 public sealed record class VBEnumType : VBType, IVBMemberOwnerType
 {
     /// <summary>
@@ -58,4 +71,15 @@ public sealed record class VBEnumType : VBType, IVBMemberOwnerType
     public ImmutableArray<VBTypeMemberSymbol> Members { get; init; }
     ImmutableArray<VBDeferredTypeMemberSymbol> IVBMemberOwnerType.DeferredMembers { get; init; } = [];
     public IVBMemberOwnerType WithMembers(IEnumerable<VBTypeMemberSymbol> members) => this with { Members = [.. members] };
+
+    /// <summary>
+    /// Whether <paramref name="other"/> is the type of the same declaration: its <see cref="Symbol"/> has the address of this one's
+    /// (<see cref="Symbols.Abstract.Symbol.SemanticId"/>).
+    /// </summary>
+    /// <param name="other">The other enumeration type.</param>
+    /// <returns><see langword="true"/> when both are of one declaration, whatever their <see cref="Members"/>.</returns>
+    public bool Equals(VBEnumType? other) => other is not null && Symbol.SemanticId == other.Symbol.SemanticId;
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => Symbol.SemanticId.GetHashCode();
 }
