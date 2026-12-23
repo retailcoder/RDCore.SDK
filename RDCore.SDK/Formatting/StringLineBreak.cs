@@ -25,9 +25,8 @@ internal static partial class StringLineBreak
     /// <remarks>
     /// A literal is split when what is after the caret closes it. It is left as the break cut it in a directive, an <c>Attribute</c> line or a <c>Declare</c>,
     /// where a literal is not an expression, and where the logical line has no room for one more continuation. When nothing after the caret closes it, the
-    /// literal
-    /// gets its closing quote where the break ends the line, and what is after the caret is not changed; unless the line ends with <c> _</c>, which may be
-    /// the text of the literal or a continuation.
+    /// literal gets its closing quote where the break ends the line, and what is after the caret is not changed; unless the line ends with <c> _</c>,
+    /// which may be the text of the literal or a continuation.
     /// </remarks>
     /// <param name="lines">The lines of the text, the break in it.</param>
     /// <param name="line">The index of the line the break starts, 1 or more.</param>
