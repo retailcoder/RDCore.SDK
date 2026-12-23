@@ -199,7 +199,8 @@ public sealed record class MemberAccessFact(
     /// <summary>
     /// For a late-bound access (<see cref="MemberAccessOperationSemanticFlags.LateBound"/>, <strong>MS-VBAL §5.6.12</strong>), the members its name
     /// may resolve to when it runs (<strong>MS-VBAL §5.6.3</strong>): each member of that name of a class the object may be of, that is accessible from
-    /// the code of the access (<strong>MS-VBAL §5.3.1.1</strong>: a <c>Friend</c> member from the code of its own project only).
+    /// the code of the access (<strong>MS-VBAL §5.3.1.1</strong>: a <c>Friend</c> member from the code of its own project only). A property with a
+    /// <c>Public</c> accessor brings its <c>Friend</c> and <c>Private</c> ones with it, as a late-bound call reaches them.
     /// </summary>
     /// <remarks>
     /// <see langword="null"/> when the classes the object may be of are not known: an object given as an argument, returned by a function, or read from a
