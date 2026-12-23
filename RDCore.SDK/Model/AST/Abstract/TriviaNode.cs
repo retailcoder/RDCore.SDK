@@ -71,7 +71,7 @@ public record class AnnotationTriviaNode(SyntaxNodeId Identity, SourceLocation S
     /// <value>
     /// <see langword="null"/> when the parser recorded none: the line has none, or the node was built by a parser older than this property, or read from
     /// JSON such a parser wrote. The node cannot tell these apart, so a consumer that relies on a null to accept an annotation, such as one that controls
-    /// access, refuses a stored parse whose version is older than this property.
+    /// access, should refuse a stored parse whose version is older than this property.
     /// </value>
     public AnnotationLeftover? Leftover { get; init; }
 
@@ -110,7 +110,7 @@ public sealed record class AnnotationLeftover(SourceRange Range)
 
     /// <summary>
     /// Whether the text starts with an apostrophe, as a comment after code does: <c>' admins only</c> of <c>'@Authorize "Admins" ' admins only</c>. A fix
-    /// that starts the comment with a colon then replaces the first character of <see cref="Range"/>, and inserts the colon before it otherwise.
+    /// that starts the comment with a colon then replaces the first character of <see cref="Range"/>; otherwise it inserts the colon before it.
     /// </summary>
     public bool StartsWithApostrophe { get; init; }
 }

@@ -72,8 +72,8 @@ public sealed class AnnotationArgument
     public AnnotationParameter? Parameter { get; }
 
     /// <summary>
-    /// Whether the argument is written as its parameter takes it (<see cref="AnnotationParameter.Takes"/>); <see langword="false"/> for a superfluous one,
-    /// and for one left out (<see cref="IsLeftOut"/>).
+    /// Whether the argument is written as its parameter takes it (<see cref="AnnotationParameter.Takes"/>); <see langword="false"/> for one that no
+    /// parameter takes (<see cref="Parameter"/> is <see langword="null"/>), and for one left out (<see cref="IsLeftOut"/>).
     /// </summary>
     /// <remarks>
     /// <list type="table">

@@ -25,8 +25,8 @@ namespace RDCore.SDK.Model.AST;
 /// <para>
 /// A description is the text of a string: its quotes are not part of it, and a doubled quote in it is one. An annotation can write a description of one word
 /// as a name (<c>'@Description Counter</c>), which is the same argument (<see cref="AnnotationArgumentKind.Text"/>). An empty string describes nothing, and
-/// neither does an annotation that is not valid (<see cref="BoundAnnotation.IsValid"/>): one whose first argument is neither a string nor a name, or that
-/// text without a colon follows (<c>'@Description Adds two numbers</c>, <strong>RD-VBAL §3.0.1.1.1</strong>).
+/// neither does an annotation that is not valid (<see cref="BoundAnnotation.IsValid"/>): one with no argument, one whose first argument is neither a string
+/// nor a name, or one that text without a colon follows (<c>'@Description Adds two numbers</c>, <strong>RD-VBAL §3.0.1.1.1</strong>).
 /// </para>
 /// </remarks>
 public static class DocStrings

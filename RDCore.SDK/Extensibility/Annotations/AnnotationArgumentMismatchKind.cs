@@ -24,10 +24,10 @@ public enum AnnotationArgumentMismatchKind
     WrongKind,
 
     /// <summary>
-    /// Text is left over after the annotation (<strong>RD-VBAL §3.0.1.1.1</strong>), which has no effect: a comment after an annotation starts with a
-    /// colon. It is the text after the line's last annotation (<see cref="Model.AST.Abstract.AnnotationTriviaNode.Leftover"/>), such as <c>legacy code</c>
-    /// of <c>'@Ignore RDC00315 legacy code</c>, or the arguments written without parentheses after an annotation that declares no parameter, such as
-    /// <c>temporary</c> of <c>'@AllowAnonymous temporary</c>. In parentheses, those are <see cref="Superfluous"/>.
+    /// Text is left over after the annotation (<strong>RD-VBAL §3.0.1.1.1</strong>), so the annotation has no effect: a comment after an annotation
+    /// starts with a colon. It is the text after the line's last annotation (<see cref="Model.AST.Abstract.AnnotationTriviaNode.Leftover"/>), such as
+    /// <c>legacy code</c> of <c>'@Ignore RDC00315 legacy code</c>, or the arguments written without parentheses after an annotation that declares no
+    /// parameter, such as <c>temporary</c> of <c>'@AllowAnonymous temporary</c>. In parentheses, those are <see cref="Superfluous"/>.
     /// </summary>
     LeftoverText,
 }

@@ -63,6 +63,11 @@ public static class AnnotationEdits
     /// </summary>
     /// <remarks>
     /// The line is written without indentation, as <see cref="LineEdits"/> writes lines.
+    /// <para>
+    /// The text left over after the annotations of the line (<see cref="AnnotationTriviaNode.Leftover"/>) does not move with the annotation, so one that it
+    /// leaves without effect can take effect where it is moved. A caller that must not change what the code means does not move an annotation whose
+    /// <see cref="AnnotationTriviaNode.Leftover"/> is not <see langword="null"/>.
+    /// </para>
     /// </remarks>
     /// <param name="parse">The parse of the module the annotation and the range are in.</param>
     /// <param name="annotation">The annotation.</param>

@@ -10,9 +10,10 @@ namespace RDCore.SDK.Extensibility.Annotations;
 /// </summary>
 /// <remarks>
 /// The arguments go to the parameters by position; an argument after the last parameter goes to it when it repeats, and is superfluous otherwise. A
-/// superfluous argument is ignored: it is listed (<see cref="Mismatches"/>), for an editor to point at, and the annotation is valid without it. A consumer
-/// reads the arguments by parameter (<see cref="ArgumentOf"/>, <see cref="ArgumentsOf"/>) only when the annotation is valid (<see cref="IsValid"/>), and
-/// reports each of its <see cref="Errors"/> otherwise. A tool that works on what is written, mismatches included, reads <see cref="Arguments"/>.
+/// superfluous argument is ignored: it is listed (<see cref="Mismatches"/>), for an editor to point at, and the annotation is valid without it. The
+/// arguments written without parentheses after an annotation that declares no parameter are leftover text instead. A consumer reads the arguments by
+/// parameter (<see cref="ArgumentOf"/>, <see cref="ArgumentsOf"/>) only when the annotation is valid (<see cref="IsValid"/>), and reports each of its
+/// <see cref="Errors"/> otherwise. A tool that works on what is written, mismatches included, reads <see cref="Arguments"/>.
 /// <para>
 /// A comment after an annotation starts with a colon (<strong>RD-VBAL §3.0.1.1.1</strong>). Text left over without one makes the annotation invalid,
 /// whatever its arguments are (<see cref="AnnotationArgumentMismatchKind.LeftoverText"/>).
