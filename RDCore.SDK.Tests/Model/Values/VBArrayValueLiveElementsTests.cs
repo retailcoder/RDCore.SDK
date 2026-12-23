@@ -605,6 +605,18 @@ public sealed class VBArrayValueLiveElementsTests
         Assert.IsFalse(((IKnowledgeBinding)forgotten.CellAt(0)!).IsKnown);
     }
 
+    [TestMethod]
+    public void AnArrayThatLetGoOfItsElements_KeepsNoBytesLetToIt()
+    {
+        var forgotten = new VBResizableArrayValue([(1, 1 << 24)], VBByteType.TypeInfo);
+        var bytes = new byte[1 << 24];
+        forgotten.ForgetElements();
+
+        Assert.IsLessThan(1L << 20, AllocatedBy(() => Assert.IsTrue(forgotten.TryLetElementBytesFrom(bytes))));
+
+        Assert.IsFalse(((IKnowledgeBinding)forgotten.CellAt(0)!).IsKnown);
+    }
+
     // the elements are reset 64 KB at a time: none, a little more than one piece, and more bytes than an int counts.
     [TestMethod]
     [DataRow(0)]
