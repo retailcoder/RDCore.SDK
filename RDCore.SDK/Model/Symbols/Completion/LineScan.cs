@@ -142,6 +142,20 @@ internal sealed class LineScan
     public bool IsClosingQuote(int offset) => IsQuote(offset) && _places[offset] == LinePlace.StringLiteral && !IsQuote(offset + 1);
 
     /// <summary>
+    /// The offset of the quote that opens the string literal that the quote at an offset closes.
+    /// </summary>
+    public int OpeningQuoteOf(int closing)
+    {
+        var opening = closing - 1;
+        while (_places[opening] != LinePlace.Code || IsSecondOfDoubled(opening))
+        {
+            opening--;
+        }
+
+        return opening;
+    }
+
+    /// <summary>
     /// Whether a caret at an offset is between the two quotes of a doubled one, which are one character of the text of a string literal.
     /// </summary>
     public bool IsInDoubledQuote(int offset) => IsQuote(offset) && IsSecondOfDoubled(offset);

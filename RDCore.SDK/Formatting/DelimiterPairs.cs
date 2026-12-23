@@ -17,7 +17,8 @@ internal static class DelimiterPairs
     /// <param name="caret">Where the opener was.</param>
     /// <param name="opener">The character that was deleted.</param>
     /// <param name="joins">Whether a string literal is joined to the one it was split from.</param>
-    /// <returns>The edit; <see langword="null"/> when the character opened nothing, or has no closer that is surely its own.</returns>
+    /// <returns>The edit; <see langword="null"/> when the character opened nothing, when it has no closer that is surely
+    /// its own, and when the two string literals joined would be another value.</returns>
     public static RefactorTextEdit? WithoutOpener(string[] lines, SourcePosition caret, char opener, bool joins)
     {
         string[] before = [.. lines];
@@ -31,7 +32,7 @@ internal static class DelimiterPairs
 
         if (joins && opener == '"' && StringLineBreak.SplitBefore(scan, opening) is { } split)
         {
-            return Deleted(split, caret);
+            return StringLineBreak.AreOneText(scan, split, opening) ? Deleted(scan.PositionOf(split), caret) : null;
         }
 
         var closer = scan.PositionOf(closing);

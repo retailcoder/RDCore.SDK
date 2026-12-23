@@ -130,6 +130,25 @@ public sealed class KeyEditsTests
         Assert.AreEqual(expected, AfterBackspace(typed.Replace("\n", "\r\n")));
     }
 
+    // the deleted quote's own closer stays too: the join is what was asked for, and it is not made.
+    [TestMethod]
+    [DataRow("x = \"a\" & _\n\"|1\" * 2", DisplayName = "a product after")]
+    [DataRow("x = \"a\" & _\n\"|1\" _\n + 2", DisplayName = "a sum after, on the next line")]
+    [DataRow("x = \"a\" & _\n\"|7\" mod 2", DisplayName = "a Mod after")]
+    [DataRow("x = 1 + \"2\" & _\n\"|3\"", DisplayName = "a sum before")]
+    [DataRow("x = 7 Mod \"2\" & _\n\"|3\"", DisplayName = "a Mod before")]
+    [DataRow("x = -\"2\"\"\" & vbNewLine & _\n\"|3\"", DisplayName = "a sign before")]
+    public void StringsThatArithmeticTakesOneOf_AreNotJoined(string typed)
+        => Assert.AreEqual(Nothing, AfterBackspace(typed));
+
+    [TestMethod]
+    [DataRow("x = y & \"a\" & _\n\"|b\" & z", "x = y & \"a|b\" & z", DisplayName = "another &")]
+    [DataRow("x = y = \"a\" & _\n\"|b\" And z", "x = y = \"a|b\" And z", DisplayName = "a comparison and an And")]
+    [DataRow("x = \"+\" & _\n\"|*\" ' + 1", "x = \"+|*\" ' + 1", DisplayName = "operators in the strings and in a comment")]
+    [DataRow("Foo 1 + 2, (\"a\" & _\n\"|b\") + 1", "Foo 1 + 2, (\"a|b\") + 1", DisplayName = "arithmetic on the other side of a comma and a parenthesis")]
+    public void StringsThatOnlyLooserOperatorsTake_AreJoined(string typed, string expected)
+        => Assert.AreEqual(expected, AfterBackspace(typed));
+
     [TestMethod]
     [DataRow("x = \"ab\" & \"|cd\"", "x = \"ab\" & |cd", DisplayName = "two strings on one line")]
     [DataRow("x = \"ab\" + _\n\"|cd\"", "x = \"ab\" + _\n|cd", DisplayName = "another operator")]

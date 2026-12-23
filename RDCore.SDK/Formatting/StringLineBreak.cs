@@ -99,10 +99,10 @@ internal static partial class StringLineBreak
     /// <param name="scan">The logical line.</param>
     /// <param name="opening">The offset of the quote that opens the literal.</param>
     /// <returns>
-    /// The position of the quote that closes the first literal: without the text from there to after <paramref name="opening"/>, the two are one, and the
+    /// The offset of the quote that closes the first literal: without the text from there to after <paramref name="opening"/>, the two are one, and the
     /// break was there. <see langword="null"/> when the line above does not end with a literal joined to this one.
     /// </returns>
-    public static SourcePosition? SplitBefore(LineScan scan, int opening)
+    public static int? SplitBefore(LineScan scan, int opening)
     {
         var line = scan.PositionOf(opening).Line;
         if (line == scan.First)
@@ -116,9 +116,22 @@ internal static partial class StringLineBreak
             return null;
         }
 
-        var closing = scan.PositionOf(above + joining.Index);
-        return closing.Line < line ? closing : null;
+        var closing = above + joining.Index;
+        return scan.PositionOf(closing).Line < line ? closing : null;
     }
+
+    /// <summary>
+    /// Whether two string literals joined by <c>&amp;</c> are one text wherever they are: no operator that binds tighter than <c>&amp;</c>
+    /// (<strong>MS-VBAL §5.6.9</strong>) takes the first as its right operand, or the second as its left one. <c>"a" &amp; "1" * 2</c> is <c>"a2"</c>, where
+    /// <c>"a1" * 2</c> is an error.
+    /// </summary>
+    /// <param name="scan">The logical line.</param>
+    /// <param name="closing">The offset of the quote that closes the first literal.</param>
+    /// <param name="opening">The offset of the quote that opens the second, which is closed.</param>
+    /// <returns><see langword="false"/> when the value of the expression would change with the two made one.</returns>
+    public static bool AreOneText(LineScan scan, int closing, int opening)
+        => !EndsWithTighterOperator().IsMatch(scan.Text[..scan.OpeningQuoteOf(closing)])
+            && scan.ClosingQuoteFrom(opening + 1) is { } end && !StartsWithTighterOperator().IsMatch(scan.Text[(end + 1)..]);
 
     // whether a closed literal of a logical line can be two: where it is an expression, and one more line can be continued.
     private static bool CanSplit(string[] lines, LineScan scan)
@@ -131,4 +144,11 @@ internal static partial class StringLineBreak
     // from the quote that closes a literal to the one that opens the next, in a scan's text: the end of a line is a \n, and the `_` before it a blank.
     [GeneratedRegex(@"""[ \t\n]*&[ \t\n]*(?:vb(?:NewLine|CrLf|Cr|Lf)[ \t\n]*&[ \t\n]*)?\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Joining();
+
+    // the operators that bind tighter than &, a unary - included: ^ * / \ Mod + -.
+    [GeneratedRegex(@"(?:[-+*\/\\^]|\bMod)[ \t\n]*\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex EndsWithTighterOperator();
+
+    [GeneratedRegex(@"\A[ \t\n]*(?:[-+*\/\\^]|Mod\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex StartsWithTighterOperator();
 }
