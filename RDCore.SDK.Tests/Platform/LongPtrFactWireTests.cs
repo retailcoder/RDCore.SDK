@@ -118,4 +118,26 @@ public sealed class LongPtrFactWireTests
 
         Assert.AreEqual(((bool?)true, (string?)"LongPtr"), (subtypes.HasLongPtr, subtypes.OnlySubtype));
     }
+
+    // what they resolve to depends on the environment: a LongPtr is as wide as a Long in a 32-bit one.
+    [TestMethod]
+    public void TheSubtypesOfAVariant_ResolveAsTheyDidWhereTheyWereWritten()
+    {
+        var (narrow, wide) = (VariantSubtypes.OfTypes([VBIntegerType.TypeInfo, VBLongType.LongPtr]),
+            VariantSubtypes.OfTypes([VBIntegerType.TypeInfo, VBLongLongType.LongPtr]));
+
+        Assert.AreEqual((narrow, wide), (RoundTrip(narrow), RoundTrip(wide)));
+        Assert.AreEqual(("LongPtr", (string?)null), (RoundTrip(narrow).Resolve(), RoundTrip(wide).Resolve()));
+    }
+
+    // a host that sends the names alone.
+    [TestMethod]
+    public void TheSubtypesOfAVariant_AreReadFromTheirNamesAlone()
+    {
+        var json = PlatformJson.Serialize(new VariantSubtypes(["LongPtr"], IsComplete: true));
+
+        Assert.DoesNotContain("is64Bit", json, StringComparison.OrdinalIgnoreCase);
+        var read = PlatformJson.Deserialize<VariantSubtypes>(json);
+        Assert.AreEqual(("LongPtr", "LongPtr", null, null), (read.OnlySubtype, read.Resolve(), read.HasLongPtr, read.Is64Bit));
+    }
 }
