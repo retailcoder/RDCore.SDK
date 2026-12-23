@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
 using NSubstitute;
@@ -208,6 +209,28 @@ public sealed class ExecutionPolicyFileRefusalTests
         Assert.Contains(path, issue.ToString());
         Assert.Contains(value, issue.ToString());
         Assert.AreEqual(ExecutionPolicy.Default with { Network = new(ExecutionPolicyMode.Block) }, policy);
+    }
+
+    // what the message says to write can be written in the file: True and False, as the settings are listed elsewhere, are not JSON.
+    [TestMethod]
+    [DataRow("en-US")]
+    [DataRow("fr-CA")]
+    public void ASwitchThatIsNoTrueOrFalse_IsLeftOut_AndTheMessageOffersThemAsJsonWritesThem(string language)
+    {
+        var culture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+
+            _ = Read("""{ "Configuration": { "Environment": { "Is64Bit": "maybe" } } }""", out var issues, out var path);
+
+            var wrong = string.Format(Exceptions.PolicyFile_UnknownValue, path, "Configuration:Environment:Is64Bit", "\"maybe\"", "true, false");
+            Assert.AreEqual(string.Format(Exceptions.SettingsFile_LeftOut, wrong), issues.Single().ToString());
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = culture;
+        }
     }
 
     [TestMethod]

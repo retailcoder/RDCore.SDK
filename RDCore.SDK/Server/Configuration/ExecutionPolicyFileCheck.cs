@@ -17,6 +17,9 @@ internal static class ExecutionPolicyFileCheck
     private const string Mode = nameof(SdkExecutionRuleOptions.Mode);
     private const string Audit = nameof(SdkExecutionRuleOptions.Audit);
 
+    // the values of a switch as JSON writes them: the schema's own choices, True and False, are not JSON.
+    public const string SwitchValues = "true, false";
+
     // the keys of the platform's settings, as the options declare them.
     private static readonly string[] SettingKeys = [.. SettingsSchema.Platform.Settings.Select(setting => setting.Key)];
 
@@ -375,7 +378,7 @@ internal static class ExecutionPolicyFileCheck
                 string.Join(", ", Enum.GetNames<ExecutionPolicyMode>())),
             Kind.Audit => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_UnknownValue), path, setting, written,
                 string.Join(", ", Enum.GetNames<ExecutionAuditLevel>())),
-            Kind.Switch => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_UnknownValue), path, setting, written, "true, false"),
+            Kind.Switch => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_UnknownValue), path, setting, written, SwitchValues),
             Kind.Names or Kind.Name => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_NotAList), path, setting, written),
             Kind.WrongLevel => Places[keys[^1]] is { } place
                 ? PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_WrongLevel), path, setting, place)

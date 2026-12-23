@@ -229,6 +229,8 @@ internal static class PlatformSettingsFile
                         => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_NotAList), path, settingPath, written),
                     SettingValueKind.Text => PlatformSettingsRefusal.Of(nameof(Exceptions.SettingsFile_NotAText), path, settingPath),
                     SettingValueKind.Integer => PlatformSettingsRefusal.Of(nameof(Exceptions.SettingsFile_NotANumber), path, settingPath, written),
+                    SettingValueKind.Boolean => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_UnknownValue), path, settingPath, written,
+                        ExecutionPolicyFileCheck.SwitchValues),
                     _ => PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_UnknownValue), path, settingPath, written, string.Join(", ", setting.Choices)),
                 }).Message);
             }
