@@ -71,8 +71,8 @@ public record class SdkExecutionPolicyOptions
     /// </summary>
     /// <remarks>
     /// <para>
-    /// A file that is not there (the file or one of its folders is not found), and one with no policy, give a policy that allows everything (<see
-    /// cref="ExecutionPolicy.Default"/>). The policy is the <c>Configuration:Environment:ExecutionPolicy</c> section, with
+    /// A file that is not there (the file or one of its folders is not found), and one with no policy, give a policy that allows everything
+    /// (<see cref="ExecutionPolicy.Default"/>). The policy is the <c>Configuration:Environment:ExecutionPolicy</c> section, with
     /// <c>Configuration:Environment:AllowDllImports</c> and <c>AllowAutomation</c> applied (<see cref="ExecutionPolicy.Allowing"/>). The other
     /// settings of the file are not read. The file is read when this is called, and a later change to it has no effect on the policy.
     /// </para>
