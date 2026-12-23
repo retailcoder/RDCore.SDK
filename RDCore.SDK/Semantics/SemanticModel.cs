@@ -132,6 +132,9 @@ public sealed record class ModuleSemanticModel(
     /// <see langword="false"/> in a 32-bit one, where it is <c>Long</c>; <see langword="null"/> when the host does not say, and nothing may be assumed
     /// then.
     /// </summary>
+    /// <remarks>
+    /// The facts say which declarations and expressions are <c>LongPtr</c> (<see cref="Model.Types.Abstract.VBType.IsLongPtr"/>).
+    /// </remarks>
     public bool? Is64Bit { get; init; }
 
     /// <summary>
