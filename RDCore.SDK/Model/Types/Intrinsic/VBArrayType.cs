@@ -32,8 +32,8 @@ public abstract record class VBArrayType(VBType ItemType) :
     /// <remarks>
     /// Two element types are the same when they are of the same kind and name: an <c>Enum</c> is not taken as a <c>Long</c>, and a fixed-length
     /// <c>String * N</c> is a <c>String</c> of another kind. Two <c>Enum</c> types are the same whatever their names, as the call binds them. A type that is not known
-    /// (<see cref="VBUnknownType"/>) is not a type that differs. A <c>LongPtr</c> is the type it is an alias of (<strong>MS-VBAL §2.2</strong>,
-    /// <see cref="IntrinsicVBTypes.AliasedTypeOf"/>): <c>LongLong</c> in a 64-bit environment, and <c>Long</c> in a 32-bit one.
+    /// (<see cref="VBUnknownType"/>) is not a type that differs. A <c>LongPtr</c> is the type it is an alias of, whatever its name
+    /// (<strong>MS-VBAL §2.2</strong>, <see cref="IntrinsicVBTypes.AliasedTypeOf"/>): <c>LongLong</c> in a 64-bit environment, and <c>Long</c> in a 32-bit one.
     /// </remarks>
     /// <param name="expected">The element type of the array the parameter declares.</param>
     /// <param name="item">The element type of the array given.</param>

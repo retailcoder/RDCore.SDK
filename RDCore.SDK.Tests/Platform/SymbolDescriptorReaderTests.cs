@@ -9,6 +9,7 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Platform.Components;
+using RDCore.SDK.Semantics;
 
 namespace RDCore.Tests.Platform;
 
@@ -44,6 +45,31 @@ public sealed class SymbolDescriptorReaderTests
         Assert.AreEqual(2, function.Parameters.Length);
         Assert.AreEqual(VBTypeNames.VBLong, function.Parameters[0].ResolvedType.Name);
         Assert.AreEqual(function.Uri, function.Parameters[0].ParentUri);
+    }
+
+    // the name a type read from a descriptor travels with is the one the descriptor states, which each host binds for its own bitness (MS-VBAL §2.2).
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void ALongPtr_KeepsItsNameOnTheWire(bool is64Bit)
+    {
+        var descriptor = new SymbolDescriptor
+        {
+            Name = "Find",
+            Kind = SymbolDescriptorKind.Function,
+            AccessModifier = AccessModifier.Public,
+            DeclaredTypeName = "LongPtr",
+            Parameters = [new ParameterDescriptor { Name = "handles", DeclaredTypeName = "LongPtr", Array = new ArrayDescriptor() }],
+        };
+
+        var function = (VBFunctionMemberSymbol)SymbolDescriptorReader.Read(
+            new DefineSymbolsParams { WorkspaceRoot = WorkspaceRoot, ModuleName = "Mod1", Symbols = [descriptor] },
+            name => IntrinsicVBTypes.TryResolve(name, is64Bit, out var type) ? type : null).Single();
+
+        Assert.AreSame(IntrinsicVBTypes.LongPtrOf(is64Bit), function.ResolvedType);
+        Assert.AreEqual("LongPtr", DeclaredTypeKinds.NameOf(function.ResolvedType));
+        Assert.IsInstanceOfType<VBArrayType>(function.Parameters[0].ResolvedType);
+        Assert.AreEqual("LongPtr", DeclaredTypeKinds.NameOf(function.Parameters[0].ResolvedType));
     }
 
     [TestMethod]
