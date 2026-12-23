@@ -2,6 +2,7 @@ using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
+using RDCore.SDK;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Server.Configuration;
 
@@ -62,6 +63,27 @@ public sealed class ExecutionPolicyFileRefusalTests
         Assert.Contains(value, message);
     }
 
+    // a rule written in the list would be lost with it, and a name without its brackets trusts nothing: the message says what the list takes.
+    [TestMethod]
+    [DataRow("\"TrustedLibraries\": \"mylib\"", "\"mylib\"", DisplayName = "a text")]
+    [DataRow("\"TrustedLibraries\": [ \"mylib\", 5 ]", "[ \"mylib\", 5 ]", DisplayName = "a number in the list")]
+    [DataRow("""
+        "TrustedLibraries": { "mylib": { "Mode": "Allow" }, "kernel32": { "Mode": "Block" } }
+        """, """{ "mylib": { "Mode": "Allow" }, "kernel32": { "Mode": "Block" } }""", DisplayName = "rules")]
+    [DataRow("""
+        "TrustedLibraries": [ "mylib", { "kernel32": { "Mode": "Block" } } ]
+        """, """[ "mylib", { "kernel32": { "Mode": "Block" } } ]""", DisplayName = "a rule in the list")]
+    [DataRow("\"TrustedLibraries:kernel32:Mode\": \"Block\"", """{ "kernel32": ... }""", DisplayName = "a rule as one name")]
+    public void TrustedLibrariesThatAreNoListOfNames_AreRefused_NamingTheListAndWhatItTakes(string trusted, string written)
+    {
+        var path = string.Empty;
+
+        var refusal = Assert.ThrowsExactly<InvalidDataException>(
+            () => Read(Policy($$"""{ "LibraryImports": { {{trusted}} } }"""), out _, out path));
+
+        Assert.AreEqual(string.Format(Exceptions.PolicyFile_NotAList, path, $"{Key}:LibraryImports:TrustedLibraries", written), refusal.Message);
+    }
+
     [TestMethod]
     [DataRow("""{ "ExecutionPolicy": { "Network": { "Mode": "Block" } } }""", "ExecutionPolicy", Key, DisplayName = "the policy at the root")]
     [DataRow("""{ "Configuration": { "ExecutionPolicy": { "Network": { "Mode": "Block" } } } }""", "Configuration:ExecutionPolicy", Key,
@@ -98,6 +120,8 @@ public sealed class ExecutionPolicyFileRefusalTests
     [DataRow("""{ "Configuration:Environment:ExecutionPolicy:Network:Mode": "Block", """
         + """ "configuration": { "Environment": { "ExecutionPolicy": { "Network": { "Mode": "Allow" } } } } }""",
         "Network:Mode", "Network:Mode", DisplayName = "a setting of the policy written twice")]
+    [DataRow("""{ "Configuration:Environment:ExecutionPolicy:LibraryImports": { "TrustedLibraries": [ "a" ], "TrustedLibraries": [ "b" ] } }""",
+        "LibraryImports:TrustedLibraries", Key, DisplayName = "the trusted libraries written twice")]
     public void AFileThatCannotBeUsed_IsRefused_NamingTheSettingAndWhereItGoes(string content, string setting, string expected)
     {
         var message = Refusal(content);
@@ -172,10 +196,8 @@ public sealed class ExecutionPolicyFileRefusalTests
         DisplayName = "an unknown category with nothing in it")]
     [DataRow("""{ "ExecutionPolicy": { "LibraryImports": { "Rules": { "kernel32": {} } } } }""", ":ExecutionPolicy:LibraryImports:Rules:kernel32", "kernel32",
         DisplayName = "a rule that sets nothing")]
-    [DataRow("""{ "ExecutionPolicy": { "LibraryImports": { "TrustedLibraries": "mylib" } } }""", ":ExecutionPolicy:LibraryImports:TrustedLibraries", "mylib",
-        DisplayName = "a text for the trusted libraries")]
-    [DataRow("""{ "ExecutionPolicy": { "LibraryImports": { "TrustedLibraries": [ "mylib", 5 ] } } }""", ":ExecutionPolicy:LibraryImports:TrustedLibraries", "5",
-        DisplayName = "a number in the trusted libraries")]
+    [DataRow("""{ "ExecutionPolicy": { "LibraryImports": { "TrustedLibraries": {} } } }""", ":ExecutionPolicy:LibraryImports:TrustedLibraries", "{}",
+        DisplayName = "an empty object for the trusted libraries")]
     public void ASettingThatRestrictsNothing_IsLeftOut_AndIsAnIssueNamingIt(string section, string setting, string value)
     {
         var policy = Read($$"""{ "Configuration": { "Environment": {{section}} }, "Configuration:Environment:ExecutionPolicy:Network:Mode": "Block" }""",

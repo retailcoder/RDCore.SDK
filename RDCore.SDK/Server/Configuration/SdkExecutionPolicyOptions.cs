@@ -88,8 +88,8 @@ public record class SdkExecutionPolicyOptions
     /// </para>
     /// <para>
     /// These are refused too, since a restriction could be lost with them: a setting of the policy, or a switch, written twice; a section or a list of
-    /// the policy written as something else; a key of the policy, or of a rule of a library or member, that is not one of its settings; a mode, an audit
-    /// level or a switch that is not one of its names, a number included; <c>ExecutionPolicy</c>, <c>AllowDllImports</c> or <c>AllowAutomation</c>
+    /// the policy written as something else, such as a text for <c>TrustedLibraries</c>; a key of the policy, or of a rule of a library or member, that is
+    /// not one of its settings; a mode, an audit level or a switch that is not one of its names, a number included; <c>ExecutionPolicy</c>, <c>AllowDllImports</c> or <c>AllowAutomation</c>
     /// anywhere in the file but at its own path, a name written with a <c>.</c> included; and a category or a field of a rule written beside the policy or
     /// above it, where it is not a setting of the platform. So is a rule of a library or member with a stricter mode than the rule it is under whose key
     /// names no library or member, whose category has no such rules, or whose audit level is lower than that rule's, and a key of
@@ -97,8 +97,8 @@ public record class SdkExecutionPolicyOptions
     /// </para>
     /// <para>
     /// What restricts nothing is left out, and is one of the <paramref name="issues"/>: a key of the policy with nothing written in it (an empty object or
-    /// list, or a <see langword="null"/>), such as a rule that sets nothing; a <c>TrustedLibraries</c> that is not a list of names; and any other setting
-    /// of the platform that is written twice or whose value is not of its kind, such as a text for a number.
+    /// list, or a <see langword="null"/>), such as a rule that sets nothing; and any other setting of the platform that is written twice or
+    /// whose value is not of its kind, such as a text for a number.
     /// </para>
     /// </remarks>
     /// <param name="settingsPath">The full path of the file (<see cref="Platform.IPlatformEnvironment.SettingsPath"/>). A relative path is resolved from the

@@ -5,16 +5,14 @@ namespace RDCore.SDK.Server.Configuration;
 
 // refuses what a settings file says of the execution policy and the binder would drop or fail on, where a restriction may be lost with it: a section of the
 // wrong shape, a key that is not a setting of the policy, a value that is none of its setting's, a section at the wrong level. A rule of a library or
-// member, or a withdrawn trust, that the policy would do without is refused for the same reason. What restricts nothing is left out and said: a key with
-// nothing written in it, and trusted libraries that are not written as a list, which only grant.
+// member, or a withdrawn trust, that the policy would do without is refused for the same reason. A key with nothing written in it is left
+// out, and said.
 internal static class ExecutionPolicyFileCheck
 {
     private const string Configuration = SettingsSchema.Root;
     private const string Environment = nameof(SdkAppOptions.Environment);
     private const string ExecutionPolicySection = nameof(SdkEnvironmentOptions.ExecutionPolicy);
     private const string PolicyPath = $"{Configuration}:{Environment}:{ExecutionPolicySection}";
-    private const string TrustedPath =
-        $"{PolicyPath}:{nameof(SdkExecutionPolicyOptions.LibraryImports)}:{nameof(SdkLibraryImportsRuleOptions.TrustedLibraries)}";
     private const string Rules = nameof(SdkExecutionRuleOptions.Rules);
     private const string Mode = nameof(SdkExecutionRuleOptions.Mode);
     private const string Audit = nameof(SdkExecutionRuleOptions.Audit);
@@ -52,16 +50,16 @@ internal static class ExecutionPolicyFileCheck
         WrongLevel,
     }
 
-    // throws for what cannot be used and may restrict something. What is wrong and restricts nothing goes in leftOut: its path, and what is wrong with it.
+    // throws for what cannot be used and has something written in it. What is wrong and empty goes in leftOut: its path, and what is wrong with it.
     public static void Check(string path, JsonElement root, Dictionary<string, string> leftOut)
     {
         RefuseOutOfPlace(path, [], root, leftOut);
         Visit(path, [], root, leftOut);
     }
 
-    // whether the setting at a path of the configuration can refuse a call or withdraw a trust: the policy and its switches, but not the trusted libraries.
+    // whether a path of the configuration is of the policy or one of its switches, where a mistake may lose a restriction.
     public static bool MayRestrict(string setting)
-        => IsAt(setting, PolicyPath) && !IsAt(setting, TrustedPath)
+        => IsAt(setting, PolicyPath)
         || Same(setting, Places[nameof(SdkEnvironmentOptions.AllowDllImports)]!)
         || Same(setting, Places[nameof(SdkEnvironmentOptions.AllowAutomation)]!);
 
@@ -349,12 +347,8 @@ internal static class ExecutionPolicyFileCheck
     {
         var refusal = Refusal(path, keys, kind, value);
         var setting = string.Join(':', keys);
-        if (IsAt(setting, TrustedPath))
-        {
-            leftOut.TryAdd(TrustedPath, refusal.Message);
-        }
         // the sections the policy is in are not the policy: it is refused by its name wherever it is written in them.
-        else if (SaysNothing(value) || keys.Count < 3 && kind is Kind.Object)
+        if (SaysNothing(value) || keys.Count < 3 && kind is Kind.Object)
         {
             leftOut.TryAdd(setting, refusal.Message);
         }
@@ -366,6 +360,12 @@ internal static class ExecutionPolicyFileCheck
 
     private static InvalidDataException Refusal(string path, List<string> keys, Kind kind, JsonElement value)
     {
+        // a name under a list of names, as in "TrustedLibraries:kernel32:Mode": the list is what is wrong, written as an object.
+        if (kind is Kind.Unknown && keys is [.., var list, var item] && IsGrantList(list))
+        {
+            return PlatformSettingsRefusal.Of(nameof(Exceptions.PolicyFile_NotAList), path, string.Join(':', keys.SkipLast(1)), $"{{ \"{item}\": ... }}");
+        }
+
         var setting = string.Join(':', keys);
         // the value as the file writes it, on one line.
         var written = string.Join(' ', value.GetRawText().Split('\n').Select(line => line.Trim()));
