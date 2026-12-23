@@ -13,15 +13,19 @@ namespace RDCore.SDK.Model.Types.Complex;
 /// </summary>
 /// <remarks>
 /// <para>
-/// An enumeration is the same type wherever its declaration is read: two are equal when their symbols have the same address
+/// An enumeration is the same type each time its declaration is read: two are equal when their symbols have the same address
 /// (<see cref="Symbols.Abstract.Symbol.SemanticId"/>), and nothing else is compared. A value of either is a <c>Long</c>
 /// (<strong>MS-VBAL §5.2.3.4</strong>), which an edit of the constants does not change.
 /// </para>
 /// <para>
-/// So two equal types can have other <see cref="Members"/>: constants added, removed or given another value. Code that must know whether the constants changed
-/// compares the <see cref="Members"/> themselves, by name and by what gives each its value: <see cref="VBEnumConstMemberSymbol.DeclaredValue"/> in a
-/// workspace, <see cref="SymbolProperties.EnumValue"/> in a library. A set, a cache or a dictionary keyed by the type, or an immutable dictionary whose value
-/// holds it, can keep the older of two equal types and its members.
+/// So two equal types can have different <see cref="Members"/>: constants added, removed or given another value. Code that must know whether the constants
+/// changed compares the <see cref="Members"/> themselves, by name and by <see cref="VBEnumConstMemberSymbol.DeclaredValue"/> in a workspace, or
+/// <see cref="SymbolProperties.EnumValue"/> in a library. A workspace member's expression can name a constant declared elsewhere, whose edit changes the
+/// member's value and not its <see cref="VBEnumConstMemberSymbol.DeclaredValue"/>.
+/// </para>
+/// <para>
+/// A set or a dictionary keyed by the type can keep the older of two equal types and its members. So can an immutable dictionary whose <c>SetItem</c> is
+/// given a value equal to the one it holds, where that comparison reaches the type.
 /// </para>
 /// </remarks>
 public sealed record class VBEnumType : VBType, IVBMemberOwnerType
