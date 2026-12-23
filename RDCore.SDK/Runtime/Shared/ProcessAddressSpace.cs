@@ -126,6 +126,36 @@ public sealed unsafe partial class ProcessAddressSpace : ISessionAddressSpace
         return true;
     }
 
+    /// <summary>
+    /// Frees a string native code left in the process, a <c>BSTR</c>, when the system can tell that it is one, and otherwise leaves it alone.
+    /// </summary>
+    /// <param name="characters">The address of the string's first character: what a pointer to a <c>BSTR</c> holds.</param>
+    /// <returns><see langword="true"/> when the string was given to <c>SysFreeString</c>: the address is not valid any more. <see langword="false"/>
+    /// when nothing was freed.</returns>
+    /// <remarks>
+    /// <para>
+    /// <strong>The caller must own the string:</strong> nothing else uses it or frees it, during the call or after it, and it has not been freed already.
+    /// Freeing a string twice, or one that is still in use, corrupts the process's memory, and this cannot tell: the system keeps some freed strings to
+    /// use them again, and one of those looks like any other string.
+    /// </para>
+    /// <para>
+    /// On Windows, a string is freed when a live block of the process's heap starts where the block of a <c>BSTR</c> would, is large enough for the
+    /// length written before the first character, and has the null character that ends a <c>BSTR</c> at that length. Anything else is left: a string
+    /// built in an array or in the middle of a block, a constant of a library, memory that cannot be read. A block of the process's heap that has the
+    /// same content as a <c>BSTR</c> is freed as one, whoever allocated it.
+    /// </para>
+    /// <para>
+    /// An empty string is left too, because its block cannot be told from a block of zeros: a caller that knows an empty string to be a <c>BSTR</c>
+    /// frees it with <see cref="Marshal.FreeBSTR"/>. On other operating systems, which have no <c>BSTR</c> of their own, the result is always
+    /// <see langword="false"/>.
+    /// </para>
+    /// <para>
+    /// Under a native debugger, the check of an address that is not a string's may stop at a breakpoint of the system's heap.
+    /// </para>
+    /// </remarks>
+    public bool TryFreeString(MemoryAddress characters) =>
+        OperatingSystem.IsWindows() && TryGetPointer(characters, out var pointer) && WindowsStrings.TryFree((byte*)pointer);
+
     // the pointer an address is in the process: none for the null address, or for one wider than a pointer of the process (a 32-bit process).
     internal static bool TryGetPointer(MemoryAddress address, out void* pointer)
     {
@@ -147,6 +177,89 @@ public sealed unsafe partial class ProcessAddressSpace : ISessionAddressSpace
         [LibraryImport("kernel32")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static partial bool ReadProcessMemory(nint process, void* baseAddress, void* buffer, nuint size, out nuint numberOfBytesRead);
+    }
+
+    // the strings of oleaut32, which .NET allocates with SysAllocStringLen and frees with SysFreeString.
+    [SupportedOSPlatform("windows")]
+    private static partial class WindowsStrings
+    {
+        // where a BSTR's block starts, and the heap it comes from, are not documented: no string is freed unless one of the system's own is recognized.
+        private static readonly bool AreRecognized = RecognizesOneOfTheSystem();
+
+        public static bool TryFree(byte* characters)
+        {
+            if (!AreRecognized || !IsString(characters))
+            {
+                return false;
+            }
+
+            Marshal.FreeBSTR((nint)characters);
+            return true;
+        }
+
+        private static bool RecognizesOneOfTheSystem()
+        {
+            var characters = Marshal.StringToBSTR("BSTR");
+            try
+            {
+                return IsString((byte*)characters);
+            }
+            finally
+            {
+                Marshal.FreeBSTR(characters);
+            }
+        }
+
+        private static bool IsString(byte* characters)
+        {
+            // the characters are one pointer into the block, their length in the four bytes before them. Blocks are aligned to two pointers.
+            var alignment = 2 * sizeof(nint);
+            var block = characters - sizeof(nint);
+            if ((nuint)block % (nuint)alignment != 0)
+            {
+                return false;
+            }
+
+            // read with the bytes before the block, where the heap keeps its own header: HeapValidate reads it, and is not documented to survive a fault.
+            var header = stackalloc byte[alignment + sizeof(nint)];
+            if (!Windows.TryCopy(block - alignment, header, alignment + sizeof(nint)))
+            {
+                return false;
+            }
+
+            // no length: the block could be any that starts with zeros.
+            var length = *(int*)(header + alignment + sizeof(nint) - sizeof(int));
+            if (length <= 0)
+            {
+                return false;
+            }
+
+            // HeapSize is undefined for an address that starts no block, so HeapValidate goes first. It answers the largest size when it fails.
+            var heap = GetProcessHeap();
+            if (!HeapValidate(heap, 0, block))
+            {
+                return false;
+            }
+
+            var size = HeapSize(heap, 0, block);
+            if (size == nuint.MaxValue || size < (nuint)length + (nuint)(sizeof(nint) + sizeof(char)))
+            {
+                return false;
+            }
+
+            // a length in bytes may be odd: the null character is compared byte by byte.
+            return characters[length] == 0 && characters[length + 1] == 0;
+        }
+
+        [LibraryImport("kernel32")]
+        private static partial nint GetProcessHeap();
+
+        [LibraryImport("kernel32")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool HeapValidate(nint heap, uint flags, void* block);
+
+        [LibraryImport("kernel32")]
+        private static partial nuint HeapSize(nint heap, uint flags, void* block);
     }
 
     [SupportedOSPlatform("linux")]
