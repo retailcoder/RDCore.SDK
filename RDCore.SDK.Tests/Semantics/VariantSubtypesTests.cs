@@ -1,4 +1,6 @@
-﻿using RDCore.SDK.Semantics.Flow;
+﻿using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Types.Abstract;
+using RDCore.SDK.Semantics.Flow;
 
 namespace RDCore.Tests.Semantics;
 
@@ -32,6 +34,26 @@ public sealed class VariantSubtypesTests
     [DataRow("Integer", false, null, DisplayName = "a value whose subtype is not known also reaches it")]
     public void OnlySubtype(string subtypes, bool isComplete, string? only)
         => Assert.AreEqual(only, VariantSubtypes.Of(subtypes.Split(' '), isComplete).OnlySubtype);
+
+    public static IEnumerable<object?[]> DeclaredTypes() =>
+    [
+        [new VBType?[] { VBLongLongType.LongPtr }, true, true],
+        [new VBType?[] { VBLongType.TypeInfo, new VBResizableArrayType(VBLongType.LongPtr) }, true, true],
+        [new VBType?[] { VBLongLongType.TypeInfo, VBEmptyType.TypeInfo }, false, true],
+        [new VBType?[] { VBLongType.LongPtr, null }, true, false],
+        [new VBType?[] { VBLongType.TypeInfo, null }, null, false],
+    ];
+
+    // MS-VBAL §2.2: a value declared LongPtr is told from one of the type it is an alias of; an unknown value leaves "none is one" unsaid.
+    [TestMethod]
+    [DynamicData(nameof(DeclaredTypes))]
+    public void SubtypesOfDeclaredTypes_SayWhetherOneIsLongPtr(VBType?[] types, bool? hasLongPtr, bool isComplete)
+    {
+        var subtypes = VariantSubtypes.OfTypes(types);
+
+        Assert.AreEqual((hasLongPtr, isComplete), (subtypes.HasLongPtr, subtypes.IsComplete));
+        Assert.AreEqual(VariantSubtypes.Of(types.OfType<VBType>().Select(type => type.Name), isComplete), subtypes);
+    }
 
     [TestMethod]
     public void SubtypesThatAreComplete_AreNotTheSameAsTheSameSubtypesThatAreNot()

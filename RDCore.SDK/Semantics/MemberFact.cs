@@ -48,6 +48,29 @@ public sealed record class DefaultMemberFact(string Name, ExpressionClassificati
     /// <c>Value</c> given none. <see langword="null"/> for any other member, whose <see cref="Name"/> is the one to write.
     /// </summary>
     public DefaultMemberNames? WrittenAs { get; init; }
+
+    /// <summary>
+    /// The name of the member's declared type, or of its elements' type for an array (<see cref="DeclaredTypeKinds.NameOf"/>): what a value of the
+    /// expression is read as through it. <see langword="null"/> when it has none, one that did not resolve, or the host does not say.
+    /// </summary>
+    public string? DeclaredType { get; init; }
+
+    /// <summary>
+    /// The kind of the member's declared type, or of its elements' type for an array (<see cref="DeclaredTypeKinds.Of"/>); <see langword="null"/>
+    /// when it has none, one that did not resolve, or the host does not say.
+    /// </summary>
+    public DeclaredTypeKind? TypeKind { get; init; }
+
+    /// <summary>
+    /// Whether the member's declared type is an array; <see langword="null"/> when not known, which is never "no".
+    /// </summary>
+    public bool? IsArray { get; init; }
+
+    /// <summary>
+    /// Whether the member's declared type, or its elements' type for an array, is <c>LongPtr</c> (<see cref="DeclaredTypeKinds.IsLongPtr"/>);
+    /// <see langword="null"/> when not known, which is never "no".
+    /// </summary>
+    public bool? IsLongPtr { get; init; }
 }
 
 /// <summary>
