@@ -325,17 +325,12 @@ public abstract class AppHost<TApp>() : IDisposable
         // the platform root the command line names is this process's before anything reads one: the platform settings below are under it.
         SdkCommandLine.ApplyPlatformRoot(args);
 
-        // the builder reads appsettings.json, then the environment and the command line; what the user set goes between the first and the others. The
-        // deployed file is not added again: added after them, it would say what a Configuration__ environment variable is meant to override. The deployed
-        // file is the one in the application's own folder, wherever the process was started from: the generic host's default is the working directory.
-        // The platform's settings file goes below all of them, and above all of them for the settings only the platform sets.
-        // ApplicationSettingsConfiguration.Read gives a process with no host the same layers.
+        // the builder has every layer of the configuration but the command line's and the workspace's, which are added below.
         HostApplicationBuilder? builder = null;
         System.Runtime.ExceptionServices.ExceptionDispatchInfo? unreadable = null;
         try
         {
-            builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { ContentRootPath = AppContext.BaseDirectory });
-            builder.Configuration.AddPlatformAndUserSettings(Settings);
+            builder = ApplicationSettingsConfiguration.CreateHostBuilder(Settings);
 
             // the language of the user interface comes first: everything the application writes is in it, the help a command line asks for included.
             _language = UserInterfaceLanguage.Apply(builder.Configuration);
