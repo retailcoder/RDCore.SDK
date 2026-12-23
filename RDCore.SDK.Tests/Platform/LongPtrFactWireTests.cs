@@ -116,6 +116,6 @@ public sealed class LongPtrFactWireTests
     {
         var subtypes = RoundTrip(VariantSubtypes.OfTypes([VBLongType.LongPtr]));
 
-        Assert.AreEqual((true, "LongPtr"), (subtypes.HasLongPtr, subtypes.OnlySubtype));
+        Assert.AreEqual(((bool?)true, (string?)"LongPtr"), (subtypes.HasLongPtr, subtypes.OnlySubtype));
     }
 }
