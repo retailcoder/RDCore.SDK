@@ -313,7 +313,7 @@ public sealed class ProjectFileLoader(IFileSystem fileSystem, ILibrarySource lib
     /// <param name="folderName">The folder's own name, without its path; <see langword="null"/> or empty for a folder that has none, as a drive's root.</param>
     /// <returns>The project's name.</returns>
     public static string ProjectNameOf(string? folderName)
-        => folderName is { Length: > 0 and <= 255 } name
+        => folderName is { Length: <= 255 } name
             && VBIdentifier.IsIdentifier(name)
             && !string.Equals(name, "VBA", StringComparison.OrdinalIgnoreCase)
             ? name
