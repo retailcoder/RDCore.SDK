@@ -47,7 +47,7 @@ public enum AnnotationArgumentKind
     /// </summary>
     /// <remarks>
     /// The argument is checked by its shape only. Its value is the consumer's to evaluate, from <see cref="AnnotationArgument.Node"/>, and so is the error
-    /// for an expression that has none, such as a name that is no constant.
+    /// for an expression that has none, such as a name that is not a constant.
     /// </remarks>
     Expression,
 }
