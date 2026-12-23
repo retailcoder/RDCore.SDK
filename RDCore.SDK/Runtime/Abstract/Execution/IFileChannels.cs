@@ -83,9 +83,9 @@ public interface IFileChannel
     /// was opened <see cref="VBFileMode.Random"/> and in bytes otherwise (<strong>MS-VBAL §5.4.5.3</strong>).
     /// </summary>
     /// <remarks>
-    /// It can be past the end of the file, and ahead of where the next record is read or written. A record read that runs past the end counts the
-    /// whole record here, and leaves the file no further than its end, or where the read began when that is past the end already. A record read or
-    /// write with no <see cref="Seek"/> or <see cref="SeekRecord"/> before it then happens where the file was left, as in MS-VBA.
+    /// It can be past the end of the file. A record read that runs past the end counts the whole record here, but the next record read or write,
+    /// with no <see cref="Seek"/> or <see cref="SeekRecord"/> before it, happens at the end of the file, or where that read began when that is
+    /// further, as in MS-VBA.
     /// </remarks>
     long Position { get; }
 
@@ -114,8 +114,9 @@ public interface IFileChannel
     /// <c>False</c>: what a <c>Seek</c> statement does (<strong>MS-VBAL §5.4.5.3</strong>).
     /// </summary>
     /// <remarks>
-    /// A position past the end of the file does not make the file longer. A later write there does, and the bytes in between read as zeros, as in
-    /// MS-VBA; <strong>MS-VBAL §5.4.5.3</strong> has the file extended at once.
+    /// On a <see cref="VBFileMode.Random"/> or <see cref="VBFileMode.Binary"/> channel, a position past the end of the file does not make the file
+    /// longer. A later write there does, and the bytes in between read as zeros, as in MS-VBA. <strong>MS-VBAL §5.4.5.3</strong> has the file
+    /// extended at once, except when <see cref="Access"/> is <see cref="VBFileAccessMode.Read"/>.
     /// </remarks>
     /// <param name="position">The new position, in the same units <see cref="Position"/> is counted in.</param>
     /// <returns>
@@ -179,9 +180,10 @@ public interface IFileChannel
     /// width comes from the value's declared type and not from how it prints, and nothing about it is relative
     /// to a line.
     /// <para>
-    /// After a read that ran past the end of the file, the record is written where the file was left (see <see cref="Position"/>). On a
-    /// <see cref="VBFileMode.Random"/> channel, <see cref="Position"/> then moves on one record and the file catches up with it. On a
-    /// <see cref="VBFileMode.Binary"/> channel the file stays behind: the next record goes where this one ended, as in MS-VBA.
+    /// After a read that ran past the end of the file, the record is written where the remarks on <see cref="Position"/> say, which can be behind
+    /// <see cref="Position"/>. On a <see cref="VBFileMode.Random"/> channel, <see cref="Position"/> then moves on one record, and the next record
+    /// is read or written there. On a <see cref="VBFileMode.Binary"/> channel, the next record is read or written where this one ended, and
+    /// <see cref="Position"/> stays ahead, as in MS-VBA.
     /// </para>
     /// </remarks>
     /// <param name="value">The value to write.</param>
