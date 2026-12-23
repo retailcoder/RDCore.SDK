@@ -343,7 +343,7 @@ public sealed class ProjectFileTests
 
     [TestMethod]
     [DataRow("{ \"Version\": \"1.1\" }", DisplayName = "no name")]
-    [DataRow("{ \"Name\": 3 }", DisplayName = "a name that is no string")]
+    [DataRow("{ \"ProjectInfo\": { \"Name\": 3 } }", DisplayName = "a name that is no string")]
     [DataRow("not a project", DisplayName = "no JSON")]
     public void AFileThatWritesNoName_HasNoRangeOfIt(string text)
         => Assert.IsNull(ProjectFile.NameRangeIn(text));
