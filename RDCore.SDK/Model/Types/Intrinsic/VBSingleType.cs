@@ -50,8 +50,8 @@ public sealed record class VBSingleType() : VBNumericType(VBTypeNames.VBSingle),
     /// </summary>
     /// <param name="value">The value. An infinity and a <c>NaN</c> are within no range.</param>
     /// <remarks>
-    /// The value is rounded first, and then checked, as MS-VBA does (observed in Excel): <c>3.4028235E+38</c>, a little past <see cref="ManagedMaxValue"/>, is
-    /// the greatest <c>Single</c>, and <c>3.4028236E+38</c>, which rounds past it, is not within the range.
+    /// The value is rounded first, and then checked, as MS-VBA does (observed in Excel): <c>3.4028235E+38</c>, a little past
+    /// <see cref="ManagedMaxValue"/>, rounds to it and is within the range, and <c>3.4028236E+38</c>, which rounds past it, is not.
     /// </remarks>
     public override bool Holds(double value) => float.IsFinite((float)value);
 
