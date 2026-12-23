@@ -33,8 +33,8 @@ public sealed unsafe partial class ProcessAddressSpace : ISessionAddressSpace
     /// a pointer of the process (a value above <see cref="int.MaxValue"/> in a 32-bit process). Otherwise <see langword="true"/>, whether the memory
     /// there is valid or not, and always for an empty range.</returns>
     /// <remarks>
-    /// A plain copy, with no system call, for a range the caller knows to be readable, such as memory the session owns. A range that is not ends the
-    /// process: read one with <see cref="TryReadMappedRange"/>.
+    /// A plain copy, with no system call, for a range the caller knows to be readable, such as memory the session owns. Reading a range that is not can end
+    /// the process: read one that may not be readable with <see cref="TryReadMappedRange"/>.
     /// </remarks>
     public bool TryReadRange(MemoryAddress address, Span<byte> destination)
     {
@@ -69,8 +69,9 @@ public sealed unsafe partial class ProcessAddressSpace : ISessionAddressSpace
     /// address is still owned by whoever gave it.
     /// </para>
     /// <para>
-    /// Where the system cannot be asked (another operating system, or a Linux process whose seccomp filter refuses <c>process_vm_readv</c> with
-    /// <c>ENOSYS</c> or <c>EPERM</c>), the range is copied as <see cref="TryReadRange"/> does, and one that cannot be read ends the process.
+    /// Where the system cannot be asked (another operating system, or a Linux system that refuses <c>process_vm_readv</c> with <c>ENOSYS</c> or
+    /// <c>EPERM</c>, as a seccomp filter can), the range is copied as <see cref="TryReadRange"/> does, and reading one that cannot be read can end the
+    /// process.
     /// </para>
     /// </remarks>
     public bool TryReadMappedRange(MemoryAddress address, Span<byte> destination)
