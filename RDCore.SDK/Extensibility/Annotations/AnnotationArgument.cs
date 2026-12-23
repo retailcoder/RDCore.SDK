@@ -65,7 +65,7 @@ public sealed class AnnotationArgument
     /// <summary>
     /// The parameter the argument is passed to: the one at its position, or the last one when it repeats (<see cref="AnnotationParameter.Repeats"/>);
     /// <see langword="null"/> for an argument after the last parameter that does not repeat, which is superfluous
-    /// (<see cref="AnnotationArgumentMismatchKind.Superfluous"/>).
+    /// (<see cref="AnnotationArgumentMismatchKind.Superfluous"/>), or leftover text (<see cref="AnnotationArgumentMismatchKind.LeftoverText"/>).
     /// </summary>
     public AnnotationParameter? Parameter { get; }
 

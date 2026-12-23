@@ -29,7 +29,7 @@ public static class AnnotationEdits
         => Locate(parse, annotation)?.Comment;
 
     /// <summary>
-    /// The annotation as it is written, from its <c>@</c> to the end of its arguments: <c>@Ignore RDC00315</c> of <c>' @Ignore RDC00315 ' unused</c>.
+    /// The annotation as it is written, from its <c>@</c> to the end of its arguments: <c>@Ignore RDC00315</c> of <c>'@Ignore RDC00315 : unused</c>.
     /// </summary>
     /// <param name="parse">The parse of the module the annotation is in.</param>
     /// <param name="annotation">The annotation.</param>

@@ -191,9 +191,82 @@ public sealed class BoundAnnotationTests
         Assert.IsTrue(bound.Mismatches.All(mismatch => mismatch.Parameter is null));
         Assert.IsNull(bound.Arguments[1].Parameter);
         Assert.ThrowsExactly<InvalidOperationException>(() => bound.Arguments[1].Text);
-        Assert.IsTrue(bound.IsValid, "the rest of the comment is ignored");
+        Assert.IsTrue(bound.IsValid, "a superfluous argument is ignored");
         Assert.IsEmpty(bound.Errors);
         Assert.AreEqual(string.Empty, bound.ArgumentOf("Policy")!.Text, "'@Authorize(\"\", \"Admins\") is '@Authorize(\"\")");
+    }
+
+    // the text after the arguments, as the parser says where it is.
+    private static readonly SourceRange After = new(3, 60, 3, 71);
+
+    private static AnnotationLeftover Text(bool apostrophe = false) => new(After) { StartsWithApostrophe = apostrophe };
+
+    // RDWeb's '@AllowAnonymous: no parameter.
+    private static readonly AnnotationDeclaration AllowAnonymous = Declared("AllowAnonymous");
+
+    [TestMethod]
+    [DataRow(0, false, false, DisplayName = "'@Annotation for the add-in")]
+    [DataRow(1, false, false, DisplayName = "'@Annotation \"a\" and more")]
+    [DataRow(2, false, false, DisplayName = "'@Annotation \"a\", \"a\" and more")]
+    [DataRow(1, true, false, DisplayName = "'@Annotation(\"a\") and more")]
+    [DataRow(1, false, true, DisplayName = "'@Annotation \"a\" ' and more: an apostrophe starts no comment")]
+    [DataRow(0, false, true, DisplayName = "'@Annotation ' and more")]
+    public void TextLeftOverAfterTheArguments_IsAnError_WhereItIsWritten(int arguments, bool parentheses, bool apostrophe)
+    {
+        var declared = Declared("Annotation", Optional("Values", AnnotationArgumentKind.Text) with { Repeats = true });
+        var annotation = Annotation("Annotation", [.. Enumerable.Repeat(Str("a"), arguments)]) with
+        {
+            HasParentheses = parentheses,
+            Leftover = Text(apostrophe),
+        };
+
+        var bound = declared.Bind(annotation);
+
+        Assert.IsFalse(bound.IsValid);
+        Assert.AreEqual(new AnnotationArgumentMismatch(AnnotationArgumentMismatchKind.LeftoverText, null, null, After), bound.Errors.Single());
+        CollectionAssert.AreEqual(bound.Errors, bound.Mismatches);
+        Assert.HasCount(arguments, bound.Arguments, "the arguments are still what is written");
+        Assert.ThrowsExactly<InvalidOperationException>(() => bound.ArgumentsOf("Values"));
+    }
+
+    [TestMethod]
+    [DataRow(1, false, DisplayName = "'@AllowAnonymous temporary")]
+    [DataRow(2, false, DisplayName = "'@AllowAnonymous temporary, x")]
+    [DataRow(1, true, DisplayName = "'@AllowAnonymous temporary sign-in page: one error, where the text starts")]
+    public void AnArgumentWithoutParentheses_OfAnAnnotationWithNoParameter_IsTextLeftOver(int arguments, bool more)
+    {
+        var annotation = Annotation("AllowAnonymous", [.. Enumerable.Repeat(Name("temporary"), arguments)]) with { Leftover = more ? Text() : null };
+
+        var bound = AllowAnonymous.Bind(annotation);
+
+        Assert.IsFalse(bound.IsValid);
+        var range = new SourceRange(RangeOf(0).Start, RangeOf(arguments - 1).End);
+        Assert.AreEqual(new AnnotationArgumentMismatch(AnnotationArgumentMismatchKind.LeftoverText, null, null, range), bound.Mismatches.Single());
+    }
+
+    [TestMethod]
+    public void AnArgumentInParentheses_OfAnAnnotationWithNoParameter_IsSuperfluous_AndIgnored()
+    {
+        var bound = AllowAnonymous.Bind(Annotation("AllowAnonymous", Str("x")) with { HasParentheses = true });
+
+        Assert.IsTrue(bound.IsValid);
+        var mismatch = bound.Mismatches.Single();
+        Assert.AreEqual(AnnotationArgumentMismatchKind.Superfluous, mismatch.Kind);
+        Assert.AreSame(bound.Arguments[0], mismatch.Argument);
+    }
+
+    [TestMethod]
+    public void AnAnnotationWithNoParameter_WrittenAlone_IsValid()
+        => Assert.IsEmpty(AllowAnonymous.Bind(Annotation("AllowAnonymous")).Mismatches);
+
+    [TestMethod]
+    public void TextLeftOver_ComesAfterTheArgumentsWritten_AndBeforeTheOnesThatAreNot()
+    {
+        var bound = MemberAttribute.Bind(Annotation("MemberAttribute", Lit(new VBIntegerValue(42))) with { Leftover = Text() });
+
+        CollectionAssert.AreEqual(
+            new[] { AnnotationArgumentMismatchKind.WrongKind, AnnotationArgumentMismatchKind.LeftoverText, AnnotationArgumentMismatchKind.Missing },
+            bound.Errors.Select(error => error.Kind).ToArray());
     }
 
     // an argument left out before a written one, as the parser reads it: '@Service , "T".
