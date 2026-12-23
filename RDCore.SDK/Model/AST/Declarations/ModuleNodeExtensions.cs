@@ -61,7 +61,8 @@ public static class ModuleNodeExtensions
     /// <remarks>
     /// Every consumer that needs the whole set reads it here rather than assembling its own, so a
     /// directive added to <see cref="ModuleDirectives"/> reaches all of them at once. <c>Strict</c> is
-    /// not among them: it comes from an RD-VBA annotation rather than an <c>Option</c> directive.
+    /// not among them: it comes from an RD-VBA annotation rather than an <c>Option</c> directive. An <c>Option</c> directive that is
+    /// <see cref="DirectiveNode.IsExcluded"/> states nothing (<strong>MS-VBAL §3.4</strong>).
     /// </remarks>
     public static ModuleDirectives GetModuleDirectives(this ModuleNode? module) => module is null
         ? ModuleDirectives.None
@@ -76,26 +77,74 @@ public static class ModuleNodeExtensions
             Exposed: module.IsExposed());
 
     /// <summary>
-    /// Whether the module declares <c>Option Private Module</c> (<strong>MS-VBAL §5.2.1.4</strong>); <see langword="false"/> when it does not.
+    /// The module with <see cref="DirectiveNode.IsExcluded"/> saying, of each directive that is a direct child of it, whether it is written in one of the
+    /// dead branches (<strong>MS-VBAL §3.4</strong>).
+    /// </summary>
+    /// <param name="module">The module, as it is written.</param>
+    /// <param name="dead">Where the branches that are not live are, each in the file it is written in: a directive is in one when the start of its range
+    /// is, both ends of the branch included. Empty when every branch is live.</param>
+    /// <returns>A copy of the module with the directives marked; <paramref name="module"/> itself when every directive already says what
+    /// <paramref name="dead"/> says.</returns>
+    /// <remarks>
+    /// A directive outside every dead branch is marked as not excluded, so the module can be marked again when the conditional compilation constants
+    /// change.
+    /// </remarks>
+    public static ModuleNode WithExcludedDirectives(this ModuleNode module, IReadOnlyCollection<SourceLocation> dead)
+    {
+        ArgumentNullException.ThrowIfNull(module);
+        ArgumentNullException.ThrowIfNull(dead);
+
+        ImmutableArray<SyntaxNode>.Builder? marked = null;
+        for (var index = 0; index < module.Children.Length; index++)
+        {
+            if (module.Children[index] is not DirectiveNode directive)
+            {
+                continue;
+            }
+
+            var excluded = dead.Any(branch => Holds(branch, directive.SourceLocation));
+            if (excluded != directive.IsExcluded)
+            {
+                marked ??= module.Children.ToBuilder();
+                marked[index] = directive with { IsExcluded = excluded };
+            }
+        }
+
+        return marked is null ? module : module with { Children = marked.ToImmutable() };
+    }
+
+    // whether the branch holds where something starts: the range of a branch is inclusive of both its ends, and one of another file holds nothing.
+    private static bool Holds(SourceLocation branch, SourceLocation location)
+        => branch.Uri == location.Uri && location.Range.Start >= branch.Range.Start && location.Range.Start <= branch.Range.End;
+
+    // the module's Option directives that are part of it: not those of a dead branch (MS-VBAL §3.4).
+    private static IEnumerable<ModuleOptionDirectiveNode> OptionsOf(ModuleNode module)
+        => module.Children.OfType<ModuleOptionDirectiveNode>().Where(directive => !directive.IsExcluded);
+
+    /// <summary>
+    /// Whether the module declares <c>Option Private Module</c> (<strong>MS-VBAL §5.2.1.4</strong>); <see langword="false"/> when it does not. A directive that is
+    /// <see cref="DirectiveNode.IsExcluded"/> declares nothing.
     /// </summary>
     /// <param name="module">The module.</param>
     public static bool HasOptionPrivateModule(this ModuleNode module)
-        => module.Children.Any(child => child is ModuleOptionDirectiveNode { ModuleOption: ModuleOptions.OptionPrivateModule });
+        => OptionsOf(module).Any(directive => directive.ModuleOption == ModuleOptions.OptionPrivateModule);
 
     /// <summary>
-    /// Whether the module declares <c>Option Explicit</c> (<strong>MS-VBAL §5.2.1.3</strong>); <see langword="false"/> when it does not.
+    /// Whether the module declares <c>Option Explicit</c> (<strong>MS-VBAL §5.2.1.3</strong>); <see langword="false"/> when it does not. A directive that is
+    /// <see cref="DirectiveNode.IsExcluded"/> declares nothing.
     /// </summary>
     /// <param name="module">The module.</param>
     public static bool HasOptionExplicit(this ModuleNode module)
-        => module.Children.Any(child => child is ModuleOptionDirectiveNode { ModuleOption: ModuleOptions.OptionExplicit });
+        => OptionsOf(module).Any(directive => directive.ModuleOption == ModuleOptions.OptionExplicit);
 
     /// <summary>
     /// The comparison mode the module declares with an <c>Option Compare</c> directive (<strong>MS-VBAL §5.2.1.1</strong>),
-    /// <see cref="OptionCompare.Binary"/> when it declares none.
+    /// <see cref="OptionCompare.Binary"/> when it declares none. A directive that is <see cref="DirectiveNode.IsExcluded"/> declares nothing.
     /// </summary>
+    /// <param name="module">The module.</param>
     public static OptionCompare GetOptionCompare(this ModuleNode module)
     {
-        foreach (var child in module.Children.OfType<ModuleOptionDirectiveNode>())
+        foreach (var child in OptionsOf(module))
         {
             switch (child.ModuleOption)
             {
@@ -114,11 +163,13 @@ public static class ModuleNodeExtensions
     /// <summary>
     /// The lower bound an array dimension declared without one takes in this module
     /// (<strong>MS-VBAL §5.2.1.2</strong>): <c>1</c> when the module declares <c>Option Base 1</c>,
-    /// and <c>0</c> when it declares <c>Option Base 0</c> or no <c>Option Base</c> at all.
+    /// and <c>0</c> when it declares <c>Option Base 0</c> or no <c>Option Base</c> at all. A directive that is <see cref="DirectiveNode.IsExcluded"/>
+    /// declares nothing.
     /// </summary>
+    /// <param name="module">The module.</param>
     public static int GetOptionBase(this ModuleNode module)
     {
-        foreach (var child in module.Children.OfType<ModuleOptionDirectiveNode>())
+        foreach (var child in OptionsOf(module))
         {
             switch (child.ModuleOption)
             {
