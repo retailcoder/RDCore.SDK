@@ -88,6 +88,81 @@ public sealed unsafe partial class ProcessAddressSpaceTests
         Assert.AreEqual(OperatingSystem.IsWindows(), freed);
     }
 
+    // two variables can hold one pointer, copied from one to the other as bytes, and each lets go of it.
+    [TestMethod]
+    [DoNotParallelize]
+    [DataRow(1)]
+    [DataRow(5)]
+    [DataRow(512 * 1024)]
+    public void ANativeStringThisFreed_IsLeftTheSecondTime(int length)
+    {
+        var characters = Marshal.StringToBSTR(new string('x', length));
+        var address = new MemoryAddress(characters);
+
+        var freed = ProcessAddressSpace.Instance.TryFreeString(address);
+        var freedAgain = ProcessAddressSpace.Instance.TryFreeString(address);
+        if (!freed)
+        {
+            Marshal.FreeBSTR(characters);
+        }
+
+        Assert.AreEqual(OperatingSystem.IsWindows(), freed);
+        Assert.IsFalse(freedAgain);
+    }
+
+    // the system gives the memory of a large block back at once. Another thread may be given an address of it since, but not all eight.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void LargeNativeStrings_ThatAreFreed_AreNoLongerInMemory()
+    {
+        var strings = new nint[8];
+        for (var i = 0; i < strings.Length; i++)
+        {
+            strings[i] = Marshal.StringToBSTR(new string('x', 1024 * 1024));
+        }
+
+        foreach (var characters in strings)
+        {
+            Assert.IsTrue(ProcessAddressSpace.Instance.TryFreeString(new MemoryAddress(characters)));
+        }
+
+        Span<byte> read = stackalloc byte[1];
+        var gone = 0;
+        foreach (var characters in strings)
+        {
+            gone += ProcessAddressSpace.Instance.TryReadMappedRange(new MemoryAddress(characters), read) ? 0 : 1;
+        }
+
+        Assert.AreNotEqual(0, gone);
+    }
+
+    // a library with a heap of its own: its strings are its own to free.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [DataRow(64, 200)]
+    [DataRow(2048, 200)]
+    [DataRow(1 << 20, 8)]
+    public void AStringInABlockOfAnotherHeap_IsLeft(int size, int count)
+    {
+        const uint ZeroMemory = 0x08;
+        var heap = HeapCreate(0, 0, 0);
+        try
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var block = HeapAlloc(heap, ZeroMemory, (nuint)size);
+                Assert.IsTrue(block is not null, "no block");
+                BuildString(block + sizeof(nint), "hello");
+
+                Assert.IsFalse(ProcessAddressSpace.Instance.TryFreeString(new MemoryAddress((nint)block) + sizeof(nint)), $"block {i}");
+            }
+        }
+        finally
+        {
+            HeapDestroy(heap);
+        }
+    }
+
     [TestMethod]
     public void AnEmptyNativeString_IsLeft()
         => AssertIsLeft("", _ => { });
@@ -215,6 +290,15 @@ public sealed unsafe partial class ProcessAddressSpaceTests
             munmap(pages, (nuint)(2 * page));
         }
     }
+
+    [LibraryImport("kernel32")]
+    private static partial nint HeapCreate(uint options, nuint initial, nuint maximum);
+
+    [LibraryImport("kernel32")]
+    private static partial byte* HeapAlloc(nint heap, uint flags, nuint size);
+
+    [LibraryImport("kernel32")]
+    private static partial int HeapDestroy(nint heap);
 
     [LibraryImport("kernel32")]
     private static partial void* VirtualAlloc(void* address, nuint size, uint allocationType, uint protect);

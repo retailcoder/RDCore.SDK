@@ -134,9 +134,10 @@ public sealed unsafe partial class ProcessAddressSpace : ISessionAddressSpace
     /// when nothing was freed.</returns>
     /// <remarks>
     /// <para>
-    /// <strong>The caller must own the string:</strong> nothing else uses it or frees it, during the call or after it, and it has not been freed already.
-    /// Freeing a string twice, or one that is still in use, corrupts the process's memory, and this cannot tell: the system keeps some freed strings to
-    /// use them again, and one of those looks like any other string.
+    /// <strong>The caller must own the string:</strong> nothing else uses it or frees it, during the call or after it, and native code has not freed it
+    /// already. Freeing a string that is still in use, or one that native code freed, corrupts the process's memory, and this cannot tell: the system keeps
+    /// some freed strings to use them again, and one of those looks like any other string. A string that this method freed is left if it is given again, until
+    /// the system uses its block for something else.
     /// </para>
     /// <para>
     /// On Windows, a string is freed when a live block of the process's heap starts where the block of a <c>BSTR</c> would, is large enough for the
@@ -193,6 +194,9 @@ public sealed unsafe partial class ProcessAddressSpace : ISessionAddressSpace
                 return false;
             }
 
+            // the system keeps some freed strings as they are, to use their blocks again: without its null character, this one is not taken for a string if
+            // it is given again.
+            *(characters + *(int*)(characters - sizeof(int))) = byte.MaxValue;
             Marshal.FreeBSTR((nint)characters);
             return true;
         }
