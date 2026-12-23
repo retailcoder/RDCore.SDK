@@ -207,7 +207,7 @@ public static class ModuleBlocks
     private static List<TextEdit> WithTheBreak(IReadOnlyList<TextEdit> edits, string[] lines, int line, int character, (string Ended, string Started) broken)
     {
         var end = lines[line - 1].Length;
-        List<TextEdit> made = [.. edits.Where(edit => edit.Range.Start.Line < line && edit.Range.End.Character <= end),
+        List<TextEdit> made = [.. edits.Where(edit => edit.Range.Start.Line < line - 1 || (edit.Range.Start.Line == line - 1 && edit.Range.End.Character <= end)),
             new TextEdit { Range = new Range(line - 1, end, line - 1, end), NewText = broken.Ended[end..] }];
         if (broken.Ended.EndsWith('"'))
         {

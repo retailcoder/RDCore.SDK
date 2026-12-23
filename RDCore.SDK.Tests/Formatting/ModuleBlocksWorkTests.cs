@@ -335,6 +335,17 @@ public sealed class ModuleBlocksWorkTests
     public async Task ALineBreakInADoubledQuote_SplitsTheStringAfterIt()
         => CollectionAssert.AreEqual(new[] { "4:10-4:10 '\"\" & _'", "5:0-5:1 '        \"'" }, await EditsInP1Async(["    x = \"a\"", "\"b\""], 0, Options));
 
+    // the first line's indentation is longer than the whole line the break ends.
+    [TestMethod]
+    public async Task ALineBreakInAString_IndentsTheLinesOfItsStatementAboveIt()
+    {
+        var text = Before + "Public Sub P1()\r\n                x = y & _\r\n\"b\r\nc\"\r\nEnd Sub";
+
+        var edits = await ModuleBlocks.OnLineBreakAsync(Parse(text), text, 6, Options, (written, _) => Task.FromResult(Parse(written)));
+
+        CollectionAssert.AreEqual(new[] { "4:0-4:16 '    '", "5:0-5:0 '        '", "5:2-5:2 '\" & _'", "6:0-6:0 '        \"'" }, Shown(edits));
+    }
+
     [TestMethod]
     public async Task WithFormatOnTypeOff_ALineBreakBringsNoEdit()
     {
