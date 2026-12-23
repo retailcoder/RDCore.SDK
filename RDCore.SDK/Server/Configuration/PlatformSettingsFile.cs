@@ -46,8 +46,8 @@ internal static class PlatformSettingsFile
     }
 
     // a setting written twice, by the path the configuration gives it (its keys joined by ':', without regard to case): the provider would load nothing of
-    // the file. An object or a list written twice with different settings is one, and an empty one is refused only before a value at its path, as the
-    // provider has it.
+    // the file. An object or a list may be written twice with different settings. An empty one takes its path, so that only a value written there after
+    // it is refused, as the provider has it.
     private static void RefuseDuplicates(string path, JsonElement element, string? key, HashSet<string> settings)
     {
         var empty = true;

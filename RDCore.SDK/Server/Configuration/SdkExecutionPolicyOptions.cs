@@ -71,24 +71,25 @@ public record class SdkExecutionPolicyOptions
     /// </summary>
     /// <remarks>
     /// <para>
-    /// A file that is not there (the file or one of its folders is not found), and one with no policy, give a policy that allows everything
-    /// (<see cref="ExecutionPolicy.Default"/>). The policy is the <c>Configuration:Environment:ExecutionPolicy</c> section, with
+    /// A file that is not there (the file or one of its folders is not found), and one with neither a policy nor a switch turned off, give a policy that
+    /// allows everything (<see cref="ExecutionPolicy.Default"/>). The policy is the <c>Configuration:Environment:ExecutionPolicy</c> section, with
     /// <c>Configuration:Environment:AllowDllImports</c> and <c>AllowAutomation</c> applied (<see cref="ExecutionPolicy.Allowing"/>). The other
     /// settings of the file are not read. The file is read when this is called, and a later change to it has no effect on the policy.
     /// </para>
     /// <para>
-    /// These are refused: a file that is there and cannot be opened or read, or that the caller may not read, or is not a JSON object; a setting
-    /// written twice; a section or a list written as something else, <see langword="null"/> included; a key that is not a setting of the policy; a
-    /// mode, an audit level or a switch that is not one of its names, a number included; <c>ExecutionPolicy</c>, <c>AllowDllImports</c> or
+    /// These are refused: a file that is there and cannot be opened or read (the caller may lack the permission), or is not valid JSON, or does not
+    /// hold a JSON object; a setting written twice; a section or a list written as something else, <see langword="null"/> included; a key of the policy
+    /// that is not one of its settings (an unknown field of a rule of a library or member is reported in <paramref name="issues"/> instead); a mode, an
+    /// audit level or a switch that is not one of its names, a number included; <c>ExecutionPolicy</c>, <c>AllowDllImports</c> or
     /// <c>AllowAutomation</c> anywhere in the file but at its own path, a name written with a <c>.</c> included; and a category or a field of a rule
-    /// written beside the policy or above it, where it is no setting of the platform.
+    /// written beside the policy or above it, where it is not a setting of the platform.
     /// </para>
     /// </remarks>
     /// <param name="settingsPath">The full path of the file (<see cref="Platform.IPlatformEnvironment.SettingsPath"/>). A relative path is resolved from the
     /// application's base folder.</param>
     /// <param name="issues">What is wrong with the rules of libraries and members of the file, which the policy does without
-    /// (<see cref="ToPolicy(out IReadOnlyList{ExecutionPolicyIssue})"/>), then the fields of those rules that are neither <c>Mode</c> nor <c>Audit</c>. Empty
-    /// when nothing is wrong, and when the file is not there.</param>
+    /// (<see cref="ToPolicy(out IReadOnlyList{ExecutionPolicyIssue})"/>), then each unknown field of a rule that also writes <c>Mode</c>, <c>Audit</c> or
+    /// <c>Rules</c>. Empty when nothing is wrong, and when the file is not there.</param>
     /// <returns>The policy.</returns>
     /// <exception cref="ArgumentException"><paramref name="settingsPath"/> is empty.</exception>
     /// <exception cref="InvalidDataException">The file cannot be used. The message names the file, and the setting and value where there is one.</exception>

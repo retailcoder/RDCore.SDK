@@ -3,7 +3,7 @@ using RDCore.SDK.Runtime;
 
 namespace RDCore.SDK.Server.Configuration;
 
-// refuses what a settings file says of the execution policy and the binder would drop or fail on: a section of the wrong shape, a key that is no setting
+// refuses what a settings file says of the execution policy and the binder would drop or fail on: a section of the wrong shape, a key that is not a setting
 // of the policy, a value that is none of its setting's, a section at the wrong level. Dropping any of them would leave a policy that allows more than the
 // file says. A field a rule of a library or member does not have is an issue, as the other faults of such a rule are (ExecutionPolicyIssue).
 internal static class ExecutionPolicyFileCheck
