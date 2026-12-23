@@ -7,6 +7,7 @@ using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
+using System.Text.Json;
 
 namespace RDCore.Tests.Model.AST;
 
@@ -422,4 +423,41 @@ public sealed class AnnotationsTests
     [DataRow("IgnoreModules", false, DisplayName = "a longer name")]
     public void AnAnnotation_IsNamed_WhateverTheCaseOfTheName(string name, bool expected)
         => Assert.AreEqual(expected, Annotation(0, "IgnoreModule").IsNamed(name));
+
+    private static AnnotationTriviaNode ReadBack(AnnotationTriviaNode annotation, out string json)
+    {
+        json = JsonSerializer.Serialize<SyntaxNode>(annotation, SyntaxNodeJson.Options);
+        return (AnnotationTriviaNode)JsonSerializer.Deserialize<SyntaxNode>(json, SyntaxNodeJson.Options)!;
+    }
+
+    // what is left over crosses the wire as a parse result does.
+    [TestMethod]
+    public void TheTextLeftOverAfterAnAnnotation_IsReadBack_AsItWasWritten()
+    {
+        var range = new SourceRange(0, 20, 0, 33);
+        var annotation = Annotation(0, "HttpGet") with
+        {
+            HasParentheses = true,
+            Leftover = new(range) { Names = ["Authorize", "todo"], StartsWithApostrophe = true },
+        };
+
+        var read = ReadBack(annotation, out _);
+
+        Assert.IsTrue(read.HasParentheses);
+        Assert.AreEqual(range, read.Leftover!.Range);
+        CollectionAssert.AreEqual(new[] { "Authorize", "todo" }, read.Leftover.Names);
+        Assert.IsTrue(read.Leftover.StartsWithApostrophe);
+    }
+
+    // the JSON of an annotation with none is that of a parser that records none: nothing in it says which one wrote it.
+    [TestMethod]
+    public void AnAnnotationWithNothingLeftOver_WritesNothingOfIt_AndIsReadBackWithNone()
+    {
+        var read = ReadBack(Annotation(0, "HttpGet"), out var json);
+
+        Assert.IsNull(read.Leftover);
+        Assert.IsFalse(read.HasParentheses);
+        Assert.DoesNotContain(nameof(AnnotationTriviaNode.Leftover), json);
+        Assert.DoesNotContain(nameof(AnnotationTriviaNode.HasParentheses), json);
+    }
 }

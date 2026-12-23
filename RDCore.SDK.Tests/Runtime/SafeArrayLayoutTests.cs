@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 using RDCore.SDK.Runtime.Shared;
 
 namespace RDCore.Tests.Runtime;
@@ -236,6 +237,59 @@ public sealed class SafeArrayLayoutTests
     {
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => SafeArrayLayout.SizeFor(-1, 8));
     }
+
+    [TestMethod]
+    [DataRow((short)0x0102, (byte)0x02, (byte)0x01)]
+    [DataRow(unchecked((short)0x8003), (byte)0x03, (byte)0x80)]
+    public void WriteVarType_WritesTheLast4BytesOfThePrefix_AndNoOther(short varType, byte low, byte high)
+    {
+        var prefix = new byte[SafeArrayLayout.PrefixSize];
+        Array.Fill(prefix, (byte)0xEE);
+
+        SafeArrayLayout.WriteVarType(prefix, varType);
+
+        byte[] expected = [0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE, low, high, 0, 0];
+        CollectionAssert.AreEqual(expected, prefix);
+    }
+
+    [TestMethod]
+    public void WriteVarType_RefusesFewerThan4Bytes()
+    {
+        Assert.ThrowsExactly<ArgumentException>(() => SafeArrayLayout.WriteVarType(new byte[3], 3));
+    }
+
+    // OLE's own reader, so that where the VARTYPE goes is not only this layout's idea of it. It reads the memory and allocates nothing.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [DataRow((short)3, (short)0)]
+    [DataRow((short)7, (short)0)]
+    [DataRow((short)8, SafeArrayLayout.FadfBstr)]
+    [DataRow((short)12, SafeArrayLayout.FadfVariant)]
+    public unsafe void OnWindows_OleReadsTheVarTypeThatWasWrittenBeforeTheDescriptor(short varType, short elementFeatures)
+    {
+        var length = SafeArrayLayout.PrefixSize + SafeArrayLayout.SizeFor(1, IntPtr.Size);
+        var block = (byte*)NativeMemory.AllocZeroed((nuint)length);
+        try
+        {
+            var memory = new Span<byte>(block, length);
+            var features = (short)(SafeArrayLayout.FadfHaveVarType | elementFeatures);
+            SafeArrayLayout.WriteVarType(memory[..SafeArrayLayout.PrefixSize], varType);
+            SafeArrayLayout.Write(memory[SafeArrayLayout.PrefixSize..], IntPtr.Size,
+                new SafeArrayHeader(1, features, 4, 0, new MemoryAddress(0), [(0, 0)]));
+
+            var result = SafeArrayGetVartype(block + SafeArrayLayout.PrefixSize, out var read);
+
+            Assert.AreEqual(0, result, "HRESULT");
+            Assert.AreEqual((ushort)varType, read);
+        }
+        finally
+        {
+            NativeMemory.Free(block);
+        }
+    }
+
+    [DllImport("oleaut32.dll", ExactSpelling = true)]
+    private static extern unsafe int SafeArrayGetVartype(byte* array, out ushort varType);
 
     [TestMethod]
     public void TheFeatureFlags_AreTheNativeBits()
