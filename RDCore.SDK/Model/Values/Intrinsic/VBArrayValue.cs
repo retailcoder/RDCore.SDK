@@ -109,9 +109,9 @@ public abstract record class VBArrayValue : VBTypedValue
     /// written.
     /// </para>
     /// <para>
-    /// An element is where <c>pvData</c> says, plus its flat index times the width of <paramref name="itemType"/>: <c>cbElements</c> is not read, as in
-    /// <strong>MS-VBA</strong> (observed in Excel). A record is as wide as <see cref="VBUserDefinedTypeLayout"/> lays out the one
-    /// <paramref name="elementDefault"/> gives, padding included. An element's cell (<see cref="CellAt"/>) keeps the address the element has when the cell is
+    /// An element is where <c>pvData</c> says, plus its flat index times the width of <paramref name="itemType"/>, for a read and for a write.
+    /// <c>cbElements</c> is not read: where it is not that width, the step is RD-VBA's own choice, and <strong>MS-VBA</strong> can read another value. A
+    /// record is as wide as <see cref="VBUserDefinedTypeLayout"/> lays out the one <paramref name="elementDefault"/> gives, padding included. An element's cell (<see cref="CellAt"/>) keeps the address the element has when the cell is
     /// made: an <see cref="AddressSpaceCell"/>, or for a record a cell whose record has its fields at that address.
     /// </para>
     /// <para>

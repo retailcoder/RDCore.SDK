@@ -187,7 +187,8 @@ public sealed class VBArrayValueOverDescriptorTests
         Assert.AreEqual(-1, view.IndexOf([8]));
     }
 
-    // observed in Excel, for a Byte view with cbElements 4 and a Long view with cbElements 1.
+    // observed in Excel: the Byte view with cbElements 4, and where the write to the Long view with cbElements 1 lands. What that Long view reads is RD-VBA's
+    // own choice, the element the write goes to: given to Hex$, its second element is 5040302 in Excel, one byte after the first.
     [TestMethod]
     public void AnElement_IsAsWideAsItsDeclaredType_WhateverTheDescriptorSays()
     {
