@@ -1,15 +1,30 @@
 ﻿namespace RDCore.SDK.Runtime.Shared;
 
+/// <summary>
+/// The allocation statistics of session memory: of one segment, or of all the segments of a session added up.
+/// </summary>
+/// <param name="ReservedSegmentBytes">The bytes reserved by the segments.</param>
+/// <param name="AllocatedBytes">The bytes handed out to live allocations.</param>
+/// <param name="CommittedBytes">The bytes of the segments that were handed out at some point, and have not gone back to their unused memory.</param>
+/// <param name="FreeBytes">The committed bytes that are free to be handed out again.</param>
+/// <param name="LargestFreeBlock">The size of the largest free block. A block is in one segment, so its size is an <see cref="int"/>.</param>
 public record struct SessionMemoryInfo(
-    int ReservedSegmentBytes, 
-    int AllocatedBytes, 
-    int CommittedBytes,
-    int FreeBytes,
+    long ReservedSegmentBytes,
+    long AllocatedBytes,
+    long CommittedBytes,
+    long FreeBytes,
     int LargestFreeBlock)
 {
-    public readonly int AvailableBytes => ReservedSegmentBytes - AllocatedBytes;
-    public readonly int UncommittedBytes => ReservedSegmentBytes - CommittedBytes;
- 
+    /// <summary>
+    /// The reserved bytes that are not allocated.
+    /// </summary>
+    public readonly long AvailableBytes => ReservedSegmentBytes - AllocatedBytes;
+
+    /// <summary>
+    /// The reserved bytes that are not committed.
+    /// </summary>
+    public readonly long UncommittedBytes => ReservedSegmentBytes - CommittedBytes;
+
     /// <summary>
     /// Increments the <em>allocated bytes</em> by the specified amount.
     /// </summary>

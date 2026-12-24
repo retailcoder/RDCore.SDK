@@ -21,16 +21,19 @@ public static class SessionMemoryStatusExtensions
     /// </summary>
     /// <remarks>
     /// <see cref="SessionMemoryInfo"/> itself is a <c>record struct</c> with computed members, which the JSON-RPC serializer would round-trip only by
-    /// accident; the status carries the same numbers as plain properties, computed ones included.
+    /// accident; the status carries the same numbers as plain properties, computed ones included. A number of bytes past <see cref="int.MaxValue"/>
+    /// is <see cref="int.MaxValue"/> in the status.
     /// </remarks>
     /// <param name="info">The allocation statistics to project.</param>
     public static SessionMemoryStatus ToStatus(this SessionMemoryInfo info) => new()
     {
-        ReservedBytes = info.ReservedSegmentBytes,
-        AvailableBytes = info.AvailableBytes,
-        AllocatedBytes = info.AllocatedBytes,
-        FreeBytes = info.FreeBytes,
-        CommittedBytes = info.CommittedBytes,
+        ReservedBytes = OnWire(info.ReservedSegmentBytes),
+        AvailableBytes = OnWire(info.AvailableBytes),
+        AllocatedBytes = OnWire(info.AllocatedBytes),
+        FreeBytes = OnWire(info.FreeBytes),
+        CommittedBytes = OnWire(info.CommittedBytes),
         LargestFreeBlock = info.LargestFreeBlock,
     };
+
+    private static int OnWire(long bytes) => (int)Math.Min(bytes, int.MaxValue);
 }
