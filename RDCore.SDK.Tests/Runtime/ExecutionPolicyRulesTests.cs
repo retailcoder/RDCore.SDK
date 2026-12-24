@@ -180,6 +180,62 @@ public sealed class ExecutionPolicyRulesTests
         Assert.AreEqual(ExecutionPolicyMode.Halt, policy.RuleFor(ExecutionCategory.LibraryImports, Import(library, "Sleep")).Mode);
     }
 
+    // the names the operating system loads kernel32.dll by: it reads a name up to a null character (<NUL> here), and a file's without the dots and spaces
+    // it ends with, its drive, or the stream that is the file itself.
+    [TestMethod]
+    [DataRow("kernel32.dll.")]
+    [DataRow("kernel32.dll..")]
+    [DataRow("kernel32.dll. ")]
+    [DataRow(@"C:\Windows\System32\KERNEL32.DLL.")]
+    [DataRow("kernel32.dll::$DATA")]
+    [DataRow("C:kernel32.dll")]
+    [DataRow("kernel32<NUL>")]
+    [DataRow(@"kernel32.dll<NUL>\other.dll")]
+    public void ALibrary_IsMatchedByTheFileItsNameLoads(string library)
+    {
+        library = library.Replace("<NUL>", "\0");
+        var (byName, _) = Bound("""{ "LibraryImports": { "Rules": { "kernel32": { "Mode": "Halt" } } } }""");
+        var options = new SdkExecutionPolicyOptions();
+        options.LibraryImports.Rules[library] = new SdkExecutionChildRuleOptions { Mode = ExecutionPolicyMode.Halt };
+
+        Assert.AreEqual(ExecutionPolicyMode.Halt, byName.RuleFor(ExecutionCategory.LibraryImports, Import(library, "Sleep")).Mode, "the Declare's Lib");
+        Assert.AreEqual(ExecutionPolicyMode.Halt, options.ToPolicy().RuleFor(ExecutionCategory.LibraryImports, Import("kernel32", "Sleep")).Mode, "the rule's key");
+    }
+
+    // a library is trusted only by a name that loads its file: a dot alone after a name is a file with no extension, and a named stream is not the file.
+    [TestMethod]
+    [DataRow("mylib.dll.", true)]
+    [DataRow("mylib.", false)]
+    [DataRow("mylib. .", false)]
+    [DataRow("mylib.dll:other", false)]
+    [DataRow("mylib\u00A0", false)]
+    [DataRow("other.dll<NUL>/mylib.dll", false)]
+    public void ALibraryTheSettingsTrust_IsTrusted_OnlyByANameThatLoadsItsFile(string library, bool trusted)
+    {
+        var (policy, _) = Bound("""{ "LibraryImports": { "TrustedLibraries": [ "mylib" ] } }""");
+
+        Assert.AreEqual(trusted, policy.Trusts(Import(library.Replace("<NUL>", "\0"), "Add")));
+    }
+
+    // an entry point is looked up by its name up to a null character, and an ordinal by its number.
+    [TestMethod]
+    [DataRow("Danger", "Danger<NUL>")]
+    [DataRow("Danger", "Danger<NUL>Safe")]
+    [DataRow("#12", "#012")]
+    [DataRow("#12", "#+12")]
+    [DataRow("#12", "# 12 ")]
+    [DataRow("#012", "#12")]
+    public void AnEntryPoint_IsMatchedByWhatItsAliasFinds(string key, string alias)
+    {
+        var (policy, _) = Bound($$"""
+            { "LibraryImports": { "TrustedLibraries": [ "mylib" ], "UntrustedFunctions": [ "mylib!{{key}}" ], "Rules": { "mylib!{{key}}": { "Mode": "Halt" } } } }
+            """);
+        var target = Import("mylib", "Run", alias.Replace("<NUL>", "\0"));
+
+        Assert.AreEqual(ExecutionPolicyMode.Halt, policy.RuleFor(ExecutionCategory.LibraryImports, target).Mode);
+        Assert.IsFalse(policy.Trusts(target));
+    }
+
     // two keys that name one library are one rule, the stricter, and said so: whoever wrote both learns that they are one.
     [TestMethod]
     public void TwoKeysThatNameOneLibrary_AreOneRule_TheStricter_AndReported()
