@@ -199,7 +199,8 @@ public sealed class ExecutionPolicyRulesTests
         options.LibraryImports.Rules[library] = new SdkExecutionChildRuleOptions { Mode = ExecutionPolicyMode.Halt };
 
         Assert.AreEqual(ExecutionPolicyMode.Halt, byName.RuleFor(ExecutionCategory.LibraryImports, Import(library, "Sleep")).Mode, "the Declare's Lib");
-        Assert.AreEqual(ExecutionPolicyMode.Halt, options.ToPolicy().RuleFor(ExecutionCategory.LibraryImports, Import("kernel32", "Sleep")).Mode, "the rule's key");
+        var byKey = options.ToPolicy();
+        Assert.AreEqual(ExecutionPolicyMode.Halt, byKey.RuleFor(ExecutionCategory.LibraryImports, Import("kernel32", "Sleep")).Mode, "the rule's key");
     }
 
     // a library is trusted only by a name that loads its file: a dot alone after a name is a file with no extension, and a named stream is not the file.
@@ -228,7 +229,8 @@ public sealed class ExecutionPolicyRulesTests
     public void AnEntryPoint_IsMatchedByWhatItsAliasFinds(string key, string alias)
     {
         var (policy, _) = Bound($$"""
-            { "LibraryImports": { "TrustedLibraries": [ "mylib" ], "UntrustedFunctions": [ "mylib!{{key}}" ], "Rules": { "mylib!{{key}}": { "Mode": "Halt" } } } }
+            { "LibraryImports": { "TrustedLibraries": [ "mylib" ], "UntrustedFunctions": [ "mylib!{{key}}" ],
+                "Rules": { "mylib!{{key}}": { "Mode": "Halt" } } } }
             """);
         var target = Import("mylib", "Run", alias.Replace("<NUL>", "\0"));
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Runtime.Abstract.Execution;
@@ -14,6 +15,8 @@ namespace RDCore.SDK.Runtime;
 /// <para>
 /// A target is canonical, so that a rule matches it with an ordinal lookup, which survives serialization: lower case, and a native library is its file name,
 /// with no folder and no <c>.dll</c> (<c>Lib "kernel32"</c>, <c>Lib "kernel32.dll"</c> and <c>Lib "C:\Windows\System32\kernel32.dll"</c> are one library).
+/// A name is read as the operating system reads it: up to a null character, and a file name without the dots and spaces it ends with. An ordinal is its
+/// number (<c>#012</c> is <c>#12</c>).
 /// Binding and messages use the entry point as written (<see cref="EntryPointOf"/>): <c>GetProcAddress</c> and <c>dlsym</c> are case-sensitive.
 /// </para>
 /// <para>
@@ -55,7 +58,7 @@ public readonly record struct ExecutionTarget(string Library, string? Member)
     /// <returns>The target; <see langword="null"/> for a member that is not a <c>Declare</c>, or whose library is not named.</returns>
     public static ExecutionTarget? Of(VBTypeMemberSymbol member)
         => LibraryFileOf(LibraryOf(member)) is { } file && EntryPointOf(member) is { } entryPoint
-            ? new ExecutionTarget(file, entryPoint.ToLowerInvariant())
+            ? new ExecutionTarget(file, EntryPointKeyOf(entryPoint))
             : null;
 
     // the target of an object created or obtained by its ProgID: the part before the first '.', and the rest; null for an empty ProgID, or one that
@@ -137,7 +140,7 @@ public readonly record struct ExecutionTarget(string Library, string? Member)
                 var bang = text.IndexOf('!');
                 var library = LibraryFileOf(bang < 0 ? text : text[..bang]);
                 return library is null || bang == text.Length - 1 ? null
-                    : new ExecutionTarget(library, bang < 0 ? null : text[(bang + 1)..].ToLowerInvariant());
+                    : new ExecutionTarget(library, bang < 0 ? null : EntryPointKeyOf(text[(bang + 1)..]));
 
             case ExecutionCategory.Automation:
                 return text.EndsWith('.') ? null : OfProgId(text);
@@ -154,16 +157,26 @@ public readonly record struct ExecutionTarget(string Library, string? Member)
     internal string KeyIn(ExecutionCategory category)
         => Member is null ? Library : $"{Library}{(category is ExecutionCategory.LibraryImports ? '!' : '.')}{Member}";
 
-    // a native library's file name, canonical: no folder (either separator, whatever the platform), no .dll, lower case.
+    // a native library's file name, canonical: no folder (either separator, whatever the platform) or drive, no .dll, lower case; of the name the loader
+    // reads, which ends at a null character. Windows drops the dots and spaces a file name ends with, and ::$DATA is the file itself; any other stream is
+    // not. A dot after a name with no extension says that it has none, so it stays: LoadLibrary("mylib.") does not load mylib.dll.
     private static string? LibraryFileOf(string? library)
     {
-        var text = library?.Trim();
-        if (string.IsNullOrEmpty(text))
+        var text = UpToNull(library ?? string.Empty).Trim(' ');
+        var file = text[(text.LastIndexOfAny(['/', '\\']) + 1)..];
+        if (file.Length > 2 && file[1] == ':' && char.IsAsciiLetter(file[0]))
         {
-            return null;
+            file = file[2..];
         }
 
-        var file = text[(text.LastIndexOfAny(['/', '\\']) + 1)..];
+        var name = file.TrimEnd('.', ' ');
+        if (name.EndsWith("::$DATA", StringComparison.OrdinalIgnoreCase))
+        {
+            file = name[..^7];
+            name = file.TrimEnd('.', ' ');
+        }
+
+        file = name.Contains('.') || !file.AsSpan(name.Length).Contains('.') ? name : name + ".";
         if (file.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
         {
             file = file[..^4];
@@ -171,4 +184,16 @@ public readonly record struct ExecutionTarget(string Library, string? Member)
 
         return file.Length == 0 ? null : file.ToLowerInvariant();
     }
+
+    // an entry point, canonical: lower case, of the name it is looked up by, which ends at a null character; an ordinal is its number, however it is written.
+    private static string EntryPointKeyOf(string entryPoint)
+    {
+        var name = UpToNull(entryPoint);
+        return name.StartsWith('#') && int.TryParse(name.AsSpan(1), NumberStyles.Integer, CultureInfo.InvariantCulture, out var ordinal)
+            ? string.Create(CultureInfo.InvariantCulture, $"#{ordinal}")
+            : name.ToLowerInvariant();
+    }
+
+    // a text as a native function reads it.
+    private static string UpToNull(string text) => text.IndexOf('\0') is >= 0 and var end ? text[..end] : text;
 }
