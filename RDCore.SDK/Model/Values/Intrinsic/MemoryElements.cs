@@ -54,10 +54,7 @@ internal sealed class MemoryElements : LiveElements
         _width = RecordShape.WidthOf(_encoding);
     }
 
-    /// <summary>
-    /// The elements that the descriptor at an address points to, as <see cref="VBArrayValue.TryOverDescriptor"/> says.
-    /// </summary>
-    /// <returns><see langword="null"/> when they are of a type a view cannot hold.</returns>
+    // the elements that the descriptor at an address points to, as VBArrayValue.TryOverDescriptor says: null when they are of a type a view cannot hold.
     public static MemoryElements? OverDescriptor(ISessionAddressSpace space, MemoryAddress descriptor, VBType itemType, int pointerWidth,
         Func<VBTypedValue>? elementDefault)
     {
