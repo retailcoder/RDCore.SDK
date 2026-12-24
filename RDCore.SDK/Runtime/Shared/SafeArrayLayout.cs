@@ -144,7 +144,7 @@ public static class SafeArrayLayout
             return false;
         }
 
-        var dims = BinaryPrimitives.ReadInt16LittleEndian(bytes);
+        var dims = RankIn(bytes);
         if (dims < 1 || bytes.Length < SizeFor(dims, pointerWidth))
         {
             return false;
@@ -153,23 +153,21 @@ public static class SafeArrayLayout
         var bounds = ImmutableArray.CreateBuilder<(int Count, int LowerBound)>(dims);
         for (var dimension = 0; dimension < dims; dimension++)
         {
-            var at = boundsAt + dimension * BoundSize;
-            var count = BinaryPrimitives.ReadInt32LittleEndian(bytes[at..]);
-            if (count < 0)
+            var bound = BoundIn(bytes, pointerWidth, dimension);
+            if (bound.Count < 0)
             {
                 return false;
             }
 
-            bounds.Add((count, BinaryPrimitives.ReadInt32LittleEndian(bytes[(at + sizeof(int))..])));
+            bounds.Add(bound);
         }
 
-        var data = bytes[DataOffset(pointerWidth)..];
         header = new SafeArrayHeader(
             dims,
             BinaryPrimitives.ReadInt16LittleEndian(bytes[2..]),
             BinaryPrimitives.ReadInt32LittleEndian(bytes[4..]),
             BinaryPrimitives.ReadInt32LittleEndian(bytes[8..]),
-            new MemoryAddress(pointerWidth == sizeof(int) ? BinaryPrimitives.ReadUInt32LittleEndian(data) : BinaryPrimitives.ReadInt64LittleEndian(data)),
+            DataIn(bytes, pointerWidth),
             bounds.MoveToImmutable());
         return true;
     }
@@ -263,6 +261,21 @@ public static class SafeArrayLayout
         }
 
         BinaryPrimitives.WriteUInt32LittleEndian(prefix[^sizeof(int)..], (ushort)varType);
+    }
+
+    // the fields a reader of an array's elements needs, each read alone and as it is: cDims, pvData, and one dimension's bound in memory order.
+    internal static short RankIn(ReadOnlySpan<byte> descriptor) => BinaryPrimitives.ReadInt16LittleEndian(descriptor);
+
+    internal static MemoryAddress DataIn(ReadOnlySpan<byte> descriptor, int pointerWidth)
+    {
+        var data = descriptor[DataOffset(pointerWidth)..];
+        return new MemoryAddress(pointerWidth == sizeof(int) ? BinaryPrimitives.ReadUInt32LittleEndian(data) : BinaryPrimitives.ReadInt64LittleEndian(data));
+    }
+
+    internal static (int Count, int LowerBound) BoundIn(ReadOnlySpan<byte> descriptor, int pointerWidth, int dimension)
+    {
+        var bound = descriptor[(BoundsOffset(pointerWidth) + dimension * BoundSize)..];
+        return (BinaryPrimitives.ReadInt32LittleEndian(bound), BinaryPrimitives.ReadInt32LittleEndian(bound[sizeof(int)..]));
     }
 
     private static void CheckWidth(int pointerWidth)
