@@ -23,7 +23,7 @@ namespace RDCore.SDK.Model.Values.Intrinsic;
 /// <see cref="int"/> counts. A reset of elements of a fixed-width type writes at most 64 KB of them in one call of <see cref="TryWriteBytes"/>.
 /// </para>
 /// <para>
-/// Where they are can refuse to be read or written. <see cref="TryReadBytes"/> and <see cref="TryWriteBytes"/> then answer <see langword="false"/>, and a
+/// The memory they are in can refuse a read or a write. <see cref="TryReadBytes"/> and <see cref="TryWriteBytes"/> then answer <see langword="false"/>, and a
 /// cell throws <see cref="AccessViolationException"/>, as does each member of the array that has no such answer to give.
 /// </para>
 /// </remarks>

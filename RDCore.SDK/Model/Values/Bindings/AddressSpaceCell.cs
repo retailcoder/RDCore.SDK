@@ -17,7 +17,7 @@ namespace RDCore.SDK.Model.Values.Bindings;
 /// </para>
 /// <para>
 /// The value is always known. The cell keeps a reference to the address space, and neither allocates nor frees the memory. A <see cref="NativeSlotCell"/> reads
-/// the process's memory through a pointer instead, and asks nobody.
+/// the process's memory through a pointer, without an address space.
 /// </para>
 /// </remarks>
 public sealed class AddressSpaceCell : IKnowledgeBinding
