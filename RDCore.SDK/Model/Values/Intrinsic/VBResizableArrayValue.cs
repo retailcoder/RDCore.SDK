@@ -33,6 +33,10 @@ public sealed record class VBResizableByteArrayValue : VBResizableArrayValue
     /// <summary>Creates a resizable Byte() array bound to <paramref name="handle"/> (currently inert).</summary>
     public VBResizableByteArrayValue(IBindingHandle handle, (int lBound, int uBound)[] dimensions)
         : base(handle, dimensions, VBByteType.TypeInfo) { }
+
+    // an array whose bounds and elements are elsewhere.
+    internal VBResizableByteArrayValue(LiveElements live)
+        : base(live, VBByteType.TypeInfo) { }
 }
 
 /// <summary>
@@ -62,4 +66,8 @@ public record class VBResizableArrayValue : VBArrayValue
     /// <summary>Creates a resizable array bound to <paramref name="handle"/> (currently inert).</summary>
     public VBResizableArrayValue(IBindingHandle handle, (int lBound, int uBound)[] dimensions, VBType? itemType = null)
         : base(handle, dimensions, itemType ?? VBVariantType.TypeInfo) { }
+
+    // an array whose bounds and elements are elsewhere.
+    internal VBResizableArrayValue(LiveElements live, VBType itemType)
+        : base(live, itemType) { }
 }

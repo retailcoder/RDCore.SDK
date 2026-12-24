@@ -94,6 +94,103 @@ public abstract record class VBArrayValue : VBTypedValue
         _store = ElementStore.Over(live, itemType);
     }
 
+    // where this array's bounds and elements are, when it holds none itself.
+    internal LiveElements? Live => _store.Live;
+
+    /// <summary>
+    /// Makes an array that is a view of the <c>SAFEARRAY</c> descriptor at an address: its bounds are the descriptor's and its elements are in the memory the
+    /// descriptor points to, read there at each access.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// MS-VBA holds a resizable array as a pointer to such a descriptor (<see cref="SafeArrayLayout"/>), and reads the array through it: a program that gives
+    /// the pointer the address of a descriptor of its own, over the bytes of another variable, has an array that is those bytes. The view keeps the address
+    /// of the descriptor and nothing it reads there. After a write to the descriptor or to the elements, whoever made it, the next access reads what was
+    /// written.
+    /// </para>
+    /// <para>
+    /// An element is where <c>pvData</c> says, plus its flat index times the width of <paramref name="itemType"/>: <c>cbElements</c> is not read, as in
+    /// <strong>MS-VBA</strong> (observed in Excel). A record is as wide as <see cref="VBUserDefinedTypeLayout"/> lays out the one
+    /// <paramref name="elementDefault"/> gives, padding included. An element's cell (<see cref="CellAt"/>) keeps the address the element has when the cell is
+    /// made: an <see cref="AddressSpaceCell"/>, or for a record a cell whose record has its fields at that address.
+    /// </para>
+    /// <para>
+    /// The view has no dimensions and no elements while <paramref name="space"/> cannot read the descriptor, while <c>cDims</c> is less than 1 or
+    /// <c>cElements</c> more than <see cref="int.MaxValue"/>, and while <c>pvData</c> is 0. Elements past the first <see cref="int.MaxValue"/> are not counted.
+    /// </para>
+    /// <para>
+    /// Memory is read and written through <paramref name="space"/> alone, which the view and each cell it gives keep a reference to. Nothing is checked of the
+    /// addresses in the descriptor: what <paramref name="space"/> refuses to read or write is not an element's value, and the member that needed it answers
+    /// <see langword="false"/> or throws <see cref="AccessViolationException"/>, as each says. The view neither allocates nor frees what it reads.
+    /// </para>
+    /// </remarks>
+    /// <param name="space">The memory the addresses point into.</param>
+    /// <param name="descriptor">The address of the descriptor: <c>cDims</c>, its first field. Nothing is read there yet.</param>
+    /// <param name="itemType">The declared type of the elements.</param>
+    /// <param name="pointerWidth">How wide a pointer is in the session, in bytes: 4 or 8.</param>
+    /// <param name="elementDefault">For records, the record an element of <paramref name="itemType"/> starts as, whose arrays have the bounds of their
+    /// declaration (<see cref="IVariableDefaults.ElementDefaultOf"/>). Not used for any other type.</param>
+    /// <param name="view">The array, a <see cref="VBResizableByteArrayValue"/> for elements of type <c>Byte</c>; <see langword="null"/> when the answer is
+    /// <see langword="false"/>.</param>
+    /// <returns><see langword="false"/> when a view cannot hold elements of <paramref name="itemType"/>: it holds those of a fixed-width intrinsic type or an
+    /// <c>Enum</c>, and records with at least one field whose fields are all fixed-size arrays of such a type.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="pointerWidth"/> is not 4 or 8.</exception>
+    public static bool TryOverDescriptor(ISessionAddressSpace space, MemoryAddress descriptor, VBType itemType, int pointerWidth,
+        Func<VBTypedValue>? elementDefault, [NotNullWhen(true)] out VBResizableArrayValue? view)
+    {
+        view = MemoryElements.OverDescriptor(space, descriptor, itemType, pointerWidth, elementDefault) is not { } elements ? null
+            : itemType is VBByteType ? new VBResizableByteArrayValue(elements)
+            : new VBResizableArrayValue(elements, itemType);
+        return view is not null;
+    }
+
+    /// <summary>
+    /// Whether this array is a view of a <c>SAFEARRAY</c> descriptor in memory (<see cref="TryOverDescriptor"/>), whose bounds and elements can change
+    /// between two accesses.
+    /// </summary>
+    /// <remarks>
+    /// A caller keeps nothing it reads of such an array, and does not replace its <see cref="Dimensions"/> in a <c>with</c>, which would fix the bounds and
+    /// leave <see cref="Length"/> and the elements the descriptor's. A copy (<see cref="DataCopy"/>) is not a view.
+    /// </remarks>
+    public bool IsDescriptorView => Live is MemoryElements { IsOverDescriptor: true };
+
+    /// <summary>
+    /// Reads the descriptor this array is a view of (<see cref="IsDescriptorView"/>), as it is now.
+    /// </summary>
+    /// <remarks>
+    /// Its lock count and flags are what a runtime decides by when a program resizes or erases the array (<strong>MS-VBAL §5.4.3.3</strong>,
+    /// <strong>§5.4.3.4</strong>).
+    /// </remarks>
+    /// <param name="address">The address of the descriptor; <see cref="MemoryAddress.Zero"/> when this array is not a view of one.</param>
+    /// <param name="header">The descriptor's fields, its bounds in memory order.</param>
+    /// <returns><see langword="false"/> when this array is not a view of a descriptor, the descriptor cannot be read, or it is not one of an array
+    /// (<see cref="SafeArrayLayout.TryRead"/>).</returns>
+    public bool TryGetDescriptor(out MemoryAddress address, out SafeArrayHeader header)
+    {
+        if (Live is MemoryElements { IsOverDescriptor: true } elements)
+        {
+            address = elements.Start;
+            return elements.TryReadHeader(out header);
+        }
+
+        (address, header) = (MemoryAddress.Zero, default);
+        return false;
+    }
+
+    /// <summary>
+    /// The address of the element at a flat index of an array whose elements are in session memory: a view of a descriptor
+    /// (<see cref="IsDescriptorView"/>), or a field of a record that is an element of one.
+    /// </summary>
+    /// <param name="flatIndex">From 0 to <see cref="Length"/> minus 1, in the order <see cref="ElementAt"/> reads the elements.</param>
+    /// <param name="address">The address of the element's first byte now; <see cref="MemoryAddress.Zero"/> when the answer is
+    /// <see langword="false"/>.</param>
+    /// <returns><see langword="false"/> when there is no element at the index, or this array holds its elements itself.</returns>
+    public bool TryGetElementAddress(int flatIndex, out MemoryAddress address)
+    {
+        address = MemoryAddress.Zero;
+        return Live is MemoryElements elements && elements.TryGetAddress(flatIndex, out address);
+    }
+
     /// <summary>
     /// Creates an array value bound to <paramref name="handle"/>. The array's own binding is a
     /// <em>storage</em> concern distinct from the element cells; it is currently inert (see the
@@ -138,8 +235,12 @@ public abstract record class VBArrayValue : VBTypedValue
     /// Each element is a copy in a cell of its own, deep through what a <c>Variant</c> element holds, and the copy is bound to no storage: it is
     /// whichever variable it is assigned to that gives it an address. Elements held as bytes (<see cref="ElementEncoding"/>) are a copy of the bytes, and
     /// of what is known of them, with no cell made. An element of an array of <c>Variant</c>s held in place (<see cref="TryReadVariantAt"/>) is held in
-    /// place in the copy, and a record with no cell (<see cref="TryGetRecordField"/>) is a copy of its bytes in the copy's block.
+    /// place in the copy, and a record with no cell (<see cref="TryGetRecordField"/>) is a copy of its bytes in the copy's block. The copy of a view of a
+    /// descriptor (<see cref="IsDescriptorView"/>) holds its elements itself, with the bounds the descriptor gives at that moment.
     /// </remarks>
+    /// <exception cref="InsufficientMemoryException">A view of a descriptor has more elements than an array of the element type holds
+    /// (<see cref="MaximumLengthOf(VBType)"/>).</exception>
+    /// <exception cref="AccessViolationException">The elements are elsewhere (<see cref="IsDescriptorView"/>), and their memory cannot be read.</exception>
     public VBArrayValue DataCopy()
     {
         if (_length == 0 && _store.Live is { } live)
@@ -209,37 +310,45 @@ public abstract record class VBArrayValue : VBTypedValue
     // of them on the way. An array that let go of its elements keeps none.
     private void ReadFirstFrom(LiveElements live, int count)
     {
-        if (count > 0 && !_store.IsLetGo)
+        if (count > 0 && !_store.IsLetGo && !live.TryReadBytes(0, _store.Block.Bytes.AsSpan(0, _store.BytesOf(count))))
         {
-            _ = live.TryReadBytes(0, _store.Block.Bytes.AsSpan(0, _store.BytesOf(count)));
+            throw Unreachable();
         }
     }
+
+    // what a member with no answer for it says of elements that are elsewhere, in memory that cannot be read or written: zeros, or a write that is lost,
+    // would be a wrong value.
+    private static AccessViolationException Unreachable() => new("The memory of the array's elements cannot be read or written.");
 
     // the elements of this array let what those of source hold, an array of the same element type and bounds, where the elements of either are elsewhere:
     // the bytes at once, or each record in place.
     private bool LetEachFrom(VBArrayValue source)
     {
-        var length = Length;
         if (!_store.IsBytes)
         {
-            for (var index = 0; index < length; index++)
-            {
-                _ = IsRecordLetInPlace(CellAt(index)!, source.CellAt(index)!);
-            }
-
+            LetRecordsFrom(source, Length);
             return true;
         }
 
-        var size = checked(length * _store.Width);
+        var size = HeldLength(Length) * _store.Width;
         var rented = ArrayPool<byte>.Shared.Rent(size);
         try
         {
             var bytes = rented.AsSpan(0, size);
-            return source.TryCopyElementBytesTo(bytes) && TryLetElementBytesFrom(bytes);
+            return source.TryCopyElementBytesTo(bytes) && TryLetElementBytesFrom(bytes) ? true : throw Unreachable();
         }
         finally
         {
             ArrayPool<byte>.Shared.Return(rented);
+        }
+    }
+
+    // the first records of this array let those of source, each in place. An element that is elsewhere can be gone by the time it is asked for.
+    private void LetRecordsFrom(VBArrayValue source, int count)
+    {
+        for (var index = 0; index < count; index++)
+        {
+            _ = IsRecordLetInPlace(CellAt(index) ?? throw Unreachable(), source.CellAt(index) ?? throw Unreachable());
         }
     }
 
@@ -262,6 +371,10 @@ public abstract record class VBArrayValue : VBTypedValue
     /// </remarks>
     /// <param name="source">The array assigned, of this array's element type and bounds.</param>
     /// <returns><see langword="false"/> when <paramref name="source"/> has another element type or other bounds, and nothing is written.</returns>
+    /// <exception cref="InsufficientMemoryException">Both arrays are views of a descriptor (<see cref="IsDescriptorView"/>), with more elements than an array
+    /// of the element type holds (<see cref="MaximumLengthOf(VBType)"/>).</exception>
+    /// <exception cref="AccessViolationException">The elements of either array are elsewhere (<see cref="IsDescriptorView"/>), and their memory cannot be
+    /// read or written.</exception>
     public bool TryLetFrom(VBArrayValue source)
     {
         if (!Equals(ItemType, source.ItemType) || !Dimensions.SequenceEqual(source.Dimensions) || Length != source.Length)
@@ -325,6 +438,8 @@ public abstract record class VBArrayValue : VBTypedValue
     /// of the records with no cell are the array's block's, which is cleared, and known (<see cref="TryGetRecordField"/>). Any other element never assigned
     /// is left as it is, since it already holds the default.
     /// </remarks>
+    /// <exception cref="AccessViolationException">The elements are elsewhere (<see cref="IsDescriptorView"/>), and their memory cannot be written: the
+    /// elements before it may have been reset.</exception>
     public void ResetElements()
     {
         if (_length == 0 && _store.Live is { } live)
@@ -382,7 +497,10 @@ public abstract record class VBArrayValue : VBTypedValue
             var zeros = new byte[Math.Min(ResetPiece, size)];
             for (var at = 0L; at < size; at += zeros.Length)
             {
-                _ = live.TryWriteBytes((int)(at / _store.Width), zeros.AsSpan(0, (int)Math.Min(zeros.Length, size - at)));
+                if (!live.TryWriteBytes((int)(at / _store.Width), zeros.AsSpan(0, (int)Math.Min(zeros.Length, size - at))))
+                {
+                    throw Unreachable();
+                }
             }
 
             return;
@@ -390,7 +508,7 @@ public abstract record class VBArrayValue : VBTypedValue
 
         for (var index = 0; index < live.Length; index++)
         {
-            ResetRecordIn(live.CellAt(index)!);
+            ResetRecordIn(live.CellAt(index) ?? throw Unreachable());
         }
     }
 
@@ -418,6 +536,7 @@ public abstract record class VBArrayValue : VBTypedValue
     /// <param name="flatIndex">From 0 to <see cref="Length"/> - 1.</param>
     /// <param name="value">The value to assign, of the array's element type.</param>
     /// <returns><see langword="false"/> when there is no element at the index.</returns>
+    /// <exception cref="AccessViolationException">The elements are elsewhere (<see cref="IsDescriptorView"/>), and their memory cannot be written.</exception>
     public bool TryLetElementAt(int flatIndex, VBTypedValue value)
     {
         if (flatIndex < 0 || flatIndex >= _length)
@@ -700,8 +819,9 @@ public abstract record class VBArrayValue : VBTypedValue
     /// <param name="encoding">How the element is encoded, which the caller expects (<see cref="ElementEncoding"/>).</param>
     /// <param name="integral">The payload of an encoding of an integer, a <c>Boolean</c> or a <c>Currency</c>.</param>
     /// <param name="floating">The payload of an encoding of a <c>Single</c> or a <c>Double</c>.</param>
-    /// <returns><see langword="false"/> when there is no element at the index, or the elements are not held as bytes encoded as
-    /// <paramref name="encoding"/>.</returns>
+    /// <returns><see langword="false"/> when there is no element at the index, the elements are not held as bytes encoded as
+    /// <paramref name="encoding"/>, or they are elsewhere (<see cref="IsDescriptorView"/>) and the element's memory cannot be read: its cell
+    /// (<see cref="CellAt"/>) tells the last, since reading it then throws.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryReadElementAt(int flatIndex, RecordFieldEncoding encoding, out long integral, out double floating)
     {
@@ -736,8 +856,8 @@ public abstract record class VBArrayValue : VBTypedValue
     /// <param name="encoding">How the element is encoded, which the caller expects (<see cref="ElementEncoding"/>).</param>
     /// <param name="integral">The payload of an encoding of an integer, a <c>Boolean</c> or a <c>Currency</c>.</param>
     /// <param name="floating">The payload of an encoding of a <c>Single</c> or a <c>Double</c>.</param>
-    /// <returns><see langword="false"/> when there is no element at the index, or the elements are not held as bytes encoded as <paramref name="encoding"/>:
-    /// nothing is written.</returns>
+    /// <returns><see langword="false"/> when there is no element at the index, the elements are not held as bytes encoded as <paramref name="encoding"/>, or
+    /// they are elsewhere (<see cref="IsDescriptorView"/>) and the element's memory cannot be written: nothing is written.</returns>
     /// <exception cref="OverflowException"><paramref name="integral"/> is out of the range of <paramref name="encoding"/>.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryWriteElementAt(int flatIndex, RecordFieldEncoding encoding, long integral, double floating)
@@ -814,7 +934,7 @@ public abstract record class VBArrayValue : VBTypedValue
         {
             Span<byte> bytes = stackalloc byte[sizeof(long)];
             BlockBytesCell.Encode(isRead ? from.Value : ItemType.DefaultValue.RuntimeValue, bytes, _store.Encoding);
-            return live.TryWriteBytes(flatIndex, bytes[.._store.Width]);
+            return live.TryWriteBytes(flatIndex, bytes[.._store.Width]) ? true : throw Unreachable();
         }
 
         var cell = live.CellAt(flatIndex)!;
@@ -940,7 +1060,9 @@ public abstract record class VBArrayValue : VBTypedValue
     /// </remarks>
     /// <param name="destination">Where the bytes go: <see cref="Length"/> times the width of an element.</param>
     /// <returns><see langword="false"/>, with nothing copied, when the elements are not held as bytes (an array of <c>Variant</c>, <c>String</c>, objects or
-    /// records), or <paramref name="destination"/> is not <see cref="Length"/> times the width of an element.</returns>
+    /// records), or <paramref name="destination"/> is not <see cref="Length"/> times the width of an element. It is <see langword="false"/> too when the
+    /// elements are elsewhere (<see cref="IsDescriptorView"/>) and their memory cannot be read: what <paramref name="destination"/> holds is then
+    /// unspecified.</returns>
     public bool TryCopyElementBytesTo(Span<byte> destination)
     {
         if (_length == 0 || !_store.IsBytes || destination.Length != _length * _store.Width)
@@ -977,7 +1099,8 @@ public abstract record class VBArrayValue : VBTypedValue
     /// </remarks>
     /// <param name="source">The bytes: <see cref="Length"/> times the width of an element.</param>
     /// <returns><see langword="false"/>, with nothing written, when the elements are not held as bytes (an array of <c>Variant</c>, <c>String</c>, objects or
-    /// records), or <paramref name="source"/> is not <see cref="Length"/> times the width of an element.</returns>
+    /// records), <paramref name="source"/> is not <see cref="Length"/> times the width of an element, or the elements are elsewhere
+    /// (<see cref="IsDescriptorView"/>) and their memory cannot be written.</returns>
     public bool TryLetElementBytesFrom(ReadOnlySpan<byte> source)
     {
         if (_length == 0 || !_store.IsBytes || source.Length != _length * _store.Width)
@@ -1016,8 +1139,9 @@ public abstract record class VBArrayValue : VBTypedValue
     /// <param name="source">The array the <c>ReDim Preserve</c> resizes.</param>
     /// <returns><see langword="false"/> when <paramref name="source"/> has another element type, another rank, or other bounds than the last upper one:
     /// nothing is kept.</returns>
-    /// <exception cref="InsufficientMemoryException">The elements of <paramref name="source"/> are elsewhere, and more than an array of the element type holds
-    /// (<see cref="MaximumLengthOf(VBType)"/>) would have to be held: by this array, or, for records, by the copy of <paramref name="source"/>.</exception>
+    /// <exception cref="InsufficientMemoryException">The elements of <paramref name="source"/> are elsewhere (<see cref="IsDescriptorView"/>), and this array
+    /// has more than an array of the element type holds (<see cref="MaximumLengthOf(VBType)"/>).</exception>
+    /// <exception cref="AccessViolationException">The elements of <paramref name="source"/> are elsewhere, and their memory cannot be read.</exception>
     public bool TryPreserveFrom(VBArrayValue source)
     {
         if (!Equals(ItemType, source.ItemType) || Rank != source.Rank || Rank == 0
@@ -1033,7 +1157,8 @@ public abstract record class VBArrayValue : VBTypedValue
         {
             if (!_store.IsBytes)
             {
-                return TryPreserveFrom(source.DataCopy());
+                LetRecordsFrom(source, Math.Min(_length, live.Length));
+                return true;
             }
 
             ReadFirstFrom(live, Math.Min(HeldLength(_length), live.Length));
@@ -1306,6 +1431,7 @@ public abstract record class VBArrayValue : VBTypedValue
     /// </summary>
     /// <param name="copy">The copy.</param>
     /// <returns><see langword="false"/> when there is no memory for it.</returns>
+    /// <exception cref="AccessViolationException">The elements are elsewhere (<see cref="IsDescriptorView"/>), and their memory cannot be read.</exception>
     public bool TryDataCopy([NotNullWhen(true)] out VBArrayValue? copy)
     {
         try
@@ -1559,6 +1685,7 @@ public abstract record class VBArrayValue : VBTypedValue
     /// <param name="flatIndex">From 0 to <see cref="Length"/> - 1.</param>
     /// <param name="value">The element's new binding.</param>
     /// <returns><c>false</c> when there is no element at the index.</returns>
+    /// <exception cref="AccessViolationException">The elements are elsewhere (<see cref="IsDescriptorView"/>), and their memory cannot be written.</exception>
     public bool TrySetElementAt(int flatIndex, IBindingHandle value)
     {
         if (flatIndex < 0 || flatIndex >= _length)
@@ -1587,6 +1714,7 @@ public abstract record class VBArrayValue : VBTypedValue
     /// <param name="value">The element's new binding.</param>
     /// <param name="subscripts">One subscript per dimension of the array.</param>
     /// <returns><c>false</c> when the subscripts are out of bounds or their count does not match the array's rank.</returns>
+    /// <exception cref="AccessViolationException">The elements are elsewhere (<see cref="IsDescriptorView"/>), and their memory cannot be written.</exception>
     public bool TrySetElement(IBindingHandle value, params int[] subscripts) => TrySetElementAt(LinearIndex(subscripts), value);
 
     /// <summary>

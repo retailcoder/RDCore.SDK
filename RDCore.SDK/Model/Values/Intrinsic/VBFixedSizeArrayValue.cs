@@ -26,4 +26,8 @@ public sealed record class VBFixedSizeArrayValue : VBArrayValue
     /// <summary>Creates a fixed-size array bound to <paramref name="handle"/> (currently inert).</summary>
     public VBFixedSizeArrayValue(IBindingHandle handle, (int lBound, int uBound)[] dimensions, VBType? itemType = null)
         : base(handle, dimensions, itemType ?? VBVariantType.TypeInfo) { }
+
+    // an array whose elements are elsewhere: a field of a record that is.
+    internal VBFixedSizeArrayValue(LiveElements live, VBType itemType)
+        : base(live, itemType) { }
 }
