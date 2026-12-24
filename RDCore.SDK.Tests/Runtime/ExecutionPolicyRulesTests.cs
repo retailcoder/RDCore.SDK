@@ -180,8 +180,8 @@ public sealed class ExecutionPolicyRulesTests
         Assert.AreEqual(ExecutionPolicyMode.Halt, policy.RuleFor(ExecutionCategory.LibraryImports, Import(library, "Sleep")).Mode);
     }
 
-    // the names the operating system loads kernel32.dll by: it reads a name up to a null character (<NUL> here), and a file's without the dots and spaces
-    // it ends with, its drive, or the stream that is the file itself.
+    // names of a file kernel32.dll: the operating system reads a name up to a null character (<NUL> here), resolves the "." and ".." of a path, and drops
+    // the dots and spaces a file's name ends with, and the stream that is the file itself. C:kernel32.dll is the one in the drive's current folder.
     [TestMethod]
     [DataRow("kernel32.dll.")]
     [DataRow("kernel32.dll..")]
@@ -191,6 +191,10 @@ public sealed class ExecutionPolicyRulesTests
     [DataRow("C:kernel32.dll")]
     [DataRow("kernel32<NUL>")]
     [DataRow(@"kernel32.dll<NUL>\other.dll")]
+    [DataRow(@"C:\Windows\System32\kernel32.dll\.")]
+    [DataRow("C:/Windows/System32/kernel32.dll/x/..")]
+    [DataRow(@"C:\Windows\System32\kernel32.dll\x\y\..\..")]
+    [DataRow(@"C:\Windows\System32\kernel32.dll\\x\\.. ")]
     public void ALibrary_IsMatchedByTheFileItsNameLoads(string library)
     {
         library = library.Replace("<NUL>", "\0");
@@ -211,12 +215,24 @@ public sealed class ExecutionPolicyRulesTests
     [DataRow("mylib.dll:other", false)]
     [DataRow("mylib\u00A0", false)]
     [DataRow("other.dll<NUL>/mylib.dll", false)]
+    [DataRow(@"C:\x\other.dll\mylib.dll\..", false)]
+    [DataRow(@"C:\x\a:mylib.dll", false)]
     public void ALibraryTheSettingsTrust_IsTrusted_OnlyByANameThatLoadsItsFile(string library, bool trusted)
     {
         var (policy, _) = Bound("""{ "LibraryImports": { "TrustedLibraries": [ "mylib" ] } }""");
 
         Assert.AreEqual(trusted, policy.Trusts(Import(library.Replace("<NUL>", "\0"), "Add")));
     }
+
+    // a path of which no file is left names no library: the rule of the category decides it, and nothing trusts it.
+    [TestMethod]
+    [DataRow(".")]
+    [DataRow("..")]
+    [DataRow(@"mylib.dll\..")]
+    [DataRow(@"C:\mylib.dll\x\..\..\..")]
+    [DataRow(@"C:\x\mylib.dll\")]
+    public void APathWithNoFileLeft_NamesNoLibrary(string library)
+        => Assert.IsNull(ExecutionTarget.Of(Declared(library, "Add", null)));
 
     // an entry point is looked up by its name up to a null character, and an ordinal by its number.
     [TestMethod]
