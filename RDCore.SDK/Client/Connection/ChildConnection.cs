@@ -8,6 +8,7 @@ using OmniSharp.Extensions.JsonRpc.Server;
 using RDCore.SDK.Logging;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Server;
+using RDCore.SDK.Server.Services;
 using System.IO.Pipelines;
 using System.IO.Pipes;
 using System.Reflection;
@@ -475,7 +476,10 @@ public sealed class ChildConnection(
         using var silence = new ChildSilence(_clock, cap);
         try
         {
-            var client = LanguageClient.Create(options => ConfigureClientOptions(options, silence));
+            var clientOptions = new LanguageClientOptions();
+            ConfigureClientOptions(clientOptions, silence);
+            var client = LanguageClient.Create(clientOptions);
+            RequestInvokerReplacement.Replace(client, clientOptions.DefaultScheduler, logger);
             StartupTimeline.Mark($"child {_request.ExpectedComponent}: client created");
             try
             {
@@ -728,14 +732,14 @@ public sealed class ChildConnection(
 
     private void ConfigureClientOptions(LanguageClientOptions options, ChildSilence silence)
     {
-        options
-            .WithInput(PipeReader.Create(_pipe!))
-            .WithOutput(new ConnectionOutput(PipeWriter.Create(_pipe!)));
+        options.WithOutput(new ConnectionOutput(PipeWriter.Create(_pipe!)));
         options.Services.AddSingleton<ILanguageClientFacade>(_ => _client!);
         options.Services
             .AddSingleton(silence)
             .AddTransient(typeof(IPipelineBehavior<,>), typeof(AnsweringTheChild<,>));
         _request!.ConfigureClient(options);
+        // last: which output filter it leaves in place depends on what the app registered.
+        options.WithInputAsWritten(_pipe!);
     }
 
     private void Transition(ConnectionState target)
