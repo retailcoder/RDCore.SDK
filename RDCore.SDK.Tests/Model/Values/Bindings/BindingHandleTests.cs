@@ -196,4 +196,36 @@ public sealed class BindingHandleTests
         Assert.ThrowsExactly<NotSupportedException>(() => sut.SetValue(Resolver, new VBRuntimeValue<int>(5)));
         Assert.ThrowsExactly<NotSupportedException>(() => sut.Invoke(Resolver, []));
     }
+
+    // MS-VBAL §5.3.1.5: an element of a param array is the variable, which may be a binding that is written through the resolver only.
+    [TestMethod]
+    [DataRow(1)]
+    [DataRow(2)] // a param array passed on: the element refers to an element.
+    public void AStoreThroughAnElement_WritesAPlainBindingThroughTheResolver(int depth)
+    {
+        var variable = Substitute.For<IBindingHandle>();
+        var element = variable;
+        for (var i = 0; i < depth; i++)
+        {
+            element = new VariantReferenceBindingHandle(element, VBLongType.TypeInfo);
+        }
+
+        element.Store(Resolver, new VBRuntimeVariantValue(VBVarType.VBLong, new VBLongValue(42)), isKnown: true);
+
+        variable.Received(1).SetValue(Resolver, Arg.Is<IRuntimeValue>(value => value is VBRuntimeValue<int> && 42.Equals(value.BoxedValue)));
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void AStoreThroughAnElement_KeepsWhetherTheValueIsKnown(bool isKnown)
+    {
+        var variable = new ValueBindingHandle(new VBRuntimeValue<int>(5));
+        var element = new VariantReferenceBindingHandle(variable, VBLongType.TypeInfo);
+
+        element.Store(Resolver, new VBRuntimeVariantValue(VBVarType.VBLong, new VBLongValue(42)), isKnown);
+
+        Assert.AreEqual(isKnown, variable.IsKnown);
+        Assert.AreEqual(42, variable.Value.BoxedValue);
+    }
 }
