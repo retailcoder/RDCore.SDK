@@ -383,7 +383,7 @@ public sealed class MSFormsStructureTests
         Assert.AreEqual(100, form.Get<int>("Zoom"));
     }
 
-    // the bytes follow [MS-OFORMS] 2.2.10.2 and 2.5.73.1; no fixture written by Microsoft Forms stores fScrollBarsKeepLeft
+    // the bytes follow [MS-OFORMS] 2.2.10.2 and 2.5.73.1; TripleState.frx has the same bit as Excel wrote it
     [TestMethod]
     [DataRow(0x1E, 2, 3, 1, DisplayName = "vertical, both kept, on the left")]
     [DataRow(0x0F, 3, 3, 0, DisplayName = "every other flag, on the right")]
