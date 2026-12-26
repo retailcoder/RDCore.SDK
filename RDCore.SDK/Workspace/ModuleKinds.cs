@@ -220,8 +220,8 @@ public sealed record class DocumentHostClass(string Library, string ClassName);
 public sealed record class DeclaredModule(string Name, ModuleType Kind, bool IsBlock)
 {
     /// <summary>
-    /// Whether the module is a block's whose header writes <c>Partial</c> (<see cref="FileBlock.IsPartial"/>). <see cref="ModuleKinds.ModulesOf(RDCoreModule, string?, SdkWorkspaceOptions)"/> lists such a
-    /// block with <see langword="true"/>, but its header is a syntax error, so this is <see langword="false"/> for every module RDCore runs.
+    /// Whether the module is a block's whose header writes <c>Partial</c> (<see cref="FileBlock.IsPartial"/>).
+    /// <see cref="ModuleKinds.ModulesOf(RDCoreModule, string?, SdkWorkspaceOptions)"/> lists such a block with <see langword="true"/>, but its header is a syntax error, so this is <see langword="false"/> for every module RDCore runs.
     /// </summary>
     public bool IsPartial { get; init; }
 
