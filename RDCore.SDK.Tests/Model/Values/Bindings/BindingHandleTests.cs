@@ -221,7 +221,7 @@ public sealed class BindingHandleTests
     public void AStoreThroughAnElement_KeepsWhetherTheValueIsKnown(bool isKnown)
     {
         var variable = new ValueBindingHandle(new VBRuntimeValue<int>(5));
-        var element = new VariantReferenceBindingHandle(variable, VBLongType.TypeInfo);
+        IBindingHandle element = new VariantReferenceBindingHandle(variable, VBLongType.TypeInfo);
 
         element.Store(Resolver, new VBRuntimeVariantValue(VBVarType.VBLong, new VBLongValue(42)), isKnown);
 
