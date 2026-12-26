@@ -124,6 +124,9 @@ public static class ModuleKinds
     /// The file's own module is named as <see cref="ModuleName.Resolve"/> names it, and its kind is <see cref="Of(RDCoreModule?, string?)"/>'s. A block's
     /// module is named as its header writes it, and its kind is its block's (<see cref="Of(FileBlockKind)"/>). A file of one module declares that one.
     /// </para>
+    /// <para>
+    /// A block whose header writes <c>Partial</c> declares no module: the header is a syntax error.
+    /// </para>
     /// </remarks>
     /// <param name="module">The file's entry in the project.</param>
     /// <param name="source">The file's text, or <see langword="null"/> when it could not be read.</param>
@@ -144,12 +147,12 @@ public static class ModuleKinds
         return
         [
             own,
-            .. BlocksOf(module.RelativeUri, source, workspace).Select(block => new DeclaredModule(block.Name, Of(block.Kind), IsBlock: true)
-            {
-                IsPartial = block.IsPartial,
-                IsCreatable = block.IsCreatable,
-                Visibility = block.Visibility,
-            }),
+            .. BlocksOf(module.RelativeUri, source, workspace).Where(block => !block.IsPartial)
+                .Select(block => new DeclaredModule(block.Name, Of(block.Kind), IsBlock: true)
+                {
+                    IsCreatable = block.IsCreatable,
+                    Visibility = block.Visibility,
+                }),
         ];
     }
 
@@ -219,11 +222,6 @@ public sealed record class DocumentHostClass(string Library, string ClassName);
 /// </param>
 public sealed record class DeclaredModule(string Name, ModuleType Kind, bool IsBlock)
 {
-    /// <summary>
-    /// Whether the module is a block's whose header writes <c>Partial</c> (<see cref="FileBlock.IsPartial"/>). The file's own module is never partial.
-    /// </summary>
-    public bool IsPartial { get; init; }
-
     /// <summary>
     /// Whether the module is a <c>Class</c> block's whose header writes <c>Creatable</c> (<see cref="FileBlock.IsCreatable"/>). The file's own module
     /// never is.

@@ -191,7 +191,7 @@ public static class ModuleNodeExtensions
     private static bool IsClosedAlike(MemberKind one, MemberKind other) => one == other || (one.IsProperty() && other.IsProperty());
 
     // puts a procedure in the place of the one it is made of, then past the neighbours that its new start comes after or before. Only neighbours of the same
-    // file: the children of a module written in several files are not in the order of their positions.
+    // file: positions compare only within one.
     private static void Replace(ImmutableArray<SyntaxNode>.Builder children, MemberDeclarationNode written, MemberDeclarationNode procedure)
     {
         var at = 0;

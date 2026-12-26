@@ -213,13 +213,11 @@ public record class HostDebugBreakpointsParams : IRequest, IRequest<DebugBreakpo
     public string ModuleName { get; init; } = string.Empty;
 
     /// <summary>
-    /// The document the lines are of. A module made of parts (<strong>RD-VBAL §5.1</strong>) is written in several documents, each with lines of its own,
-    /// and the breakpoints of its other documents are left as they are.
+    /// The document the lines are of: the file the module is written in. A block's module shares it with the file's other modules, and
+    /// <see cref="ModuleName"/> says which of them is meant.
     /// </summary>
     /// <remarks>
-    /// A client that addresses modules and not files, such as the REPL, sends none. The host then takes the lines as those of the one document the module is
-    /// written in. A module written in several documents has no such document: each breakpoint is left unverified, with a message that says why, and
-    /// the client is to set them from the module's file.
+    /// A client that addresses modules and not files, such as the REPL, sends none: the lines are then those of the file the module is written in.
     /// </remarks>
     public Uri? DocumentUri { get; init; }
 

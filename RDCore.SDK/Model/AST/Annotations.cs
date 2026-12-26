@@ -66,8 +66,7 @@ public static class Annotations
     /// <param name="catalogue">The annotations the platform knows, which say what each annotation annotates.</param>
     /// <returns>
     /// Each annotation that no procedure of its file starts at or before, and that binds to the module rather than to the declaration it is written above
-    /// (<see cref="Annotations"/>); empty when the module has no tree. In a tree that holds the nodes of several files, each annotation is in the
-    /// declarations section of its own file, as each node's <see cref="Source.SourceLocation.Uri"/> says.
+    /// (<see cref="Annotations"/>); empty when the module has no tree.
     /// </returns>
     /// <remarks>
     /// The module of a block of a file (<see cref="BlockModule"/>) has module annotations outside it too: those on the comment lines directly above its
@@ -178,10 +177,6 @@ public static class Annotations
     /// for a node that is not a child of the module's tree; for an <c>Enum</c>, a <c>Type</c> and a statement that declares nothing, which no annotation
     /// annotates; and for a variable declared after another in one statement (<c>b</c> of <c>Dim a, b</c>), which has no lines above it of its own.
     /// </returns>
-    /// <remarks>
-    /// In a tree that holds the nodes of several files, an annotation and a declaration match only in one file, as each node's
-    /// <see cref="Source.SourceLocation.Uri"/> says.
-    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="catalogue"/> is <see langword="null"/>.</exception>
     public static ImmutableArray<AnnotationTriviaNode> GetAnnotations(this ModuleParseResult parse, SyntaxNode declaration, AnnotationCatalogue catalogue)
     {

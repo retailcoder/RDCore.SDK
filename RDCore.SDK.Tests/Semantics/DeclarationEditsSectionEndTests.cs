@@ -9,7 +9,7 @@ using RDCore.SDK.Workspace;
 namespace RDCore.SDK.Tests.Semantics;
 
 /// <summary>
-/// Where declarations are added to a block's module (<c>Partial Class Circle ... End Class</c>) that has no procedure: on the block's own lines, before
+/// Where declarations are added to a block's module (<c>Class Circle ... End Class</c>) that has no procedure: on the block's own lines, before
 /// its end line, and never after the end of its file.
 /// </summary>
 [TestClass]
@@ -42,5 +42,5 @@ public sealed class DeclarationEditsSectionEndTests
         Assert.AreEqual(TextOf(written), DeclarationEdits.ApplyTo(text, [edit]));
     }
 
-    private static string TextOf(string body) => $"Option Explicit\r\nPartial Class Circle\r\n{body}End Class\r\nPublic Sub Main()\r\nEnd Sub\r\n";
+    private static string TextOf(string body) => $"Option Explicit\r\nClass Circle\r\n{body}End Class\r\nPublic Sub Main()\r\nEnd Sub\r\n";
 }

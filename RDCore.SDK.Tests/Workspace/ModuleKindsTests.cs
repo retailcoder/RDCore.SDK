@@ -122,12 +122,11 @@ public sealed class ModuleKindsTests
             modules.ToArray());
     }
 
-    // a block's declared module is partial, creatable, and has a visibility, as its header writes; the file's own module is the plain part, has no
-    // header, and has none of them.
+    // a block's declared module is creatable and has a visibility, as its header writes; the file's own module has no header, and has neither.
     [TestMethod]
     public void ABlocksModifiers_AreItsDeclaredModules_AndTheFilesOwnHasNone()
     {
-        const string source = "Attribute VB_Name = \"Backup\"\r\nPublic Partial Class Account\r\nEnd Class\r\nCreatable Class Shape\r\nEnd Class\r\n"
+        const string source = "Attribute VB_Name = \"Backup\"\r\nPublic Class Account\r\nEnd Class\r\nCreatable Class Shape\r\nEnd Class\r\n"
             + "Private Module Logger\r\nEnd Module\r\nModule Plain\r\nEnd Module\r\n";
 
         var modules = ModuleKinds.ModulesOf(new RDCoreModule { RelativeUri = "Backup.vbs" }, source);
@@ -135,12 +134,22 @@ public sealed class ModuleKindsTests
         CollectionAssert.AreEqual(new[]
             {
                 new DeclaredModule("Backup", ModuleType.StdModule, IsBlock: false),
-                new DeclaredModule("Account", ModuleType.ClassModule, IsBlock: true) { IsPartial = true, Visibility = AccessModifier.Public },
+                new DeclaredModule("Account", ModuleType.ClassModule, IsBlock: true) { Visibility = AccessModifier.Public },
                 new DeclaredModule("Shape", ModuleType.ClassModule, IsBlock: true) { IsCreatable = true },
                 new DeclaredModule("Logger", ModuleType.StdModule, IsBlock: true) { Visibility = AccessModifier.Private },
                 new DeclaredModule("Plain", ModuleType.StdModule, IsBlock: true),
             },
             modules.ToArray());
+    }
+
+    [TestMethod]
+    public void ABlockWhoseHeaderWritesPartial_DeclaresNoModule()
+    {
+        const string source = "Partial Class Account\r\nEnd Class\r\nModule Logger\r\nEnd Module\r\n";
+
+        var modules = ModuleKinds.ModulesOf(new RDCoreModule { RelativeUri = "Backup.vbs" }, source);
+
+        CollectionAssert.AreEqual(new[] { "Backup", "Logger" }, modules.Select(module => module.Name).ToArray());
     }
 
     [TestMethod]

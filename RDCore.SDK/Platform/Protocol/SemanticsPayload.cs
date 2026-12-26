@@ -600,7 +600,7 @@ public record class DeclarationBindingDto(
 /// bounds (<see cref="ModuleSemanticModel.Expressions"/>). <see langword="null"/> when there are none, and when the host does not say.
 /// </param>
 /// <param name="Directives">
-/// The directives the module is under, as every part of it states them (<see cref="ModuleSemanticModel.Directives"/>); <see langword="null"/> when the host
+/// The directives the module is under (<see cref="ModuleSemanticModel.Directives"/>); <see langword="null"/> when the host
 /// does not say.
 /// </param>
 /// <param name="TrustedDeclaresKeptExternal">

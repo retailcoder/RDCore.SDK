@@ -15,8 +15,8 @@ namespace RDCore.SDK.Semantics;
 /// constant to be evaluated, only where each branch begins and ends; it is the structure that the evaluation of the constants (<c>PrecompilerLiveBranchEvaluator</c>)
 /// then chooses a branch of.
 /// <para>
-/// A branch is where its file and its range say, as a <see cref="SourceLocation"/>: a module written in several files repeats positions, and what is written
-/// at a position of one file is in no branch of another. A block is written in one file, with all its branches.
+/// A branch is where its file and its range say, as a <see cref="SourceLocation"/>: what is written at a position of one file is in no branch of
+/// another. A block is written in one file, with all its branches.
 /// </para>
 /// </remarks>
 public sealed class ConditionalCompilationBlocks

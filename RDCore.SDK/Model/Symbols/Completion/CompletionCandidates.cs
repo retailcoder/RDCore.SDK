@@ -572,14 +572,14 @@ public static class CompletionCandidates
     /// <param name="position">The position, in the module's source.</param>
     /// <returns>The URI of the symbol the lookup originates from.</returns>
     /// <remarks>
-    /// Every procedure of the module is looked at, whatever document it is written in. For a module written in several documents, whose procedures can be on
-    /// the same lines of different documents, use <see cref="OriginAt(ScopeTree, Uri, SourcePosition, Uri)"/>, with the document the position is in.
+    /// Every procedure of the module is looked at, whatever document it is written in. To look only at those of the position's document, use
+    /// <see cref="OriginAt(ScopeTree, Uri, SourcePosition, Uri)"/>.
     /// </remarks>
     public static Uri OriginAt(ScopeTree tree, Uri moduleUri, SourcePosition position) => OriginAt(tree, moduleUri, position, document: null);
 
     /// <summary>
-    /// Where a name written at <paramref name="position"/> of <paramref name="document"/> is looked up from, in a module that may be written in several
-    /// documents (<strong>RD-VBAL §5.1</strong>): the procedure of that document the position is in, or the module itself when it is in none.
+    /// Where a name written at <paramref name="position"/> of <paramref name="document"/> is looked up from: the procedure written in that document that
+    /// the position is in, or the module itself when it is in none.
     /// </summary>
     /// <param name="tree">The scope tree of the composed workspace.</param>
     /// <param name="moduleUri">The module's own URI.</param>
@@ -608,7 +608,7 @@ public static class CompletionCandidates
                 continue;
             }
 
-            // a procedure of another document of the module: its lines are that document's, not the position's.
+            // a procedure written in another document: its lines are that document's, not the position's.
             if (document is not null && declaration.DocumentUri is { } written && written.AbsoluteUri != document.AbsoluteUri)
             {
                 continue;

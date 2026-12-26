@@ -33,7 +33,7 @@ public sealed class HostProjectReloadParamsTests
             ["Blocks.bas"] =
             [
                 new DeclaredModule("Blocks", ModuleType.StdModule, IsBlock: false),
-                new DeclaredModule("Bar", ModuleType.ClassModule, IsBlock: true) { IsPartial = true, IsCreatable = true },
+                new DeclaredModule("Bar", ModuleType.ClassModule, IsBlock: true) { IsCreatable = true },
             ],
         };
         var onTheWire = JToken.FromObject(new HostProjectReloadParams { WorkspaceRoot = Root, KnownModules = known });

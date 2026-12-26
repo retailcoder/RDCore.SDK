@@ -9,8 +9,9 @@ using RDCore.SDK.Model.Types.Complex;
 namespace RDCore.Tests.Model.Symbols;
 
 /// <summary>
-/// Where a name written in a module of several documents is looked up from (<see cref="CompletionCandidates.OriginAt(ScopeTree, Uri, SourcePosition, Uri)"/>):
-/// the procedure of the position's own document, whatever another document of the module writes on the same lines.
+/// Where a name is looked up from among procedures written in different documents
+/// (<see cref="CompletionCandidates.OriginAt(ScopeTree, Uri, SourcePosition, Uri)"/>): the procedure of
+/// the position's own document, whatever another document writes on the same lines.
 /// </summary>
 [TestClass]
 public sealed class OriginInADocumentTests

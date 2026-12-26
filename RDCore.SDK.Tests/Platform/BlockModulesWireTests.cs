@@ -92,9 +92,9 @@ public sealed class BlockModulesWireTests
             new("Logger", ModuleType.ClassModule, logger, new SourceRange(2, 0, 4, 9),
                 new ModuleNode(new SyntaxNodeId(logger.AbsolutePath, [0]), new SourceLocation(File, new SourceRange(3, 0, 4, 0)), []))
             {
-                IsPartial = true, IsCreatable = true, Visibility = AccessModifier.Private,
-                VisibilityRange = new SourceRange(2, 0, 2, 7), PartialRange = new SourceRange(2, 8, 2, 15),
-                CreatableRange = new SourceRange(2, 16, 2, 25), KindRange = new SourceRange(2, 26, 2, 31),
+                IsCreatable = true, Visibility = AccessModifier.Private,
+                VisibilityRange = new SourceRange(2, 0, 2, 7),
+                CreatableRange = new SourceRange(2, 8, 2, 17), KindRange = new SourceRange(2, 18, 2, 23),
             },
             new("Plain", ModuleType.StdModule, plain, new SourceRange(5, 0, 6, 10),
                 new ModuleNode(new SyntaxNodeId(plain.AbsolutePath, [0]), new SourceLocation(File, new SourceRange(6, 0, 6, 0)), []))
@@ -102,19 +102,38 @@ public sealed class BlockModulesWireTests
                 KindRange = new SourceRange(5, 0, 5, 6),
             },
         ];
-        var header = new BlockBoundaryTriviaNode(new SyntaxNodeId(logger.AbsolutePath, [1]), new SourceLocation(File, new SourceRange(2, 0, 2, 38)),
-            FileBlockKind.Class, false, "Private Partial Creatable Class Logger");
+        var header = new BlockBoundaryTriviaNode(new SyntaxNodeId(logger.AbsolutePath, [1]), new SourceLocation(File, new SourceRange(2, 0, 2, 30)),
+            FileBlockKind.Class, false, "Private Creatable Class Logger");
         var own = new ModuleNode(new SyntaxNodeId(File.AbsolutePath, [0]), new SourceLocation(File, new SourceRange(0, 0, 7, 0)), []);
 
         var read = PlatformJson.Deserialize<ModuleParseResult>(
             PlatformJson.Serialize(ModuleParseResult.Success(own) with { BlockModules = [.. blocks], Trivia = [header] }));
 
-        CollectionAssert.AreEqual(new (bool, bool, AccessModifier?)[] { (true, true, AccessModifier.Private), (false, false, null) },
-            read.BlockModules.Select(block => (block.IsPartial, block.IsCreatable, block.Visibility)).ToArray());
-        CollectionAssert.AreEqual(blocks.Select(block => (block.VisibilityRange, block.PartialRange, block.CreatableRange, block.KindRange)).ToArray(),
-            read.BlockModules.Select(block => (block.VisibilityRange, block.PartialRange, block.CreatableRange, block.KindRange)).ToArray(),
+        CollectionAssert.AreEqual(new (bool, AccessModifier?)[] { (true, AccessModifier.Private), (false, null) },
+            read.BlockModules.Select(block => (block.IsCreatable, block.Visibility)).ToArray());
+        CollectionAssert.AreEqual(blocks.Select(block => (block.VisibilityRange, block.CreatableRange, block.KindRange)).ToArray(),
+            read.BlockModules.Select(block => (block.VisibilityRange, block.CreatableRange, block.KindRange)).ToArray(),
             "where each header writes its words, and nowhere for a word it does not write");
-        Assert.AreEqual("Private Partial Creatable Class Logger", read.Trivia.Cast<BlockBoundaryTriviaNode>().Single().Source);
+        Assert.AreEqual("Private Creatable Class Logger", read.Trivia.Cast<BlockBoundaryTriviaNode>().Single().Source);
+    }
+
+    [TestMethod]
+    public void ABlockOfAnOlderMessage_WithIsPartialAndPartialRange_IsReadWithoutThem()
+    {
+        var logger = RDCoreDocument.BlockUri(File, "Logger");
+        var block = new BlockModule("Logger", ModuleType.ClassModule, logger, new SourceRange(2, 0, 4, 9),
+            new ModuleNode(new SyntaxNodeId(logger.AbsolutePath, [0]), new SourceLocation(File, new SourceRange(3, 0, 4, 0)), []))
+        {
+            KindRange = new SourceRange(2, 0, 2, 5),
+        };
+        var own = new ModuleNode(new SyntaxNodeId(File.AbsolutePath, [0]), new SourceLocation(File, new SourceRange(0, 0, 7, 0)), []);
+        var written = PlatformJson.Serialize(ModuleParseResult.Success(own) with { BlockModules = [block] });
+        var older = written.Replace("\"KindRange\":", "\"isPartial\":true,\"partialRange\":null,\"KindRange\":");
+        Assert.AreNotEqual(written, older, "the block of the older message has the two members");
+
+        var read = PlatformJson.Deserialize<ModuleParseResult>(older).BlockModules.Single();
+
+        Assert.AreEqual(("Logger", block.KindRange), (read.Name, read.KindRange));
     }
 
     [TestMethod]
