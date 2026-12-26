@@ -55,9 +55,7 @@ public enum ValueExpressionSemanticFlags
 
     /// <summary>
     /// It is an argument of a call that may take it by reference: what the procedure does with it, reads it or writes to it, is not what the expression says.
-    /// An argument that is passed by value, and an index of an array, is not. A buffer a <c>Declare</c> writes in is, though it is passed by value: a
-    /// <c>String</c> variable, or anything of a fixed-length <c>String</c>, given to its <c>ByVal String</c> or written <c>ByVal</c> for its <c>As Any</c>
-    /// (<strong>RD-VBAL §5.2.3.5</strong>).
+    /// An argument that is passed by value, and an index of an array, is not.
     /// </summary>
     PassedAsArgument = 1 << 9,
 
