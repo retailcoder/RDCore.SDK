@@ -4,6 +4,7 @@ using RDCore.SDK.Client;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
+using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Errors.Abstract;
 using RDCore.SDK.Model.Source;
@@ -460,12 +461,18 @@ public record class RuntimeFactsDto(
 /// The members it accesses on objects whose declared type does not say they have them, with their uses and candidates
 /// (<see cref="ProcedureSemanticModel.DeferredMembers"/>); <see langword="null"/> when there are none.
 /// </param>
+/// <param name="LeavesErrorsUnhandled">
+/// Whether it has a statement that can raise an error and no <c>On Error</c> statement that handles one
+/// (<see cref="ProcedureSemanticModel.LeavesErrorsUnhandled"/>). A statement the language core does not know to be unable to raise an error counts as one
+/// that can. <see langword="false"/> is also the default, for a model that does not state it.
+/// </param>
 public record class ProcedureSemanticsDto(
     Uri Procedure, bool IsFullyAnalyzed, ImmutableArray<CompileErrorDto> CompileErrors, ImmutableArray<ExpressionFactDto> Expressions, ReturnValueFact? ReturnValue = null,
     RuntimeFactsDto? Runtime = null, ImmutableArray<EmptiedControlReadFact>? EmptiedControlReads = null, ImmutableArray<ArgumentFact>? Arguments = null,
     ImmutableArray<InitialValueReadFact>? InitialValueReads = null, ImmutableArray<UnreadAssignmentFact>? UnreadAssignments = null,
     ImmutableArray<JumpIntoLoopFact>? JumpsIntoLoops = null, ImmutableArray<VariantReadFact>? VariantReads = null,
-    ImmutableArray<DeferredSymbolFact>? DeferredSymbols = null, ImmutableArray<DeferredMemberFact>? DeferredMembers = null);
+    ImmutableArray<DeferredSymbolFact>? DeferredSymbols = null, ImmutableArray<DeferredMemberFact>? DeferredMembers = null,
+    bool LeavesErrorsUnhandled = false);
 
 /// <summary>
 /// A <see cref="DeclarationFact"/>, as it travels.
@@ -645,7 +652,8 @@ public record class ModuleSemanticsDto(
             procedure.JumpsIntoLoops.IsDefaultOrEmpty ? null : procedure.JumpsIntoLoops,
             procedure.VariantReads.IsDefaultOrEmpty ? null : procedure.VariantReads,
             procedure.DeferredSymbols.IsDefaultOrEmpty ? null : procedure.DeferredSymbols,
-            procedure.DeferredMembers.IsDefaultOrEmpty ? null : procedure.DeferredMembers))],
+            procedure.DeferredMembers.IsDefaultOrEmpty ? null : procedure.DeferredMembers,
+            procedure.LeavesErrorsUnhandled))],
         [.. model.Declarations.Select(declaration => new DeclarationFactDto(
             declaration.Symbol.Uri, declaration.Name, declaration.Kind, declaration.Access, declaration.IsImplicit, declaration.Location, declaration.References, declaration.Role,
             declaration.DeclaredBy, declaration.Hides, declaration.ReferencedFrom, declaration.TypeKind, declaration.IsArray,
@@ -669,6 +677,23 @@ public record class ModuleSemanticsDto(
         model.Directives,
         model.TrustedDeclaresKeptExternal.IsDefaultOrEmpty ? null : model.TrustedDeclaresKeptExternal,
         model.Is64Bit);
+
+    /// <summary>
+    /// Finds the host's fact of a procedure's parameter by the parameter's name: the fact in <see cref="Declarations"/> of kind
+    /// <see cref="DeclarationKind.Parameter"/> that has this name and is declared within the procedure's range.
+    /// </summary>
+    /// <param name="procedure">A procedure of this module, as its source declares it.</param>
+    /// <param name="name">
+    /// The name of the parameter, without a type-declaration character. Case is ignored (<strong>MS-VBAL §3.3.5</strong>).
+    /// </param>
+    /// <returns>
+    /// The fact of the parameter; <see langword="null"/> when <see cref="Declarations"/> has none. The implicit <c>Me</c> of a class member has no fact,
+    /// because the source does not declare it.
+    /// </returns>
+    public DeclarationFactDto? ParameterOf(MemberDeclarationNode procedure, string name)
+        => Declarations.FirstOrDefault(declaration => declaration.Kind is DeclarationKind.Parameter
+            && string.Equals(declaration.Name, name, StringComparison.OrdinalIgnoreCase)
+            && procedure.SourceLocation.Range.Contains(declaration.Location.Range.Start));
 
     private static CompileErrorDto ErrorOf(VBCompileErrorInfo error) => CompileErrorDto.From(error);
 }
