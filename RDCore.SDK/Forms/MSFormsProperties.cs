@@ -21,7 +21,7 @@ namespace RDCore.SDK.Forms;
 /// <item><term><see cref="bool"/></term><description>Flags, among them the <c>VariousPropertyBits</c> of a control
 /// ([MS-OFORMS] 2.5.96.1): <c>Enabled</c>, <c>Locked</c>, <c>WordWrap</c>, <c>AutoSize</c>, <c>MultiLine</c>; and the
 /// <c>TripleState</c> of a <c>CheckBox</c>, an <c>OptionButton</c> and a <c>ToggleButton</c>, which Microsoft Forms stores
-/// as their <c>MultiSelect</c> ([MS-OFORMS] 2.5.52), not given for them.</description></item>
+/// in place of their <c>MultiSelect</c> ([MS-OFORMS] 2.5.52): no <c>MultiSelect</c> is given for them.</description></item>
 /// <item><term><see cref="string"/></term><description><c>Caption</c>, <c>Value</c>, <c>GroupName</c>.</description></item>
 /// <item><term><see cref="double"/></term><description>Sizes and lengths, in points (HIMETRIC × 72 / 2540):
 /// <c>Width</c>, <c>Height</c>, <c>ListWidth</c>; a form's <c>InsideWidth</c> and <c>InsideHeight</c>.</description></item>
