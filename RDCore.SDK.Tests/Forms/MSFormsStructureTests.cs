@@ -383,6 +383,46 @@ public sealed class MSFormsStructureTests
         Assert.AreEqual(100, form.Get<int>("Zoom"));
     }
 
+    // the bytes follow [MS-OFORMS] 2.2.10.2 and 2.5.73.1; no fixture written by Microsoft Forms stores fScrollBarsKeepLeft
+    [TestMethod]
+    [DataRow(0x1E, 2, 3, 1, DisplayName = "vertical, both kept, on the left")]
+    [DataRow(0x0F, 3, 3, 0, DisplayName = "every other flag, on the right")]
+    [DataRow(0x10, 0, 0, 1, DisplayName = "on the left alone")]
+    [DataRow(0xEE, 2, 3, 0, DisplayName = "the unused bits set, on the right")]
+    public void ScrollBarFlags_OfAFormAndAFrame_GiveTheVerticalScrollBarSide(int flags, int scrollBars, int kept, int side)
+    {
+        // MousePointer (8), ScrollBars (9), Cycle (16), Zoom (22)
+        var f = MSFormsBytes.FormStream(
+            1u << 8 | 1u << 9 | 1u << 16 | 1u << 22,
+            data => data.U8(99).U8(flags).U8(2).Align(4).U32(150),
+            null,
+            MSFormsBytes.Site("Frame1", 1, 14, null));
+        var frame = MSFormsBytes.FormStream(1u << 9, data => data.U8(flags), null);
+
+        var form = MSFormsReader.Read(Write(Stream("f", f), Storage("i01", Stream("f", frame)))).Form;
+
+        foreach (var control in new[] { form, form.Children.Single() })
+        {
+            Assert.IsTrue(control.Properties.IsStored("VerticalScrollBarSide"), control.Kind.ToString());
+            Assert.AreEqual(side, control.Properties.Get<int>("VerticalScrollBarSide"), control.Kind.ToString());
+            Assert.AreEqual(scrollBars, control.Properties.Get<int>("ScrollBars"), control.Kind.ToString());
+            Assert.AreEqual(kept, control.Properties.Get<int>("KeepScrollBarsVisible"), control.Kind.ToString());
+        }
+
+        Assert.AreEqual(99, form.Properties.Get<int>("MousePointer"));
+        Assert.AreEqual(2, form.Properties.Get<int>("Cycle"), "the value after the flags");
+        Assert.AreEqual(150, form.Properties.Get<int>("Zoom"));
+    }
+
+    [TestMethod]
+    public void VerticalScrollBarSide_WithNoScrollBarFlagsStored_IsTheRight()
+    {
+        var form = MSFormsReader.Read(Write(Stream("f", MSFormsBytes.FormStream()))).Form.Properties;
+
+        Assert.IsFalse(form.IsStored("VerticalScrollBarSide"));
+        Assert.AreEqual(0, form.Get<int>("VerticalScrollBarSide"));
+    }
+
     [TestMethod]
     public void Form_StdFontAndPicture_AreReadFromItsStreamData()
     {

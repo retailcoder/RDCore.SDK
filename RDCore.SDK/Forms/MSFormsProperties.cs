@@ -13,7 +13,9 @@ namespace RDCore.SDK.Forms;
 /// <listheader><term>Type</term><description>Properties</description></listheader>
 /// <item><term><see cref="int"/></term><description>Enumerations and integers, with the Microsoft Forms object
 /// model's values (<c>SpecialEffect</c>, <c>MousePointer</c>, <c>PicturePosition</c>, <c>TextAlign</c>, <c>Style</c>,
-/// <c>Max</c>, <c>Zoom</c>), and <c>BackStyle</c>.</description></item>
+/// <c>Max</c>, <c>Zoom</c>), and <c>BackStyle</c>. The <c>ScrollBars</c>, <c>KeepScrollBarsVisible</c> and
+/// <c>VerticalScrollBarSide</c> (0 right, 1 left) of a form, a <c>Frame</c> or a page are the fields of its
+/// <c>FormScrollBarFlags</c> ([MS-OFORMS] 2.5.73.1).</description></item>
 /// <item><term><see cref="uint"/></term><description>Colors, as <c>OLE_COLOR</c> values ([MS-OFORMS] 2.4.9):
 /// <c>BackColor</c>, <c>ForeColor</c>, <c>BorderColor</c>.</description></item>
 /// <item><term><see cref="bool"/></term><description>Flags, among them the <c>VariousPropertyBits</c> of a control
