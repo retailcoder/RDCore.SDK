@@ -225,8 +225,9 @@ public sealed class ConditionalCompilationBlocks
     }
 
     /// <summary>
-    /// Where the dead branches of these blocks are written (<strong>MS-VBAL §3.4</strong>: the lines of a dead branch are not part of the module), for what
-    /// takes locations rather than a test, such as <c>ModuleParseResult.WithExcludedDirectives</c> and <c>ModuleParseResult.WithLiveHeaders</c>.
+    /// Where the dead branches of these blocks are written (<strong>MS-VBAL §3.4</strong>: the lines of a dead branch are not part of the module), for members
+    /// that take locations rather than a test, such as <see cref="Model.AST.ModuleParseResult.WithExcludedDirectives"/> and
+    /// <see cref="Model.AST.ModuleParseResult.WithLiveHeaders"/>.
     /// </summary>
     /// <param name="dead">The dead branches, as <see cref="DeadOrdinals"/> gives them for a parse whose blocks have the shape of these
     /// (<see cref="HasShapeOf"/>).</param>
