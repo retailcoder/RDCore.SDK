@@ -401,7 +401,7 @@ public sealed class FormDesignerTests
             Tree(form.Controls));
     }
 
-    // names with accents, of the form, a container, a control in it, a control's library and a control's own property; the .frx is cited after them
+    // names with accents, of the form, a container, a control in it, a control's library and a control's own property, and one with a symbol
     private const string AccentedModule =
         "VERSION 5.00\r\n" +
         "Begin VB.Form Étang \r\n" +
@@ -414,7 +414,7 @@ public sealed class FormDesignerTests
         "      Légende         =   \"cmdÉtat\"\r\n" +
         "      Icône           =   \"Étang.frx\":0000\r\n" +
         "   End\r\n" +
-        "   Begin VB.Label Label1 \r\n" +
+        "   Begin VB.Label lblN° \r\n" +
         "   End\r\n" +
         "End\r\n" +
         "Attribute VB_Name = \"Étang\"\r\n";
@@ -430,7 +430,7 @@ public sealed class FormDesignerTests
             "fraDonnées : VB.Frame []\n" +
             "  cmdÉtat : VB.CommandButton [1]\n" +
             "côté1 : Étude.Côté []\n" +
-            "Label1 : VB.Label []\n",
+            "lblN° : VB.Label []\n",
             Tree(form.Controls));
         Assert.AreEqual(AccentedModule[..AccentedModule.IndexOf("Attribute", StringComparison.Ordinal)], form.DesignerText);
         Assert.AreEqual(new FormDesignerReference("Étang.frx", 0), FormDesigner.CompanionOf(AccentedModule));
