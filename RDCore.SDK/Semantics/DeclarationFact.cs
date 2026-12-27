@@ -156,7 +156,8 @@ public enum DeclaredTypeKind
 /// <param name="PassedAsArguments">
 /// How many expressions pass it by reference to a call that may assign it: a procedure that assigns the parameter, or passes it on by reference to one that
 /// does, or a procedure the host does not follow, such as one of a library or one called through an object
-/// (<see cref="Flags.ValueExpressionSemanticFlags.PassedAsArgument"/>).
+/// (<see cref="Flags.ValueExpressionSemanticFlags.PassedAsArgument"/>). A fixed-length <c>String</c> that a <c>Declare</c> may write in, though it is given it
+/// by value, is counted here too (<strong>RD-VBAL §5.2.3.5</strong>), and does not have that flag.
 /// </param>
 public readonly record struct DeclarationReferences(int Reads, int Writes, int PassedAsArguments)
 {
@@ -349,6 +350,18 @@ public sealed record class DeclarationFact(
     /// the host does not say.
     /// </summary>
     public string? DeclaredType { get; init; }
+
+    /// <summary>
+    /// The name of the library, or of the referenced project, that declares the class it is declared as, or for an array the class of its elements
+    /// (<see cref="DeclaredTypeKinds.LibraryOf"/>); for a function or a property, the class of what it returns. <see langword="null"/> for a class of the
+    /// project itself, for a type that is not a class, for one that did not resolve, and when the host does not say.
+    /// </summary>
+    /// <remarks>
+    /// A parameter, a <c>Function</c> or a <c>Property Get</c> whose class is of the project itself states it in <see cref="DeclaredClasses"/>. One whose
+    /// <see cref="TypeKind"/> is <see cref="DeclaredTypeKind.Class"/> with neither has a class whose owner is not known, as from a host older than this
+    /// member.
+    /// </remarks>
+    public string? TypeLibrary { get; init; }
 
     /// <summary>
     /// Whether the type it is declared as, or for an array its elements' type, is <c>LongPtr</c> (<see cref="DeclaredTypeKinds.IsLongPtr"/>):
