@@ -286,6 +286,62 @@ public sealed class RDCorePlatformJsonWireTests
         ]));
         yield return Same(new FakesTableDelta(true, [new FakeRow("VBA.DateTime.Now", [new FakeArgumentMatcher(0, FakeMatch.Any)], FakeInvocation.Every, new FakeAction(FakeActionKind.PassThrough))], ["VBA.Interaction.MsgBox"]));
         yield return Same(new FakeInvocationRecord("VBA.Interaction.MsgBox", 2, [new RunValue("String", "Save?"), new RunValue("Empty", null)], "Module1", "Main", 3, 4, true));
+
+        // the platform reads and writes the messages of a form designer, and says in its answer to initialize that it answers them, as JSON: WithJsonRequest.
+        static (object, object) AsJson(object message) => (message, OmniSharpJson.ToToken(JsonSerializer.SerializeToElement(message, message.GetType(), RDCorePlatformJson.Options)));
+
+        var form = new Uri("file:///c:/workspace/Form1.xaml");
+        var tabs = new DesignerControlName { Name = "Tabs", Index = 2 };
+        yield return AsJson(new DesignerServerCapability { Version = DesignerServerCapability.Edits });
+        yield return AsJson(new DesignerShowParams { Uri = form, Text = "<Form/>", Scale = 1.5, Pages = [new DesignerPage { Control = tabs, Page = 1 }] });
+        yield return AsJson(new DesignerShowResult
+        {
+            Picture = new DesignerPicture { Width = 30, Height = 15, Scale = 1.5, Png = [1, 2, 3] },
+            Controls =
+            [
+                new DesignerControl
+                {
+                    Control = tabs, ClassName = "MultiPage", Parent = new DesignerControlName { Name = "Box" }, Page = 3,
+                    Bounds = new DesignerBounds { Left = 1, Top = 2, Width = 3, Height = 4.5 }, Inside = new DesignerPoint { Left = 5, Top = 6.5 }, Range = Range,
+                    IsShown = true, IsContainer = true, CanMove = true, CanResize = true, Pages = ["A", "B"], SelectedPage = 1, StandIn = "why",
+                },
+            ],
+            Errors = [new DesignerError { Range = Range, Message = "wrong" }],
+            Problem = "m",
+        });
+        yield return AsJson(new DesignerPropertiesParams { Uri = form, Text = "<Form/>", Controls = [tabs] });
+        yield return AsJson(new DesignerPropertiesResult
+        {
+            Properties =
+            [
+                new DesignerProperty
+                {
+                    Name = "Align", Category = "Layout", Description = "Where.", Value = "1", Display = "Top", IsDefault = true, Editor = DesignerEditor.YesNo,
+                    Choices = [new DesignerChoice { Value = "1", Label = "1 - Top" }], IsReadOnly = true,
+                },
+            ],
+            Problem = "m",
+        });
+        yield return AsJson(new DesignerToolboxResult { Classes = [new DesignerClass { ClassName = "Label", Label = "A label", Group = "Common", Width = 80, Height = 20.5 }] });
+        yield return AsJson(new DesignerEditParams
+        {
+            Uri = form, Text = "<Form/>",
+            Action = new DesignerAction
+            {
+                Kind = DesignerActionKind.Set, Moves = [new DesignerMove { Control = tabs, Left = 1, Top = 2, Width = 3, Height = 4.5 }], ClassName = "Label",
+                Container = tabs, Page = 1, Left = 1, Top = 2, Width = 3, Height = 4.5, Controls = [tabs], Property = "Caption", Value = "x",
+            },
+        });
+        yield return AsJson(new DesignerEditResult { Edits = [new RefactorTextEdit { Range = Range, NewText = "x" }], Select = [tabs], Problem = "m" });
+        yield return AsJson(new DesignerHandlerParams { Uri = form, Text = "<Form/>", Control = tabs, Event = "Click" });
+        yield return AsJson(new DesignerHandlerResult
+        {
+            Uri = Module, Position = new SourcePosition(3, 4), Problem = "m",
+            Edit = new DesignerWorkspaceEdit
+            {
+                Changes = new Dictionary<string, IReadOnlyList<RefactorTextEdit>> { ["file:///c:/workspace/Module1.bas"] = [new RefactorTextEdit { Range = Range, NewText = "x" }] },
+            },
+        });
     }
 
     /// <summary>
@@ -361,6 +417,16 @@ public sealed class RDCorePlatformJsonWireTests
         ("FakesTable", """{"rows":[{"target":"VBA.Interaction.MsgBox","arguments":[{"index":0,"match":2,"value":{"typeName":"String","value":"Save*"},"upper":null},{"index":1,"match":3,"value":{"typeName":"Long","value":"0"},"upper":{"typeName":"Long","value":"4"}}],"when":{"kind":1,"n":2},"action":{"kind":0,"value":{"typeName":"Long","value":"6"},"errorNumber":0,"errorDescription":null,"assignments":[{"index":3,"value":{"typeName":"Date","value":"2026-11-15T00:00:00"}}]}},{"target":"VBA.Interaction.Shell","arguments":[],"when":{"kind":0,"n":0},"action":{"kind":1,"value":null,"errorNumber":53,"errorDescription":"File not found","assignments":[]}}]}"""),
         ("FakesTableDelta", """{"reset":true,"add":[{"target":"VBA.DateTime.Now","arguments":[{"index":0,"match":0,"value":null,"upper":null}],"when":{"kind":0,"n":0},"action":{"kind":2,"value":null,"errorNumber":0,"errorDescription":null,"assignments":[]}}],"remove":["VBA.Interaction.MsgBox"]}"""),
         ("FakeInvocationRecord", """{"target":"VBA.Interaction.MsgBox","ordinal":2,"arguments":[{"typeName":"String","value":"Save?"},{"typeName":"Empty","value":null}],"module":"Module1","procedure":"Main","line":3,"character":4,"answered":true}"""),
+        ("DesignerServerCapability", """{"version":2}"""),
+        ("DesignerShowParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"<Form/>","scale":1.5,"pages":[{"control":{"name":"Tabs","index":2},"page":1}]}"""),
+        ("DesignerShowResult", """{"picture":{"width":30,"height":15,"scale":1.5,"png":"AQID"},"controls":[{"control":{"name":"Tabs","index":2},"className":"MultiPage","parent":{"name":"Box","index":null},"page":3,"bounds":{"left":1,"top":2,"width":3,"height":4.5},"inside":{"left":5,"top":6.5},"range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false},"isShown":true,"isContainer":true,"canMove":true,"canResize":true,"pages":["A","B"],"selectedPage":1,"standIn":"why"}],"errors":[{"range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false},"message":"wrong"}],"problem":"m"}"""),
+        ("DesignerPropertiesParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"<Form/>","controls":[{"name":"Tabs","index":2}]}"""),
+        ("DesignerPropertiesResult", """{"properties":[{"name":"Align","category":"Layout","description":"Where.","value":"1","display":"Top","isDefault":true,"editor":"yesNo","choices":[{"value":"1","label":"1 - Top"}],"isReadOnly":true}],"problem":"m"}"""),
+        ("DesignerToolboxResult", """{"classes":[{"className":"Label","label":"A label","group":"Common","width":80,"height":20.5}]}"""),
+        ("DesignerEditParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"<Form/>","action":{"kind":"set","moves":[{"control":{"name":"Tabs","index":2},"left":1,"top":2,"width":3,"height":4.5}],"className":"Label","container":{"name":"Tabs","index":2},"page":1,"left":1,"top":2,"width":3,"height":4.5,"controls":[{"name":"Tabs","index":2}],"property":"Caption","value":"x"}}"""),
+        ("DesignerEditResult", """{"edits":[{"range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false},"newText":"x"}],"select":[{"name":"Tabs","index":2}],"problem":"m"}"""),
+        ("DesignerHandlerParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"<Form/>","control":{"name":"Tabs","index":2},"event":"Click"}"""),
+        ("DesignerHandlerResult", """{"uri":"file:///c:/workspace/Module1.bas","position":{"line":3,"character":4},"edit":{"changes":{"file:///c:/workspace/Module1.bas":[{"range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false},"newText":"x"}]}},"problem":"m"}"""),
     ];
 
     private static IEnumerable<OmniSharpSerializer> PlatformSerializers() => [new LspSerializer(), new PullDiagnosticsLspSerializer()];
@@ -474,6 +540,12 @@ public sealed class RDCorePlatformJsonWireTests
         ("SemanticsDescribe", "rdcore/semantics/describe"),
         ("SemanticsOutline", "rdcore/semantics/outline"),
         ("KeyEdits", "rdcore/textDocument/keyEdits"),
+        ("DesignerCapability", "designer"),
+        ("DesignerShow", "rdcore/designer/show"),
+        ("DesignerProperties", "rdcore/designer/properties"),
+        ("DesignerToolbox", "rdcore/designer/toolbox"),
+        ("DesignerEdit", "rdcore/designer/edit"),
+        ("DesignerHandler", "rdcore/designer/handler"),
     ];
 
     [TestMethod]
