@@ -72,6 +72,15 @@ public static class RefactoringTitles
         => Say("CodeLens_Implements", culture, interfaceName, memberName);
 
     /// <summary>
+    /// The title of the code lens of a procedure that handles an event (MS-VBAL §5.3.1.8): <c>handles CommandButton.Click</c>.
+    /// </summary>
+    /// <param name="className">The name of the class that declares the event: <c>CommandButton</c>, not the name of the variable or of the control.</param>
+    /// <param name="eventName">The name of the event the procedure handles: <c>Click</c>.</param>
+    /// <param name="culture">The language of the reader; the current UI culture by default.</param>
+    public static string Handles(string className, string eventName, CultureInfo? culture = null)
+        => Say("CodeLens_Handles", culture, className, eventName);
+
+    /// <summary>
     /// The label of a rename's edits of the strings a library calls the symbol by (<c>RenameEdit.IsInString</c>): <c>Called by its name in a string</c>.
     /// A client that takes change annotations shows it with the edits it asks its user to confirm (<strong>LSP 3.17</strong> <c>ChangeAnnotation.label</c>).
     /// </summary>

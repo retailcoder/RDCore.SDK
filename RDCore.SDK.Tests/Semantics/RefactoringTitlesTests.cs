@@ -99,4 +99,10 @@ public sealed class RefactoringTitlesTests
     [DataRow("fr", "implémente IShape.Area")]
     public void TheLensOfAnImplementation_NamesTheInterfaceAndTheMemberItImplements(string language, string expected)
         => Assert.AreEqual(expected, RefactoringTitles.Implements("IShape", "Area", CultureInfo.GetCultureInfo(language)));
+
+    [TestMethod]
+    [DataRow("en", "handles CommandButton.Click")]
+    [DataRow("fr", "gère CommandButton.Click")]
+    public void TheLensOfAHandler_NamesTheClassAndTheEventItHandles(string language, string expected)
+        => Assert.AreEqual(expected, RefactoringTitles.Handles("CommandButton", "Click", CultureInfo.GetCultureInfo(language)));
 }

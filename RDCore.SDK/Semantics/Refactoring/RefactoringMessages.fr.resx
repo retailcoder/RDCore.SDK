@@ -167,6 +167,10 @@
   <data name="CodeLens_Implements" xml:space="preserve">
     <value>implémente {0}.{1}</value>
   </data>
+  <!-- The title of the code lens of a procedure that handles an event (RefactoringTitles.Handles): {0} is the class of the event, {1} the event. -->
+  <data name="CodeLens_Handles" xml:space="preserve">
+    <value>gère {0}.{1}</value>
+  </data>
   <!-- What a hover says declares a symbol (SymbolTexts.MemberOf): {0} is its module, procedure, Enum or Type. -->
   <data name="Hover_MemberOf" xml:space="preserve">
     <value>Membre de {0}</value>
