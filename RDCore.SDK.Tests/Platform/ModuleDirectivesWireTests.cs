@@ -5,8 +5,7 @@ using RDCore.SDK.Semantics;
 namespace RDCore.Tests.Platform;
 
 /// <summary>
-/// The directives a module is under travel with the module's model, from the environment host to an analyzer: its options as every part of it states
-/// them.
+/// The directives a module is under travel with the module's model, from the environment host to an analyzer: its options as it states them.
 /// </summary>
 [TestClass]
 public sealed class ModuleDirectivesWireTests

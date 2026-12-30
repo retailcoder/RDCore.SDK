@@ -192,8 +192,9 @@ public static partial class FormDesigner
     /// </returns>
     /// <remarks>
     /// A companion is in its module's folder, so a cited name is refused, as if the module named none, when it is rooted (<c>C:\x.frx</c>, <c>\x.frx</c>,
-    /// <c>/x.frx</c>), has a drive or stream colon, contains a NUL, or has a <c>..</c> segment. A module's text is not trusted: a program that reads or
-    /// deletes the companion at the returned path must not be led to a file elsewhere. <see cref="ReadCompanion"/> applies the same rule.
+    /// <c>/x.frx</c>), has a drive or stream colon, contains a NUL, has a <c>..</c> segment or one of periods and spaces alone, or names a device
+    /// (<c>NUL.frx</c>). A module's text is not trusted: a program that reads or deletes the companion at the returned path must not be
+    /// led to a file elsewhere. <see cref="ReadCompanion"/> applies the same rule.
     /// </remarks>
     public static string? CompanionPathOf(string modulePath, string? source)
     {

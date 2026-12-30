@@ -45,7 +45,7 @@ public sealed class ConditionalCompilationBlocksTests
 
     private static ConditionalCompilationBlocks Of(params SyntaxNode[] blocks) => ConditionalCompilationBlocks.Of([new PrecompilerTriviaNode(Id(), At(0, 99), [.. blocks], string.Empty)]);
 
-    // the trivia of each file of a module written in two, each with the same block at the same lines: #If, the line after it, #Else, the line after that.
+    // the trivia of two files, each with the same block at the same lines: #If, the line after it, #Else, the line after that.
     private static ConditionalCompilationBlocks TwoFilesOfOneBlockEach() => ConditionalCompilationBlocks.Of([
         new PrecompilerTriviaNode(Id(), At(0, 99), [Block(1, Body(Module, 2, 2), [], Body(Module, 4, 4))], string.Empty),
         new PrecompilerTriviaNode(Id(), At(0, 99, OtherPart), [Block(1, Body(OtherPart, 2, 2), [], Body(OtherPart, 4, 4), file: OtherPart)], string.Empty),
@@ -132,7 +132,7 @@ public sealed class ConditionalCompilationBlocksTests
     public void AnOrdinalOfNoBlock_IsOutOfRange()
         => Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => Of(Block(1, Body(2, 2), [])).HasElse(1, All));
 
-    // a module written in two files repeats positions: each position is in the branches of its own file's blocks, and in none of the other's.
+    // two files repeat positions: each position is in the branches of its own file's blocks, and in none of the other's.
     [TestMethod]
     public void ThePositionsOfTwoFiles_AreInTheBranchesOfTheirOwnFile()
     {
@@ -197,7 +197,7 @@ public sealed class ConditionalCompilationBlocksTests
         Assert.IsFalse(isDead(Line(2)), "the outer #If branch, before the nested block");
     }
 
-    // a module written in two files repeats ranges: a dead branch of one file says nothing of the same lines of the other.
+    // two files repeat ranges: a dead branch of one file says nothing of the same lines of the other.
     [TestMethod]
     public void ADeadBranchOfOneFile_IsNoBranchOfTheOther()
     {
