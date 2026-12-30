@@ -158,6 +158,44 @@ public static class RefactoringTitles
     public static string RenameLateBoundLeave(CultureInfo? culture = null) => Say("Rename_LateBound_Leave", culture);
 
     /// <summary>
+    /// The label of the edits of a rename that would make a procedure an event's handler by its name (<strong>MS-VBAL §5.3.1.8</strong>), which a client that
+    /// takes change annotations shows with the edits it asks its user to confirm (<strong>LSP 3.17</strong> <c>ChangeAnnotation.label</c>):
+    /// <c>Makes an event handler</c>.
+    /// </summary>
+    /// <param name="culture">The language of the reader; the current UI culture by default.</param>
+    public static string RenameMakesHandlerLabel(CultureInfo? culture = null) => Say("Rename_MakesHandler_Label", culture);
+
+    /// <summary>
+    /// What the edits of <see cref="RenameMakesHandlerLabel"/> are, less prominently than the label (<strong>LSP 3.17</strong>
+    /// <c>ChangeAnnotation.description</c>): why the user is asked.
+    /// </summary>
+    /// <param name="culture">The language of the reader; the current UI culture by default.</param>
+    public static string RenameMakesHandlerDescription(CultureInfo? culture = null) => Say("Rename_MakesHandler_Description", culture);
+
+    /// <summary>
+    /// What the user of a client that does not take change annotations is asked, before a rename that would make a procedure an event's handler by its name is
+    /// sent to it: <c>After the rename, 'Title_Click' at Form1 4:12 becomes an event handler. Rename anyway?</c>
+    /// </summary>
+    /// <param name="procedure">The name of the first procedure that would become a handler.</param>
+    /// <param name="count">How many procedures would become handlers.</param>
+    /// <param name="where">Where the first of them is, as the client names a position.</param>
+    /// <param name="culture">The language of the reader; the current UI culture by default.</param>
+    public static string RenameMakesHandlerQuestion(string procedure, int count, string where, CultureInfo? culture = null)
+        => Say(count == 1 ? "Rename_MakesHandler_Question_One" : "Rename_MakesHandler_Question_Many", culture, procedure, count, where);
+
+    /// <summary>
+    /// The answer to <see cref="RenameMakesHandlerQuestion"/> that renames.
+    /// </summary>
+    /// <param name="culture">The language of the reader; the current UI culture by default.</param>
+    public static string RenameMakesHandlerRename(CultureInfo? culture = null) => Say("Rename_MakesHandler_Rename", culture);
+
+    /// <summary>
+    /// The answer to <see cref="RenameMakesHandlerQuestion"/> that changes nothing.
+    /// </summary>
+    /// <param name="culture">The language of the reader; the current UI culture by default.</param>
+    public static string RenameMakesHandlerCancel(CultureInfo? culture = null) => Say("Rename_MakesHandler_Cancel", culture);
+
+    /// <summary>
     /// Why a rename is refused, as the user is told: <c>'Foo' already means Module1.Foo at Module2 4:12: the rename would change what the code refers to.</c>
     /// </summary>
     /// <param name="kind">Why the rename is refused.</param>

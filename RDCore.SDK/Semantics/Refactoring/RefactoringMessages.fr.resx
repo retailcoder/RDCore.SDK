@@ -123,6 +123,26 @@
   <data name="Rename_LateBound_Leave" xml:space="preserve">
     <value>Laisser les accès en liaison tardive</value>
   </data>
+  <!-- A rename that would make a procedure an event's handler by its name: what its edits are labelled and described as, what the user is asked ({0} is the
+       procedure, {1} how many procedures there are, {2} where the first is), and the answers. -->
+  <data name="Rename_MakesHandler_Label" xml:space="preserve">
+    <value>Crée un gestionnaire d'événement</value>
+  </data>
+  <data name="Rename_MakesHandler_Description" xml:space="preserve">
+    <value>Un gestionnaire d'événement se reconnaît à son nom. Après le renommage, une procédure qui ne gère aucun événement en gérerait un.</value>
+  </data>
+  <data name="Rename_MakesHandler_Question_One" xml:space="preserve">
+    <value>Après le renommage, « {0} », à {2}, devient un gestionnaire d'événement. Renommer quand même?</value>
+  </data>
+  <data name="Rename_MakesHandler_Question_Many" xml:space="preserve">
+    <value>Après le renommage, {1} procédures deviennent des gestionnaires d'événement, la première « {0} » à {2}. Renommer quand même?</value>
+  </data>
+  <data name="Rename_MakesHandler_Rename" xml:space="preserve">
+    <value>Renommer quand même</value>
+  </data>
+  <data name="Rename_MakesHandler_Cancel" xml:space="preserve">
+    <value>Ne pas renommer</value>
+  </data>
   <!-- What a client is told of the references of a symbol (SymbolTexts.ReferencesIncomplete): {0} is its name, {1} where the first such name is written. -->
   <data name="References_Incomplete" xml:space="preserve">
     <value>Les références de « {0} » peuvent être incomplètes : ce que « {0} » désigne à {1} n'est pas connu.</value>
