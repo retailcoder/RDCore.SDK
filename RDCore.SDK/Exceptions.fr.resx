@@ -228,6 +228,24 @@
   <data name="FormDesigner_InvalidDocument" xml:space="preserve">
     <value>Le document RDForms (.xaml) du formulaire ne contient aucun formulaire.</value>
   </data>
+  <data name="FormDesigner_Document" xml:space="preserve">
+    <value>Le document du formulaire</value>
+  </data>
+  <data name="FormDesigner_InDocument" xml:space="preserve">
+    <value>{0} : {1}</value>
+  </data>
+  <data name="FormDesigner_AtLine" xml:space="preserve">
+    <value>{0}, ligne {1} : {2}</value>
+  </data>
+  <data name="FormDesigner_NotAForm" xml:space="preserve">
+    <value>{0} n'est pas un formulaire RDForms; le document ne contient donc aucun formulaire.</value>
+  </data>
+  <data name="FormDesigner_LaterFormat" xml:space="preserve">
+    <value>{0} est au format {1}. Cette version de RDForms lit les formats jusqu'à {2}.</value>
+  </data>
+  <data name="FormDesigner_ReservedForLaterVersion" xml:space="preserve">
+    <value>{0} exige une version plus récente de RDForms.</value>
+  </data>
   <data name="ProjectFile_InvalidJson" xml:space="preserve">
     <value>Le fichier de projet &apos;{0}&apos; ne peut pas être lu, à la ligne {1}, position {2} : {3}</value>
   </data>

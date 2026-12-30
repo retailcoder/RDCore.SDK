@@ -20,4 +20,13 @@
   <data name="ProjectFile_OwnFileLeavesTheMachine" xml:space="preserve">
     <value>« {0} », dans « {1} », n'est pas ouvert : il mène à une autre machine, ou à un périphérique, et l'ouverture d'un projet ne contacte aucune machine que ses fichiers nomment.</value>
   </data>
+  <data name="ProjectFile_NotUnderFolder" xml:space="preserve">
+    <value>« {0} » n'est pas ouvert : ce n'est pas un chemin sous le dossier du projet, « {1} ». Un tel chemin n'a ni lecteur, ni adresse web, ni « .. », ne commence pas par un séparateur et ne nomme pas un périphérique.</value>
+  </data>
+  <data name="ProjectFile_NotFound" xml:space="preserve">
+    <value>« {0} » n'est pas dans le dossier du projet, « {1} ».</value>
+  </data>
+  <data name="ProjectFile_SeveralInAnotherCase" xml:space="preserve">
+    <value>« {0} » n'est pas dans le dossier du projet, « {1} », et plusieurs fichiers qui s'y trouvent n'en diffèrent que par la casse.</value>
+  </data>
 </root>

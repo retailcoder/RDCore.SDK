@@ -20,4 +20,13 @@
   <data name="ProjectFile_OwnFileLeavesTheMachine" xml:space="preserve">
     <value>'{0}', in '{1}', is not opened: it leads to another machine, or to a device, and opening a project doesn't contact a machine that its files name.</value>
   </data>
+  <data name="ProjectFile_NotUnderFolder" xml:space="preserve">
+    <value>'{0}' is not opened: it is not a path under the project's folder, '{1}'. Such a path has no drive, no web address and no '..', does not start with a separator and does not name a device.</value>
+  </data>
+  <data name="ProjectFile_NotFound" xml:space="preserve">
+    <value>'{0}' is not in the project's folder, '{1}'.</value>
+  </data>
+  <data name="ProjectFile_SeveralInAnotherCase" xml:space="preserve">
+    <value>'{0}' is not in the project's folder, '{1}', and several files there differ from it only in letter case.</value>
+  </data>
 </root>

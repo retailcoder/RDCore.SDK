@@ -24,6 +24,10 @@ public interface IFormDocumentReader
     /// The form: of the <see cref="FormDesignerKind"/> its document is (<see cref="FormDesignerKind.RDForms"/> for an RDForms document), its properties as the
     /// document writes them, its controls, and the document's text as its <see cref="FormDescriptor.DesignerText"/>.
     /// </returns>
-    /// <exception cref="FormDesignerFormatException">The document holds no form (<see cref="FormDesignerFormatProblem.InvalidDocument"/>).</exception>
+    /// <exception cref="FormDesignerFormatException">
+    /// The document holds no form (<see cref="FormDesignerFormatException.InvalidDocument"/>), is in a later format
+    /// (<see cref="FormDesignerFormatException.LaterFormat"/>), or uses something reserved for a later version
+    /// (<see cref="FormDesignerFormatException.ReservedForLaterVersion"/>). <see cref="FormDesigner"/> adds the name of the document's file to the message.
+    /// </exception>
     FormDescriptor Read(ReadOnlyMemory<byte> document);
 }
