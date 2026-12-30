@@ -303,13 +303,18 @@ public sealed class RDCorePlatformJsonWireTests
                 {
                     Control = tabs, ClassName = "MultiPage", Parent = new DesignerControlName { Name = "Box" }, Page = 3,
                     Bounds = new DesignerBounds { Left = 1, Top = 2, Width = 3, Height = 4.5 }, Inside = new DesignerPoint { Left = 5, Top = 6.5 }, Range = Range,
-                    IsShown = true, IsContainer = true, CanMove = true, CanResize = true, Pages = ["A", "B"], SelectedPage = 1, StandIn = "why",
+                    IsShown = true, IsContainer = true, CanMove = true, CanResize = true, Pages = ["A", "B"], SelectedPage = 1, StandIn = "why", TabIndex = 4, IsTabStop = true,
                 },
             ],
             Errors = [new DesignerError { Range = Range, Message = "wrong" }],
             Problem = "m",
+            Upgrade = new DesignerUpgrade
+            {
+                Notes = [new DesignerUpgradeNote { Uri = Module, Line = 7, Text = "check" }, new DesignerUpgradeNote { Text = "the whole form" }],
+            },
         });
-        yield return AsJson(new DesignerPropertiesParams { Uri = form, Text = "<Form/>", Controls = [tabs] });
+        yield return AsJson(new DesignerPropertiesParams { Uri = form, Text = "<Form/>", Controls = [tabs], DesignerVersion = DesignerServerCapability.Format });
+        var font = new DesignerFont { Name = "Arial", Size = 8.25, Weight = 700, IsBold = true, IsItalic = true, IsUnderline = true, IsStrikethrough = true };
         yield return AsJson(new DesignerPropertiesResult
         {
             Properties =
@@ -319,29 +324,75 @@ public sealed class RDCorePlatformJsonWireTests
                     Name = "Align", Category = "Layout", Description = "Where.", Value = "1", Display = "Top", IsDefault = true, Editor = DesignerEditor.YesNo,
                     Choices = [new DesignerChoice { Value = "1", Label = "1 - Top" }], IsReadOnly = true,
                 },
+                new DesignerProperty { Name = "Font", Value = "Arial", IsDefault = true, IsInherited = true, Editor = DesignerEditor.Font, Font = font },
+                new DesignerProperty { Name = "Anchor", Value = "Left, Top", Editor = DesignerEditor.Sides },
+                new DesignerProperty
+                {
+                    Name = "Picture", Value = "assets/app.ico", Editor = DesignerEditor.Picture,
+                    PictureFiles = new DesignerPictureFiles
+                    {
+                        ProjectFolder = new Uri("file:///c:/workspace/"), CopyFolder = new Uri("file:///c:/workspace/assets/"), Extensions = ["ico", "cur"],
+                    },
+                },
             ],
             Problem = "m",
         });
-        yield return AsJson(new DesignerToolboxResult { Classes = [new DesignerClass { ClassName = "Label", Label = "A label", Group = "Common", Width = 80, Height = 20.5 }] });
+        yield return AsJson(new DesignerToolboxResult
+        {
+            Classes = [new DesignerClass { ClassName = "Label", Label = "A label", Group = "Common", Width = 80, Height = 20.5, Icon = "M0 0h16v16z" }],
+            DesignerVersion = DesignerServerCapability.Format,
+        });
         yield return AsJson(new DesignerEditParams
         {
             Uri = form, Text = "<Form/>",
             Action = new DesignerAction
             {
                 Kind = DesignerActionKind.Set, Moves = [new DesignerMove { Control = tabs, Left = 1, Top = 2, Width = 3, Height = 4.5 }], ClassName = "Label",
-                Container = tabs, Page = 1, Left = 1, Top = 2, Width = 3, Height = 4.5, Controls = [tabs], Property = "Caption", Value = "x",
+                Container = tabs, Page = 1, Left = 1, Top = 2, Width = 3, Height = 4.5, Controls = [tabs], ToFront = true, Property = "Caption", Value = "x",
+                Font = font,
             },
         });
         yield return AsJson(new DesignerEditResult { Edits = [new RefactorTextEdit { Range = Range, NewText = "x" }], Select = [tabs], Problem = "m" });
         yield return AsJson(new DesignerHandlerParams { Uri = form, Text = "<Form/>", Control = tabs, Event = "Click" });
         yield return AsJson(new DesignerHandlerResult
         {
-            Uri = Module, Position = new SourcePosition(3, 4), Problem = "m",
+            Uri = Module, Version = 3, Position = new SourcePosition(3, 4), Problem = "m",
             Edit = new DesignerWorkspaceEdit
             {
                 Changes = new Dictionary<string, IReadOnlyList<RefactorTextEdit>> { ["file:///c:/workspace/Module1.bas"] = [new RefactorTextEdit { Range = Range, NewText = "x" }] },
             },
         });
+        yield return AsJson(new DesignerEditParams { Uri = form, Text = "<Form/>", Action = new DesignerAction { Kind = DesignerActionKind.Order, Controls = [tabs] } });
+        yield return AsJson(new DesignerEditParams { Uri = form, Text = "<Form/>", Action = new DesignerAction { Kind = DesignerActionKind.Upgrade } });
+        yield return AsJson(new DesignerEventsParams { Uri = form, Text = "<Form/>", Control = tabs });
+        yield return AsJson(new DesignerEventsResult { Events = [new DesignerEvent { Name = "Click", Description = "d", IsDefault = true, IsHandled = true }], Problem = "m" });
+        yield return AsJson(new DesignerRenameParams { Uri = form, Text = "<Form/>", Control = tabs, NewName = "Sheets" });
+        var renamed = new Uri("file:///c:/workspace/Form2.xaml");
+        yield return AsJson(new DesignerRenameResult
+        {
+            Edit = new DesignerRenameEdit
+            {
+                DocumentChanges =
+                [
+                    new DesignerDocumentChange
+                    {
+                        Kind = DesignerDocumentChange.RenameKind, OldUri = form, NewUri = renamed,
+                        Options = new DesignerRenameFileOptions { Overwrite = false, IgnoreIfExists = true },
+                    },
+                    new DesignerDocumentChange
+                    {
+                        TextDocument = new DesignerDocumentVersion { Uri = renamed, Version = 3 },
+                        Edits = [new RefactorTextEdit { Range = Range, NewText = "x" }],
+                    },
+                ],
+            },
+            Select = new DesignerControlName { Name = "Sheets", Index = 2 },
+            Problem = "m",
+        });
+        yield return AsJson(new DesignerNewFormParams { Folder = new Uri("file:///c:/workspace/"), Name = "Form2" });
+        yield return AsJson(new DesignerNewFormResult { Name = "Form2", Files = [new DesignerNewFile { Uri = renamed, Text = "<Form/>" }], Open = renamed, Problem = "m" });
+        yield return AsJson(new DesignerFilesParams { Created = [renamed], Deleted = [form] });
+        yield return AsJson(new DesignerFilesResult { Problem = "m" });
     }
 
     /// <summary>
@@ -419,14 +470,24 @@ public sealed class RDCorePlatformJsonWireTests
         ("FakeInvocationRecord", """{"target":"VBA.Interaction.MsgBox","ordinal":2,"arguments":[{"typeName":"String","value":"Save?"},{"typeName":"Empty","value":null}],"module":"Module1","procedure":"Main","line":3,"character":4,"answered":true}"""),
         ("DesignerServerCapability", """{"version":2}"""),
         ("DesignerShowParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"<Form/>","scale":1.5,"pages":[{"control":{"name":"Tabs","index":2},"page":1}]}"""),
-        ("DesignerShowResult", """{"picture":{"width":30,"height":15,"scale":1.5,"png":"AQID"},"controls":[{"control":{"name":"Tabs","index":2},"className":"MultiPage","parent":{"name":"Box","index":null},"page":3,"bounds":{"left":1,"top":2,"width":3,"height":4.5},"inside":{"left":5,"top":6.5},"range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false},"isShown":true,"isContainer":true,"canMove":true,"canResize":true,"pages":["A","B"],"selectedPage":1,"standIn":"why"}],"errors":[{"range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false},"message":"wrong"}],"problem":"m"}"""),
-        ("DesignerPropertiesParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"<Form/>","controls":[{"name":"Tabs","index":2}]}"""),
-        ("DesignerPropertiesResult", """{"properties":[{"name":"Align","category":"Layout","description":"Where.","value":"1","display":"Top","isDefault":true,"editor":"yesNo","choices":[{"value":"1","label":"1 - Top"}],"isReadOnly":true}],"problem":"m"}"""),
-        ("DesignerToolboxResult", """{"classes":[{"className":"Label","label":"A label","group":"Common","width":80,"height":20.5}]}"""),
-        ("DesignerEditParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"<Form/>","action":{"kind":"set","moves":[{"control":{"name":"Tabs","index":2},"left":1,"top":2,"width":3,"height":4.5}],"className":"Label","container":{"name":"Tabs","index":2},"page":1,"left":1,"top":2,"width":3,"height":4.5,"controls":[{"name":"Tabs","index":2}],"property":"Caption","value":"x"}}"""),
+        ("DesignerShowResult", """{"picture":{"width":30,"height":15,"scale":1.5,"png":"AQID"},"controls":[{"control":{"name":"Tabs","index":2},"className":"MultiPage","parent":{"name":"Box","index":null},"page":3,"bounds":{"left":1,"top":2,"width":3,"height":4.5},"inside":{"left":5,"top":6.5},"range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false},"isShown":true,"isContainer":true,"canMove":true,"canResize":true,"pages":["A","B"],"selectedPage":1,"standIn":"why","tabIndex":4,"isTabStop":true}],"errors":[{"range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false},"message":"wrong"}],"problem":"m","upgrade":{"notes":[{"uri":"file:///c:/workspace/Module1.bas","line":7,"text":"check"},{"uri":null,"line":null,"text":"the whole form"}]}}"""),
+        ("DesignerPropertiesParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"<Form/>","controls":[{"name":"Tabs","index":2}],"designerVersion":4}"""),
+        ("DesignerPropertiesResult", """{"properties":[{"name":"Align","category":"Layout","description":"Where.","value":"1","display":"Top","isDefault":true,"editor":"yesNo","choices":[{"value":"1","label":"1 - Top"}],"isReadOnly":true,"isInherited":false,"font":null,"pictureFiles":null},{"name":"Font","category":"","description":"","value":"Arial","display":null,"isDefault":true,"editor":"font","choices":[],"isReadOnly":false,"isInherited":true,"font":{"name":"Arial","size":8.25,"weight":700,"isBold":true,"isItalic":true,"isUnderline":true,"isStrikethrough":true},"pictureFiles":null},{"name":"Anchor","category":"","description":"","value":"Left, Top","display":null,"isDefault":false,"editor":"sides","choices":[],"isReadOnly":false,"isInherited":false,"font":null,"pictureFiles":null},{"name":"Picture","category":"","description":"","value":"assets/app.ico","display":null,"isDefault":false,"editor":"picture","choices":[],"isReadOnly":false,"isInherited":false,"font":null,"pictureFiles":{"projectFolder":"file:///c:/workspace/","copyFolder":"file:///c:/workspace/assets/","extensions":["ico","cur"]}}],"problem":"m"}"""),
+        ("DesignerToolboxResult", """{"classes":[{"className":"Label","label":"A label","group":"Common","width":80,"height":20.5,"icon":"M0 0h16v16z"}],"designerVersion":4}"""),
+        ("DesignerEditParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"<Form/>","action":{"kind":"set","moves":[{"control":{"name":"Tabs","index":2},"left":1,"top":2,"width":3,"height":4.5}],"className":"Label","container":{"name":"Tabs","index":2},"page":1,"left":1,"top":2,"width":3,"height":4.5,"controls":[{"name":"Tabs","index":2}],"toFront":true,"property":"Caption","value":"x","font":{"name":"Arial","size":8.25,"weight":700,"isBold":true,"isItalic":true,"isUnderline":true,"isStrikethrough":true}}}"""),
         ("DesignerEditResult", """{"edits":[{"range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false},"newText":"x"}],"select":[{"name":"Tabs","index":2}],"problem":"m"}"""),
         ("DesignerHandlerParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"<Form/>","control":{"name":"Tabs","index":2},"event":"Click"}"""),
-        ("DesignerHandlerResult", """{"uri":"file:///c:/workspace/Module1.bas","position":{"line":3,"character":4},"edit":{"changes":{"file:///c:/workspace/Module1.bas":[{"range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false},"newText":"x"}]}},"problem":"m"}"""),
+        ("DesignerHandlerResult", """{"uri":"file:///c:/workspace/Module1.bas","version":3,"position":{"line":3,"character":4},"edit":{"changes":{"file:///c:/workspace/Module1.bas":[{"range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false},"newText":"x"}]}},"problem":"m"}"""),
+        ("DesignerEditParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"<Form/>","action":{"kind":"order","moves":[],"className":null,"container":null,"page":null,"left":0,"top":0,"width":null,"height":null,"controls":[{"name":"Tabs","index":2}],"toFront":false,"property":null,"value":null,"font":null}}"""),
+        ("DesignerEditParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"<Form/>","action":{"kind":"upgrade","moves":[],"className":null,"container":null,"page":null,"left":0,"top":0,"width":null,"height":null,"controls":[],"toFront":false,"property":null,"value":null,"font":null}}"""),
+        ("DesignerEventsParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"<Form/>","control":{"name":"Tabs","index":2}}"""),
+        ("DesignerEventsResult", """{"events":[{"name":"Click","description":"d","isDefault":true,"isHandled":true}],"problem":"m"}"""),
+        ("DesignerRenameParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"<Form/>","control":{"name":"Tabs","index":2},"newName":"Sheets"}"""),
+        ("DesignerRenameResult", """{"edit":{"documentChanges":[{"kind":"rename","edits":[],"oldUri":"file:///c:/workspace/Form1.xaml","newUri":"file:///c:/workspace/Form2.xaml","options":{"overwrite":false,"ignoreIfExists":true}},{"textDocument":{"uri":"file:///c:/workspace/Form2.xaml","version":3},"edits":[{"range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false},"newText":"x"}]}]},"select":{"name":"Sheets","index":2},"problem":"m"}"""),
+        ("DesignerNewFormParams", """{"folder":"file:///c:/workspace/","name":"Form2"}"""),
+        ("DesignerNewFormResult", """{"name":"Form2","files":[{"uri":"file:///c:/workspace/Form2.xaml","text":"<Form/>"}],"open":"file:///c:/workspace/Form2.xaml","problem":"m"}"""),
+        ("DesignerFilesParams", """{"created":["file:///c:/workspace/Form2.xaml"],"deleted":["file:///c:/workspace/Form1.xaml"]}"""),
+        ("DesignerFilesResult", """{"problem":"m"}"""),
     ];
 
     private static IEnumerable<OmniSharpSerializer> PlatformSerializers() => [new LspSerializer(), new PullDiagnosticsLspSerializer()];
@@ -546,6 +607,10 @@ public sealed class RDCorePlatformJsonWireTests
         ("DesignerToolbox", "rdcore/designer/toolbox"),
         ("DesignerEdit", "rdcore/designer/edit"),
         ("DesignerHandler", "rdcore/designer/handler"),
+        ("DesignerEvents", "rdcore/designer/events"),
+        ("DesignerRename", "rdcore/designer/rename"),
+        ("DesignerNewForm", "rdcore/designer/newForm"),
+        ("DesignerFiles", "rdcore/designer/files"),
     ];
 
     [TestMethod]
