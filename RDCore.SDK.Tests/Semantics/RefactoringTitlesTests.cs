@@ -99,4 +99,20 @@ public sealed class RefactoringTitlesTests
     [DataRow("fr", "implémente IShape.Area")]
     public void TheLensOfAnImplementation_NamesTheInterfaceAndTheMemberItImplements(string language, string expected)
         => Assert.AreEqual(expected, RefactoringTitles.Implements("IShape", "Area", CultureInfo.GetCultureInfo(language)));
+
+    // a string may give a name to Controls or be compared with it, so no text says the symbol is called there.
+    [TestMethod]
+    [DataRow("en", "Named in a string", "What a string says is only known when the code runs. If the string is left as it is, the code may no longer find 'Foo'.",
+        "'Foo' is named in a string, at Main 5:17. Rename it there too?", "'Foo' is named in 2 strings, the first at Main 5:17. Rename it there too?")]
+    [DataRow("fr", "Nommé dans une chaîne", "Ce que dit une chaîne n'est connu qu'à l'exécution. Si la chaîne reste telle quelle, le code pourrait ne plus trouver « Foo ».",
+        "« Foo » est nommé dans une chaîne, à Main 5:17. Le renommer là aussi?", "« Foo » est nommé dans 2 chaînes, la première à Main 5:17. Le renommer là aussi?")]
+    public void ARenameOfAStringThatNamesTheSymbol_SaysItIsNamedThere(string language, string label, string description, string one, string many)
+    {
+        var culture = CultureInfo.GetCultureInfo(language);
+
+        Assert.AreEqual(label, RefactoringTitles.RenameInStringLabel(culture));
+        Assert.AreEqual(description, RefactoringTitles.RenameInStringDescription("Foo", culture));
+        Assert.AreEqual(one, RefactoringTitles.RenameInStringQuestion("Foo", 1, "Main 5:17", culture));
+        Assert.AreEqual(many, RefactoringTitles.RenameInStringQuestion("Foo", 2, "Main 5:17", culture));
+    }
 }

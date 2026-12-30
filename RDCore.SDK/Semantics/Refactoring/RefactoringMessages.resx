@@ -73,19 +73,19 @@
   <data name="Rename_Unresolved" xml:space="preserve">
     <value>What '{0}' refers to at {2} is not known: the rename could miss it.</value>
   </data>
-  <!-- A rename's edits of the strings a library calls the symbol by (RenameEdit.IsInString): what they are labelled, what the user is asked ({0} is the name, {1}
+  <!-- A rename's edits of the strings that name the symbol (RenameEdit.IsInString): what they are labelled, what the user is asked ({0} is the name, {1}
        how many strings there are, {2} where the first is), and the answers. -->
   <data name="Rename_InString_Label" xml:space="preserve">
-    <value>Called by its name in a string</value>
+    <value>Named in a string</value>
   </data>
   <data name="Rename_InString_Description" xml:space="preserve">
-    <value>What a string says is only known when the code runs. If the string is left as it is, the call will no longer find '{0}'.</value>
+    <value>What a string says is only known when the code runs. If the string is left as it is, the code may no longer find '{0}'.</value>
   </data>
   <data name="Rename_InString_Question_One" xml:space="preserve">
-    <value>'{0}' is called by its name in a string, at {2}. Rename it there too?</value>
+    <value>'{0}' is named in a string, at {2}. Rename it there too?</value>
   </data>
   <data name="Rename_InString_Question_Many" xml:space="preserve">
-    <value>'{0}' is called by its name in {1} strings, the first at {2}. Rename it there too?</value>
+    <value>'{0}' is named in {1} strings, the first at {2}. Rename it there too?</value>
   </data>
   <data name="Rename_InString_Rename" xml:space="preserve">
     <value>Rename it there too</value>

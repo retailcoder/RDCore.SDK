@@ -72,7 +72,7 @@ public static class RefactoringTitles
         => Say("CodeLens_Implements", culture, interfaceName, memberName);
 
     /// <summary>
-    /// The label of a rename's edits of the strings a library calls the symbol by (<c>RenameEdit.IsInString</c>): <c>Called by its name in a string</c>.
+    /// The label of a rename's edits of the strings that name the symbol (<c>RenameEdit.IsInString</c>): <c>Named in a string</c>.
     /// A client that takes change annotations shows it with the edits it asks its user to confirm (<strong>LSP 3.17</strong> <c>ChangeAnnotation.label</c>).
     /// </summary>
     /// <param name="culture">The language of the reader; the current UI culture by default.</param>
@@ -87,8 +87,8 @@ public static class RefactoringTitles
     public static string RenameInStringDescription(string name, CultureInfo? culture = null) => Say("Rename_InString_Description", culture, name);
 
     /// <summary>
-    /// What the user of a client that does not take change annotations is asked, before a rename's edits of the strings a library calls the symbol by are sent
-    /// to it: <c>'Foo' is called by its name in 2 strings, the first at Module1 4:12. Rename it there too?</c>
+    /// What the user of a client that does not take change annotations is asked, before a rename's edits of the strings that name the symbol are sent
+    /// to it: <c>'Foo' is named in 2 strings, the first at Module1 4:12. Rename it there too?</c>
     /// </summary>
     /// <param name="name">The name the symbol is declared with.</param>
     /// <param name="count">How many strings the rename edits.</param>
