@@ -35,7 +35,7 @@ public sealed class HostProjectReloadParamsTests
             ["Blocks.bas"] =
             [
                 new DeclaredModule("Blocks", ModuleType.StdModule, IsBlock: false),
-                new DeclaredModule("Bar", ModuleType.ClassModule, IsBlock: true) { IsPartial = true, IsCreatable = true },
+                new DeclaredModule("Bar", ModuleType.ClassModule, IsBlock: true) { IsCreatable = true },
             ],
         };
         // the serializer of the connection, which writes the keys of a dictionary in camel case when nothing says otherwise.

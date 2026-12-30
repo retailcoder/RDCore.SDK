@@ -63,8 +63,7 @@ public static class DocStrings
     /// <remarks>
     /// A module annotation binds in the module's declarations section (<strong>RD-VBAL §3.0.1.1</strong>): one written after the start of the module's
     /// first procedure does not describe the module. One written on the line right above that procedure still does, because <c>@ModuleDescription</c>
-    /// annotates a module only, and an annotation has one target (<see cref="Annotations"/>). In a tree that holds the nodes of several files, each
-    /// annotation is in the declarations section of its own file.
+    /// annotates a module only, and an annotation has one target (<see cref="Annotations"/>).
     /// <para>
     /// The module of a block of a file also binds the annotations on the comment lines directly above its header
     /// (<see cref="Annotations.GetHeaderAnnotations"/>). A <c>'@Description</c> there describes the block's module, as one above a member describes the
@@ -107,10 +106,6 @@ public static class DocStrings
     /// the line before the declaration's first line: no blank line, no code and no directive is written between them, and no code before the comment on
     /// its line. Of several such annotations, the first written counts. A variable declared after another in one statement (<c>b</c> of
     /// <c>Dim a, b</c>) has no lines above it of its own.
-    /// <para>
-    /// In a tree that holds the nodes of several files, an annotation and a declaration match only in one file, as each node's
-    /// <see cref="Source.SourceLocation.Uri"/> says.
-    /// </para>
     /// </remarks>
     public static string? GetMemberDescription(this ModuleParseResult parse, string memberName)
     {
