@@ -143,13 +143,23 @@ public sealed class ModuleKindsTests
     }
 
     [TestMethod]
-    public void ABlockWhoseHeaderWritesPartial_DeclaresNoModule()
+    [DataRow("Partial Class Account\r\nEnd Class\r\nModule Logger\r\nEnd Module\r\n", DisplayName = "the first block")]
+    [DataRow("Module Logger\nEnd Module\n  public partial creatable class Account\nEnd Class\n", DisplayName = "after a visibility, LF line ends")]
+    [DataRow("Module Logger\rEnd Module\rPartial Module Account\rEnd Module\r", DisplayName = "CR line ends")]
+    public void ABlockWhoseHeaderWritesPartial_DeclaresNoModule(string source)
     {
-        const string source = "Partial Class Account\r\nEnd Class\r\nModule Logger\r\nEnd Module\r\n";
-
         var modules = ModuleKinds.ModulesOf(new RDCoreModule { RelativeUri = "Backup.vbs" }, source);
 
         CollectionAssert.AreEqual(new[] { "Backup", "Logger" }, modules.Select(module => module.Name).ToArray());
+    }
+
+    [TestMethod]
+    public void TheWordPartial_InABlocksNameOrComment_LeavesItsModule()
+    {
+        var modules = ModuleKinds.ModulesOf(new RDCoreModule { RelativeUri = "Backup.vbs" },
+            "Class PartialSums ' Partial\r\nEnd Class\r\n");
+
+        CollectionAssert.AreEqual(new[] { "Backup", "PartialSums" }, modules.Select(module => module.Name).ToArray());
     }
 
     [TestMethod]

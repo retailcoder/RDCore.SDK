@@ -144,16 +144,36 @@ public static class ModuleKinds
         ArgumentNullException.ThrowIfNull(module);
         ArgumentNullException.ThrowIfNull(workspace);
         DeclaredModule own = new(ModuleName.Resolve(source, module.RelativeUri), Of(module, source), IsBlock: false);
+        var blocks = BlocksOf(module.RelativeUri, source, workspace);
         return
         [
             own,
-            .. BlocksOf(module.RelativeUri, source, workspace).Where(block => !block.IsPartial)
-                .Select(block => new DeclaredModule(block.Name, Of(block.Kind), IsBlock: true)
-                {
-                    IsCreatable = block.IsCreatable,
-                    Visibility = block.Visibility,
-                }),
+            .. Declaring(source, blocks).Select(block => new DeclaredModule(block.Name, Of(block.Kind), IsBlock: true)
+            {
+                IsCreatable = block.IsCreatable,
+                Visibility = block.Visibility,
+            }),
         ];
+    }
+
+    // the blocks that declare a module: not one whose header writes Partial before its kind, which is a syntax error. Nothing else a header may write
+    // there holds the word.
+    private static IEnumerable<FileBlock> Declaring(string? source, IReadOnlyList<FileBlock> blocks)
+    {
+        if (blocks.Count == 0)
+        {
+            return blocks;
+        }
+
+        // the lines as FileBlocks counts them: CR LF, LF and CR each end one.
+        var lines = new List<string>();
+        using var reader = new StringReader(source!);
+        while (reader.ReadLine() is { } line)
+        {
+            lines.Add(line);
+        }
+
+        return blocks.Where(block => !lines[block.HeaderLine].AsSpan(0, block.KindColumn).Contains("Partial", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
