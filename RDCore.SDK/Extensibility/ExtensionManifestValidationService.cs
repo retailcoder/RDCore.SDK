@@ -28,7 +28,9 @@ public enum ExtensionValidationFlags
     /// The <c>Title</c> specified in the extension manifest is not currently enabled.
     /// </summary>
     /// <remarks>
-    /// Application configuration must explicitly list <c>Allowed</c> extensions.
+    /// Application configuration must explicitly list <c>Allowed</c> extensions. While the platform's settings file is refused
+    /// (<see cref="Runtime.ExecutionPolicy.RefusedSettings"/>), what it blocks is not known, and only <see cref="PlatformManifest.DefaultCoreExtension"/>
+    /// is enabled.
     /// </remarks>
     NotAllowed = 1 << 1,
     /// <summary>
@@ -177,9 +179,15 @@ public class ExtensionManifestValidationService(IOptions<SdkAppOptions> options,
     }
 
     private ExtensionValidationFlags FlagNotAllowed(ExtensionInfo manifest)
-        => options.Value.Platform.Extensions.Allowed.Contains(manifest.Title)
+        => options.Value.Platform.Extensions.Allowed.Contains(manifest.Title) && !IsUnknownWhetherBlocked(manifest)
             ? ExtensionValidationFlags.NoFlags
             : ExtensionValidationFlags.NotAllowed;
+
+    // a refused settings file's Blocked list is not known, so the user's Allowed does not let an extension the file may block run: the core extension, whose
+    // diagnostics the editor keeps, is the exception.
+    private bool IsUnknownWhetherBlocked(ExtensionInfo manifest)
+        => options.Value.Environment.ExecutionPolicy.RefusedSettings is not null
+            && !string.Equals(manifest.Title, PlatformManifest.DefaultCoreExtension, StringComparison.OrdinalIgnoreCase);
 
     private ExtensionValidationFlags FlagBlocked(ExtensionInfo manifest)
         => !options.Value.Platform.Extensions.Blocked.Any(e => e.Title == manifest.Title)
