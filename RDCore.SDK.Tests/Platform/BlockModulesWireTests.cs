@@ -118,25 +118,6 @@ public sealed class BlockModulesWireTests
     }
 
     [TestMethod]
-    public void ABlockOfAnOlderMessage_WithIsPartialAndPartialRange_IsReadWithoutThem()
-    {
-        var logger = RDCoreDocument.BlockUri(File, "Logger");
-        var block = new BlockModule("Logger", ModuleType.ClassModule, logger, new SourceRange(2, 0, 4, 9),
-            new ModuleNode(new SyntaxNodeId(logger.AbsolutePath, [0]), new SourceLocation(File, new SourceRange(3, 0, 4, 0)), []))
-        {
-            KindRange = new SourceRange(2, 0, 2, 5),
-        };
-        var own = new ModuleNode(new SyntaxNodeId(File.AbsolutePath, [0]), new SourceLocation(File, new SourceRange(0, 0, 7, 0)), []);
-        var written = PlatformJson.Serialize(ModuleParseResult.Success(own) with { BlockModules = [block] });
-        var older = written.Replace("\"KindRange\":", "\"isPartial\":true,\"partialRange\":null,\"KindRange\":");
-        Assert.AreNotEqual(written, older, "the block of the older message has the two members");
-
-        var read = PlatformJson.Deserialize<ModuleParseResult>(older).BlockModules.Single();
-
-        Assert.AreEqual(("Logger", block.KindRange), (read.Name, read.KindRange));
-    }
-
-    [TestMethod]
     public void AFileWithoutBlocks_HasNone()
     {
         var own = new ModuleNode(new SyntaxNodeId(File.AbsolutePath, [0]), new SourceLocation(File, new SourceRange(0, 0, 1, 0)), []);

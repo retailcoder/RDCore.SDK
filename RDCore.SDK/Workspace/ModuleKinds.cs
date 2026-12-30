@@ -124,9 +124,6 @@ public static class ModuleKinds
     /// The file's own module is named as <see cref="ModuleName.Resolve"/> names it, and its kind is <see cref="Of(RDCoreModule?, string?)"/>'s. A block's
     /// module is named as its header writes it, and its kind is its block's (<see cref="Of(FileBlockKind)"/>). A file of one module declares that one.
     /// </para>
-    /// <para>
-    /// A block whose header writes <c>Partial</c> declares no module: the header is a syntax error.
-    /// </para>
     /// </remarks>
     /// <param name="module">The file's entry in the project.</param>
     /// <param name="source">The file's text, or <see langword="null"/> when it could not be read.</param>
@@ -148,32 +145,12 @@ public static class ModuleKinds
         return
         [
             own,
-            .. Declaring(source, blocks).Select(block => new DeclaredModule(block.Name, Of(block.Kind), IsBlock: true)
+            .. blocks.Select(block => new DeclaredModule(block.Name, Of(block.Kind), IsBlock: true)
             {
                 IsCreatable = block.IsCreatable,
                 Visibility = block.Visibility,
             }),
         ];
-    }
-
-    // the blocks that declare a module: not one whose header writes Partial before its kind, which is a syntax error. Nothing else a header may write
-    // there holds the word.
-    private static IEnumerable<FileBlock> Declaring(string? source, IReadOnlyList<FileBlock> blocks)
-    {
-        if (blocks.Count == 0)
-        {
-            return blocks;
-        }
-
-        // the lines as FileBlocks counts them: CR LF, LF and CR each end one.
-        var lines = new List<string>();
-        using var reader = new StringReader(source!);
-        while (reader.ReadLine() is { } line)
-        {
-            lines.Add(line);
-        }
-
-        return blocks.Where(block => !lines[block.HeaderLine].AsSpan(0, block.KindColumn).Contains("Partial", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>

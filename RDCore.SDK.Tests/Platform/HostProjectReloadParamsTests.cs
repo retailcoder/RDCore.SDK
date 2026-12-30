@@ -52,20 +52,6 @@ public sealed class HostProjectReloadParamsTests
     }
 
     [TestMethod]
-    public void AModuleOfAnOlderMessage_WithIsPartial_IsReadWithoutIt()
-    {
-        var module = new DeclaredModule("Bar", ModuleType.ClassModule, IsBlock: true);
-        var known = new Dictionary<string, IReadOnlyList<DeclaredModule>> { ["Blocks.bas"] = [module] };
-        var written = LspSerializer.Instance.SerializeObject(new HostProjectReloadParams { WorkspaceRoot = Root, KnownModules = known });
-        var older = written.Replace("\"name\":", "\"isPartial\":true,\"name\":");
-        Assert.AreNotEqual(written, older, "the module of the older message has the member");
-
-        var read = LspSerializer.Instance.DeserializeObject<HostProjectReloadParams>(older).KnownModules;
-
-        Assert.AreEqual(module, read!.Values.Single().Single());
-    }
-
-    [TestMethod]
     public void ARequestOfNoKnownModules_ReadsEveryFileFromDisk()
         => Assert.IsNull(JObject.Parse("{ \"workspaceRoot\": \"file:///C:/Projects/Probe/\" }").ToObject<HostProjectReloadParams>()!.KnownModules);
 

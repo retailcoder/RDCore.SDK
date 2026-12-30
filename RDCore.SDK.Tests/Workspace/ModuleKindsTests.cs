@@ -143,26 +143,6 @@ public sealed class ModuleKindsTests
     }
 
     [TestMethod]
-    [DataRow("Partial Class Account\r\nEnd Class\r\nModule Logger\r\nEnd Module\r\n", DisplayName = "the first block")]
-    [DataRow("Module Logger\nEnd Module\n  public partial creatable class Account\nEnd Class\n", DisplayName = "after a visibility, LF line ends")]
-    [DataRow("Module Logger\rEnd Module\rPartial Module Account\rEnd Module\r", DisplayName = "CR line ends")]
-    public void ABlockWhoseHeaderWritesPartial_DeclaresNoModule(string source)
-    {
-        var modules = ModuleKinds.ModulesOf(new RDCoreModule { RelativeUri = "Backup.vbs" }, source);
-
-        CollectionAssert.AreEqual(new[] { "Backup", "Logger" }, modules.Select(module => module.Name).ToArray());
-    }
-
-    [TestMethod]
-    public void TheWordPartial_InABlocksNameOrComment_LeavesItsModule()
-    {
-        var modules = ModuleKinds.ModulesOf(new RDCoreModule { RelativeUri = "Backup.vbs" },
-            "Class PartialSums ' Partial\r\nEnd Class\r\n");
-
-        CollectionAssert.AreEqual(new[] { "Backup", "PartialSums" }, modules.Select(module => module.Name).ToArray());
-    }
-
-    [TestMethod]
     public void AFileOfOneModule_DeclaresIt_AndAnUnreadOneIsNamedForItsFile()
     {
         var sheet = new RDCoreModule { RelativeUri = "Sheet1.cls", Super = DocClassType.ExcelWorksheet };
