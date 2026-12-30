@@ -275,7 +275,7 @@ public sealed class ExtensionManifestValidationServiceTests
         return folder;
     }
 
-    private ExtensionManifestValidationService SutOver(System.IO.Abstractions.IDirectoryInfo[] folders)
+    private ExtensionManifestValidationService SutOver(System.IO.Abstractions.IDirectoryInfo[] folders, SdkAppOptions? options = null)
     {
         var extensions = Substitute.For<System.IO.Abstractions.IDirectoryInfo>();
         extensions.Exists.Returns(true);
@@ -284,6 +284,28 @@ public sealed class ExtensionManifestValidationServiceTests
         fileSystem.DirectoryInfo.New(Arg.Any<string>()).Returns(extensions);
         var environment = Substitute.For<IPlatformEnvironment>();
         environment.Resolve("Extensions").Returns(Path.Combine(_root, "Extensions"));
-        return new ExtensionManifestValidationService(Options.Create(new SdkAppOptions()), fileSystem, environment);
+        return new ExtensionManifestValidationService(Options.Create(options ?? new SdkAppOptions()), fileSystem, environment);
+    }
+
+    // while the platform's settings file is refused, what it blocks is not known: the user's Allowed lets only the core extension run.
+    [TestMethod]
+    [DataRow(true, "Contoso.Analyzers", ExtensionValidationFlags.NotAllowed)]
+    [DataRow(true, Title, ExtensionValidationFlags.NoFlags)]
+    [DataRow(false, "Contoso.Analyzers", ExtensionValidationFlags.NoFlags)]
+    public void WhileTheSettingsFileIsRefused_OnlyTheCoreExtensionIsAllowed(bool refused, string title, ExtensionValidationFlags expected)
+    {
+        var file = Substitute.For<System.IO.Abstractions.IFileInfo>();
+        file.Name.Returns($"{title}.exe");
+        var options = new SdkAppOptions();
+        options.Server.UnsafeDevMode = true;
+        options.Platform.Extensions.Allowed = [title];
+        if (refused)
+        {
+            options.Environment.ExecutionPolicy.RefusedSettings = PlatformSettingsRefusal.In(PlatformSettingsRefusal.Of("SettingsFile_NotLoaded", "platform-settings.json"));
+        }
+
+        var manifest = Manifest(Sdk) with { Name = $"{title}.exe", Title = title };
+
+        Assert.AreEqual(expected, SutOver([NamedFolder(title, file)], options).Validate(manifest));
     }
 }

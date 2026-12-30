@@ -148,7 +148,7 @@ internal sealed record class FormStream(Block Block, IReadOnlyList<RawSite> Site
 
     /// <summary>
     /// The properties of the parent control of kind <paramref name="kind"/> whose <c>FormControl</c> this is, with its
-    /// <c>BooleanProperties</c> and <c>ScrollBars</c> decoded ([MS-OFORMS] 2.5.6.1, 2.5.7).
+    /// <c>BooleanProperties</c> and <c>ScrollBars</c> decoded ([MS-OFORMS] 2.5.6.1, 2.5.73.1).
     /// </summary>
     /// <param name="kind">The parent control's kind.</param>
     public MSFormsProperties PropertiesOf(MSFormsControlKind kind)
@@ -163,9 +163,11 @@ internal sealed record class FormStream(Block Block, IReadOnlyList<RawSite> Site
 
         if (Block.Values.TryGetValue("_ScrollBars", out var scrollBars))
         {
-            // FormScrollBarFlags: bits 0 and 1 are the scroll bars shown, bits 2 and 3 those kept visible, as fmScrollBars
+            // FormScrollBarFlags: bits 0 and 1 are the scroll bars shown, bits 2 and 3 those kept visible, as fmScrollBars;
+            // bit 4 (fScrollBarsKeepLeft) puts the vertical one on the left, as fmVerticalScrollBarSide
             stored["ScrollBars"] = (int)scrollBars & 3;
             stored["KeepScrollBarsVisible"] = ((int)scrollBars >> 2) & 3;
+            stored["VerticalScrollBarSide"] = ((int)scrollBars >> 4) & 1;
         }
 
         return new MSFormsProperties(kind, stored, defaults);
@@ -176,6 +178,7 @@ internal sealed record class FormStream(Block Block, IReadOnlyList<RawSite> Site
         into["Enabled"] = (booleanProperties & FormEnabled) != 0;
         into["ScrollBars"] = scrollBars & 3;
         into["KeepScrollBarsVisible"] = (scrollBars >> 2) & 3;
+        into["VerticalScrollBarSide"] = (scrollBars >> 4) & 1;
     }
 
     // SiteClassInfo ([MS-OFORMS] 2.2.10.10.1): only its ClsID matters here

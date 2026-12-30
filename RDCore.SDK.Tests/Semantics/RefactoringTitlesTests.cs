@@ -105,4 +105,43 @@ public sealed class RefactoringTitlesTests
     [DataRow("fr", "gère CommandButton.Click")]
     public void TheLensOfAHandler_NamesTheClassAndTheEventItHandles(string language, string expected)
         => Assert.AreEqual(expected, RefactoringTitles.Handles("CommandButton", "Click", CultureInfo.GetCultureInfo(language)));
+
+    // a string may give a name to Controls or be compared with it, so no text says the symbol is called there.
+    [TestMethod]
+    [DataRow("en", "Named in a string", "What a string says is only known when the code runs. If the string is left as it is, the code may no longer find 'Foo'.",
+        "'Foo' is named in a string, at Main 5:17. Rename it there too?", "'Foo' is named in 2 strings, the first at Main 5:17. Rename it there too?")]
+    [DataRow("fr", "Nommé dans une chaîne", "Ce que dit une chaîne n'est connu qu'à l'exécution. Si la chaîne reste telle quelle, le code pourrait ne plus trouver « Foo ».",
+        "« Foo » est nommé dans une chaîne, à Main 5:17. Le renommer là aussi?", "« Foo » est nommé dans 2 chaînes, la première à Main 5:17. Le renommer là aussi?")]
+    public void ARenameOfAStringThatNamesTheSymbol_SaysItIsNamedThere(string language, string label, string description, string one, string many)
+    {
+        var culture = CultureInfo.GetCultureInfo(language);
+
+        Assert.AreEqual(label, RefactoringTitles.RenameInStringLabel(culture));
+        Assert.AreEqual(description, RefactoringTitles.RenameInStringDescription("Foo", culture));
+        Assert.AreEqual(one, RefactoringTitles.RenameInStringQuestion("Foo", 1, "Main 5:17", culture));
+        Assert.AreEqual(many, RefactoringTitles.RenameInStringQuestion("Foo", 2, "Main 5:17", culture));
+    }
+
+    [TestMethod]
+    [DataRow("en", "Makes an event handler",
+        "An event handler is known by its name. After the rename, a procedure that handles no event now would handle one.",
+        "After the rename, 'Title_Click' at Form1 4:12 becomes an event handler. Rename anyway?",
+        "After the rename, 2 procedures become event handlers, the first 'Title_Click' at Form1 4:12. Rename anyway?",
+        "Rename anyway", "Don't rename")]
+    [DataRow("fr", "Crée un gestionnaire d'événement",
+        "Un gestionnaire d'événement se reconnaît à son nom. Après le renommage, une procédure qui ne gère aucun événement en gérerait un.",
+        "Après le renommage, « Title_Click », à Form1 4:12, devient un gestionnaire d'événement. Renommer quand même?",
+        "Après le renommage, 2 procédures deviennent des gestionnaires d'événement, la première « Title_Click » à Form1 4:12. Renommer quand même?",
+        "Renommer quand même", "Ne pas renommer")]
+    public void ARenameThatMakesAHandler_IsAskedAbout_InEachLanguage(string language, string label, string description, string one, string many, string rename, string cancel)
+    {
+        var culture = CultureInfo.GetCultureInfo(language);
+
+        Assert.AreEqual(label, RefactoringTitles.RenameMakesHandlerLabel(culture));
+        Assert.AreEqual(description, RefactoringTitles.RenameMakesHandlerDescription(culture));
+        Assert.AreEqual(one, RefactoringTitles.RenameMakesHandlerQuestion("Title_Click", 1, "Form1 4:12", culture));
+        Assert.AreEqual(many, RefactoringTitles.RenameMakesHandlerQuestion("Title_Click", 2, "Form1 4:12", culture));
+        Assert.AreEqual(rename, RefactoringTitles.RenameMakesHandlerRename(culture));
+        Assert.AreEqual(cancel, RefactoringTitles.RenameMakesHandlerCancel(culture));
+    }
 }
