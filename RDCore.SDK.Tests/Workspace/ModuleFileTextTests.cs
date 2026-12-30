@@ -78,6 +78,24 @@ public sealed class ModuleFileTextTests
         Assert.AreSame(file, file.WithText(Text));
     }
 
+    // Encode() of a text that was changed and changed back writes it anew, where an unedited file's is the bytes that were read.
+    [TestMethod]
+    [DataRow("utf-8", new byte[] { 0xEF, 0xBB, 0xBF })]
+    [DataRow("utf-16", new byte[] { 0xFF, 0xFE })]
+    [DataRow("utf-16BE", new byte[] { 0xFE, 0xFF })]
+    [DataRow("utf-32", new byte[] { 0xFF, 0xFE, 0x00, 0x00 })]
+    public void AFilesByteOrderMark_IsThePreambleOfItsEncoding_AndIsWrittenOnce(string encoding, byte[] mark)
+    {
+        byte[] bytes = [.. mark, .. Encoding.GetEncoding(encoding).GetBytes(Text)];
+
+        var file = ModuleFileText.Decode(bytes, ModuleFileText.DefaultAnsiCodePage);
+
+        Assert.AreEqual(Text, file.Text);
+        CollectionAssert.AreEqual(mark, file.Encoding.GetPreamble());
+        CollectionAssert.AreEqual(bytes, file.Encode());
+        CollectionAssert.AreEqual(bytes, file.WithText("x").WithText(Text).Encode());
+    }
+
     [TestMethod]
     public void AFileGivenATextItsEncodingCannotWrite_IsRefused()
     {
