@@ -329,6 +329,60 @@ namespace RDCore.SDK {
                 return ResourceManager.GetString("FormDesigner_InvalidDocument", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The form&apos;s document.
+        /// </summary>
+        internal static string FormDesigner_Document {
+            get {
+                return ResourceManager.GetString("FormDesigner_Document", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: {1}.
+        /// </summary>
+        internal static string FormDesigner_InDocument {
+            get {
+                return ResourceManager.GetString("FormDesigner_InDocument", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}, line {1}: {2}.
+        /// </summary>
+        internal static string FormDesigner_AtLine {
+            get {
+                return ResourceManager.GetString("FormDesigner_AtLine", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} is not an RDForms form, so the document holds no form..
+        /// </summary>
+        internal static string FormDesigner_NotAForm {
+            get {
+                return ResourceManager.GetString("FormDesigner_NotAForm", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} is in format {1}. This version of RDForms reads formats up to {2}..
+        /// </summary>
+        internal static string FormDesigner_LaterFormat {
+            get {
+                return ResourceManager.GetString("FormDesigner_LaterFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} needs a later version of RDForms..
+        /// </summary>
+        internal static string FormDesigner_ReservedForLaterVersion {
+            get {
+                return ResourceManager.GetString("FormDesigner_ReservedForLaterVersion", resourceCulture);
+            }
+        }
 
         /// <summary>
         ///   Looks up a localized string similar to The form&apos;s designer data is not where its module says it is in its .frx file..

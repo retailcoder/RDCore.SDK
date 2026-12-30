@@ -228,6 +228,24 @@
   <data name="FormDesigner_InvalidDocument" xml:space="preserve">
     <value>The form&apos;s RDForms document (.xaml) holds no form.</value>
   </data>
+  <data name="FormDesigner_Document" xml:space="preserve">
+    <value>The form's document</value>
+  </data>
+  <data name="FormDesigner_InDocument" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
+  <data name="FormDesigner_AtLine" xml:space="preserve">
+    <value>{0}, line {1}: {2}</value>
+  </data>
+  <data name="FormDesigner_NotAForm" xml:space="preserve">
+    <value>{0} is not an RDForms form, so the document holds no form.</value>
+  </data>
+  <data name="FormDesigner_LaterFormat" xml:space="preserve">
+    <value>{0} is in format {1}. This version of RDForms reads formats up to {2}.</value>
+  </data>
+  <data name="FormDesigner_ReservedForLaterVersion" xml:space="preserve">
+    <value>{0} needs a later version of RDForms.</value>
+  </data>
   <data name="ProjectFile_InvalidJson" xml:space="preserve">
     <value>The project file &apos;{0}&apos; cannot be read, at line {1}, position {2}: {3}</value>
   </data>

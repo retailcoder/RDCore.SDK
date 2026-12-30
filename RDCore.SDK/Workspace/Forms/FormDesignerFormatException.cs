@@ -1,4 +1,5 @@
-﻿using RDCore.SDK.Forms;
+﻿using System.Globalization;
+using RDCore.SDK.Forms;
 
 namespace RDCore.SDK.Workspace.Forms;
 
@@ -74,6 +75,16 @@ public enum FormDesignerFormatProblem
     /// An RDForms form's document holds no form, as its <see cref="IFormDocumentReader"/> reads it.
     /// </summary>
     InvalidDocument,
+
+    /// <summary>
+    /// An RDForms form's document is in a later format than its <see cref="IFormDocumentReader"/> reads.
+    /// </summary>
+    LaterFormat,
+
+    /// <summary>
+    /// An RDForms form's document uses something that is reserved for a later version of RDForms: an element, an attribute or a value.
+    /// </summary>
+    ReservedForLaterVersion,
 }
 
 /// <summary>
@@ -100,10 +111,78 @@ public sealed class FormDesignerFormatException : SdkException
         : base(MessageOf(problem), inner: inner)
         => Problem = problem;
 
+    private FormDesignerFormatException(DocumentProblem found, Exception? inner = null)
+        : base(found.ToMessage(), inner: inner)
+    {
+        _found = found;
+        Problem = found.Problem;
+        Line = found.Line;
+    }
+
+    private readonly DocumentProblem? _found;
+
     /// <summary>
     /// Gets what is wrong with the designer data.
     /// </summary>
     public FormDesignerFormatProblem Problem { get; }
+
+    /// <summary>
+    /// Gets the line of the RDForms document the problem is on, from 1; 0 when the problem is not on one line, or its line is not known.
+    /// </summary>
+    public int Line { get; }
+
+    /// <summary>
+    /// Makes the exception for a document that holds no form (<see cref="FormDesignerFormatProblem.InvalidDocument"/>).
+    /// </summary>
+    /// <remarks>
+    /// The message names <paramref name="name"/> and the line. When <see cref="FormDesigner"/> read the document of a module, it names the document's file too.
+    /// </remarks>
+    /// <param name="name">
+    /// The element that is there instead of a form, as the document writes it; <see langword="null"/> when no element is to blame, as in a document that is not
+    /// well-formed XML.
+    /// </param>
+    /// <param name="line">The line it is on, from 1; 0 when it is not known, and the message has no line.</param>
+    /// <returns>The exception, to be thrown by an <see cref="IFormDocumentReader"/>.</returns>
+    public static FormDesignerFormatException InvalidDocument(string? name, int line = 0)
+        => new(new DocumentProblem(FormDesignerFormatProblem.InvalidDocument, name, line));
+
+    /// <summary>
+    /// Makes the exception for a document in a later format than its reader reads (<see cref="FormDesignerFormatProblem.LaterFormat"/>).
+    /// </summary>
+    /// <remarks>
+    /// The message has both formats. When <see cref="FormDesigner"/> read the document of a module, it names the document's file too.
+    /// </remarks>
+    /// <param name="format">The document's format, such as <c>2027.1</c>.</param>
+    /// <param name="latest">The latest format the reader reads, such as <c>2026.1</c>.</param>
+    /// <returns>The exception, to be thrown by an <see cref="IFormDocumentReader"/>.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    public static FormDesignerFormatException LaterFormat(string format, string latest)
+    {
+        ArgumentNullException.ThrowIfNull(format);
+        ArgumentNullException.ThrowIfNull(latest);
+        return new(new DocumentProblem(FormDesignerFormatProblem.LaterFormat, format, Line: 0, latest));
+    }
+
+    /// <summary>
+    /// Makes the exception for a document that uses something reserved for a later version of RDForms
+    /// (<see cref="FormDesignerFormatProblem.ReservedForLaterVersion"/>).
+    /// </summary>
+    /// <remarks>
+    /// The message names <paramref name="name"/> and the line. When <see cref="FormDesigner"/> read the document of a module, it names the document's file too.
+    /// </remarks>
+    /// <param name="name">The element, the attribute or the value that is reserved, as the document writes it.</param>
+    /// <param name="line">The line it is on, from 1; 0 when it is not known, and the message has no line.</param>
+    /// <returns>The exception, to be thrown by an <see cref="IFormDocumentReader"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+    public static FormDesignerFormatException ReservedForLaterVersion(string name, int line = 0)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return new(new DocumentProblem(FormDesignerFormatProblem.ReservedForLaterVersion, name, line));
+    }
+
+    // the same problem, with the name of the file it is in, which a reader of the document's content does not know.
+    internal FormDesignerFormatException In(string document)
+        => new((_found ?? new DocumentProblem(Problem, Name: null, Line)) with { Document = document }, InnerException);
 
     private static FormDesignerFormatProblem ProblemOf(MSFormsFormatProblem problem) => problem switch
     {
@@ -130,6 +209,36 @@ public sealed class FormDesignerFormatException : SdkException
         FormDesignerFormatProblem.MissingDocument => Exceptions.FormDesigner_MissingDocument,
         FormDesignerFormatProblem.NoDocumentReader => Exceptions.FormDesigner_NoDocumentReader,
         FormDesignerFormatProblem.InvalidDocument => Exceptions.FormDesigner_InvalidDocument,
+        // with no word on what is later, the document as a whole is.
+        FormDesignerFormatProblem.LaterFormat or FormDesignerFormatProblem.ReservedForLaterVersion
+            => string.Format(CultureInfo.CurrentUICulture, Exceptions.FormDesigner_ReservedForLaterVersion, Exceptions.FormDesigner_Document),
         _ => Exceptions.FormDesigner_Truncated,
     };
+
+    // what is wrong with a document: Name is the element, attribute or value it is about, or the document's format, with the Latest that is read.
+    private sealed record class DocumentProblem(FormDesignerFormatProblem Problem, string? Name, int Line, string? Latest = null)
+    {
+        public string? Document { get; init; }
+
+        public string ToMessage()
+        {
+            var culture = CultureInfo.CurrentUICulture;
+            var document = Document ?? Exceptions.FormDesigner_Document;
+            if (Problem is FormDesignerFormatProblem.LaterFormat && Latest is not null)
+            {
+                return string.Format(culture, Exceptions.FormDesigner_LaterFormat, document, Name, Latest);
+            }
+
+            var sentence = Problem switch
+            {
+                FormDesignerFormatProblem.ReservedForLaterVersion when Name is not null => string.Format(culture, Exceptions.FormDesigner_ReservedForLaterVersion, Name),
+                FormDesignerFormatProblem.InvalidDocument when Name is not null => string.Format(culture, Exceptions.FormDesigner_NotAForm, Name),
+                _ => MessageOf(Problem),
+            };
+
+            return Line > 0 ? string.Format(culture, Exceptions.FormDesigner_AtLine, document, Line, sentence)
+                : Document is not null ? string.Format(culture, Exceptions.FormDesigner_InDocument, document, sentence)
+                : sentence;
+        }
+    }
 }

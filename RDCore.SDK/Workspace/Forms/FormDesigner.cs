@@ -356,7 +356,9 @@ public static partial class FormDesigner
     /// <exception cref="FormDesignerFormatException">
     /// The designer data cannot be read, as <see cref="Read(string?, ReadOnlyMemory{byte})"/> says; or, for an RDForms form, <paramref name="companion"/> is
     /// empty (<see cref="FormDesignerFormatProblem.MissingDocument"/>), no reader is registered for its document
-    /// (<see cref="FormDesignerFormatProblem.NoDocumentReader"/>), or its document holds no form (<see cref="FormDesignerFormatProblem.InvalidDocument"/>).
+    /// (<see cref="FormDesignerFormatProblem.NoDocumentReader"/>), or its reader refuses its document, which the message names
+    /// (<see cref="FormDesignerFormatProblem.InvalidDocument"/>, <see cref="FormDesignerFormatProblem.LaterFormat"/>,
+    /// <see cref="FormDesignerFormatProblem.ReservedForLaterVersion"/>).
     /// </exception>
     public static FormDescriptor? Read(string? modulePath, string? source, ReadOnlyMemory<byte> companion)
     {
@@ -370,9 +372,20 @@ public static partial class FormDesigner
             throw new FormDesignerFormatException(FormDesignerFormatProblem.MissingDocument);
         }
 
-        return DocumentReaders.TryGetValue(RDFormsDocumentExtension, out var reader)
-            ? reader.Read(companion)
-            : throw new FormDesignerFormatException(FormDesignerFormatProblem.NoDocumentReader);
+        if (!DocumentReaders.TryGetValue(RDFormsDocumentExtension, out var reader))
+        {
+            throw new FormDesignerFormatException(FormDesignerFormatProblem.NoDocumentReader);
+        }
+
+        try
+        {
+            return reader.Read(companion);
+        }
+        catch (FormDesignerFormatException problem)
+        {
+            var document = RDFormsDocumentOf(modulePath!);
+            throw problem.In(document[(document.LastIndexOfAny(['/', '\\']) + 1)..]);
+        }
     }
 
     /// <summary>
