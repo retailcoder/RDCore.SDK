@@ -75,6 +75,27 @@ public sealed class ProjectFilePathsTests
         }
     }
 
+    // Windows reads a name that ends with spaces or periods as written where a separator follows it, and drops them at the end of a path.
+    [TestMethod]
+    [DataRow(Local, "sq /x.png", @"C:\Work\Proj\sq \", true, DisplayName = "a space, with more after it")]
+    [DataRow(Local, "two../x.png", @"C:\Work\Proj\two..\", true, DisplayName = "periods, with more after it")]
+    [DataRow(Local, "sq ", @"C:\Work\Proj\sq \", false, DisplayName = "a space that ends the path is dropped")]
+    [DataRow("/home/me/Proj", "sq /x.png", "/home/me/Proj/sq ", true, DisplayName = "no separator is added where one at the end follows a link")]
+    public void ALinksName_IsReadAsTheFileSystemReadsIt(string folder, string path, string readsTheLink, bool refused)
+    {
+        var files = Substitute.For<IFileSystem>();
+        files.FileInfo.New(Arg.Any<string>()).Returns(call =>
+        {
+            var isLink = call.Arg<string>() == readsTheLink;
+            var info = Substitute.For<IFileInfo>();
+            info.Attributes.Returns(isLink ? FileAttributes.ReparsePoint : FileAttributes.Normal);
+            info.LinkTarget.Returns(isLink ? Elsewhere : null);
+            return info;
+        });
+
+        Assert.AreEqual(refused, ProjectFilePaths.LeavesTheMachine(files, folder, path));
+    }
+
     // C:lnk\Through.bas is relative to the current folder of the drive, which is the project's when rdc is started there.
     [TestMethod]
     [DataRow(Local, @"C:lnk\Through.bas", true)]

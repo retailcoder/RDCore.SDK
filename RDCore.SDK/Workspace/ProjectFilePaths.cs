@@ -118,7 +118,15 @@ public static class ProjectFilePaths
 
             // a stream of a folder (lnk::$INDEX_ALLOCATION) is the folder.
             at.Add(segment.Split(':')[0]);
-            if (TargetOf(fileSystem, new Location(root, at).ToString(separator)) is not { } target)
+            var asked = new Location(root, at).ToString(separator);
+            // Windows drops the spaces and periods that end a path, and keeps them in a name that a separator follows (but a single period): a name with
+            // more after it is asked with its separator.
+            if (separator == '\\' && ahead.Count > 0 && asked is [.., ' ' or '.'])
+            {
+                asked += separator;
+            }
+
+            if (TargetOf(fileSystem, asked) is not { } target)
             {
                 continue;
             }
