@@ -204,7 +204,7 @@ public static partial class FormDesigner
 
         try
         {
-            return CompanionOf(source) is { } reference && IsBesideModule(reference.FileName)
+            return CompanionOf(source) is { } reference && ProjectFilePaths.IsUnderFolder(reference.FileName)
                 ? Path.Combine(Path.GetDirectoryName(modulePath) ?? string.Empty, reference.FileName)
                 : null;
         }
@@ -213,13 +213,6 @@ public static partial class FormDesigner
             return null;
         }
     }
-
-    private static bool IsBesideModule(string fileName)
-        => fileName.Length > 0
-            && fileName.IndexOfAny(['\0', ':']) < 0
-            && fileName[0] is not ('/' or '\\')
-            && !Path.IsPathRooted(fileName)
-            && !fileName.Split('/', '\\').Contains("..");
 
     /// <summary>
     /// Reads the companion file of the form module at <paramref name="modulePath"/>: the file its source names (<see cref="CompanionOf(string)"/>), which is
@@ -268,7 +261,7 @@ public static partial class FormDesigner
                 problem = new FormDesignerFormatException(FormDesignerFormatProblem.MissingDocument);
             }
             else if (CompanionOf(source) is { } reference
-                && IsBesideModule(reference.FileName)
+                && ProjectFilePaths.IsUnderFolder(reference.FileName)
                 && fileSystem.Path.Combine(fileSystem.Path.GetDirectoryName(modulePath) ?? string.Empty, reference.FileName) is var path
                 && !LeavesTheMachine(reference.FileName, out problem)
                 && fileSystem.File.Exists(path))
