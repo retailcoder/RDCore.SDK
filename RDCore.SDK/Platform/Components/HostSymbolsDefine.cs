@@ -311,6 +311,13 @@ public record class DeadBranchesParams : IRequest, IRequest<DeadBranchesResult>
     /// <see cref="DefineSymbolsParams.PrecompilerTriviaJsonOf"/> gives it.
     /// </summary>
     public string PrecompilerTriviaJson { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The module's own <c>Option</c> directives (<strong>MS-VBAL §5.2.1</strong>), as <see cref="DefineSymbolsParams.Directives"/> says them:
+    /// <c>Option Compare</c> decides how a condition that compares <c>String</c> values reads (<strong>§3.4</strong>).
+    /// <see cref="ModuleDirectives.None"/>, which compares in binary, when the request does not say.
+    /// </summary>
+    public ModuleDirectives Directives { get; init; } = ModuleDirectives.None;
 }
 
 /// <summary>

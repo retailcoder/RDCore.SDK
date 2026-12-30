@@ -1,5 +1,6 @@
 using OmniSharp.Extensions.LanguageServer.Protocol.Serialization;
 using RDCore.SDK.Model.AST.Declarations;
+using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Platform.Components;
@@ -144,5 +145,14 @@ public sealed class DefineSymbolsSerializationTests
         Assert.IsNull(request.Library);
         Assert.AreEqual(0, request.LibraryPriority);
         Assert.AreEqual(ModuleType.StdModule, request.ModuleType);
+    }
+
+    // a condition that compares strings reads as the module's Option Compare says (MS-VBAL §3.4): the host is told it.
+    [TestMethod]
+    public void TheDirectivesOfADeadBranchesRequest_CrossTheWire()
+    {
+        var request = new DeadBranchesParams { Directives = ModuleDirectives.None with { Compare = OptionCompare.Text } };
+
+        Assert.AreEqual(OptionCompare.Text, Wire.RoundTrip(request).Directives.Compare);
     }
 }
