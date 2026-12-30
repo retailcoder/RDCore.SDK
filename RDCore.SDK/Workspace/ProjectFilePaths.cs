@@ -11,7 +11,7 @@ namespace RDCore.SDK.Workspace;
 public sealed class ProjectFileRefusedException(string message) : IOException(message);
 
 /// <summary>
-/// Why a path that a file of a project names is no file to open (<see cref="ProjectFilePaths.FileOf"/>).
+/// Why there is no file to open at a path that a file of a project names (<see cref="ProjectFilePaths.FileOf"/>).
 /// </summary>
 public enum ProjectFilePathProblem
 {
@@ -223,7 +223,7 @@ public static class ProjectFilePaths
     }
 
     /// <summary>
-    /// Why a path that a file of a project names is no file to open, as the user is told it.
+    /// Why there is no file to open at a path that a file of a project names, as the user is told it.
     /// </summary>
     /// <param name="problem">What <see cref="FileOf"/> found.</param>
     /// <param name="folder">The folder of the project.</param>
