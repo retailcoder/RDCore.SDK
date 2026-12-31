@@ -45,6 +45,7 @@ public static class LibraryJson
     /// </summary>
     /// <remarks>
     /// <list type="bullet">
+    /// <item>Version 13 states the dispatch identifier of an event (<see cref="EventDescription.DispId"/>).</item>
     /// <item>Version 12 states whether each class is extensible (<see cref="ClassDescription.IsExtensible"/>).</item>
     /// <item>Version 11 states what the text given to a parameter names (<see cref="ParameterDescription.TextName"/>).</item>
     /// <item>Version 10 states the members that give controls by name (<see cref="MemberDescription.GivesControlsByName"/>).</item>
@@ -60,7 +61,7 @@ public static class LibraryJson
     /// <item>Version 1 states a dependency by its name alone.</item>
     /// </list>
     /// </remarks>
-    public const int CurrentFormatVersion = 12;
+    public const int CurrentFormatVersion = 13;
 
     /// <summary>
     /// The oldest version of the format this reads.
@@ -76,7 +77,8 @@ public static class LibraryJson
     /// format version does not have (a dependency's identity before version 2, modules before version 3, a class's type name before version 4, an addition
     /// before version 5, the classes an object of a class is as well before version 6, the members a hidden default member stands for before version 7, a
     /// parameter given the name of a procedure before version 8, a parameter meant to be given a constant before version 9, a member that gives controls by
-    /// name before version 10, what a parameter's text names before version 11, a class that is not extensible before version 12).
+    /// name before version 10, what a parameter's text names before version 11, a class that is not extensible before version 12, an event's dispatch
+    /// identifier before version 13).
     /// </exception>
     public static LibraryDescription Read(string json)
     {
@@ -172,6 +174,15 @@ public static class LibraryJson
             throw new InvalidDataException(
                 $"The library description of '{description.Name}' is of format version {description.FormatVersion}, which does not state whether a class is "
                 + $"extensible, and states that '{nonextensible.Name}' is not.");
+        }
+
+        if (description.FormatVersion < 13 && description.Classes
+            .SelectMany(declared => declared.Events.Where(raised => raised.DispId is not null).Select(raised => $"{declared.Name}.{raised.Name}"))
+            .FirstOrDefault() is { } identifiedEvent)
+        {
+            throw new InvalidDataException(
+                $"The library description of '{description.Name}' is of format version {description.FormatVersion}, which states no dispatch identifier "
+                + $"of an event, and states one for '{identifiedEvent}'.");
         }
 
         // a name is one type or module of the library, whatever its case: VBA names are not case sensitive, and a library that declares one twice is not one a

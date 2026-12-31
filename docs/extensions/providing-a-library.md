@@ -43,6 +43,8 @@ A parameter whose text names a class or a function of the calling program states
 
 Each class states whether its objects can have members it does not declare, with `"isExtensible": true` or `false`, from format version 12 ([ClassDescription.IsExtensible](xref:RDCore.SDK.Runtime.Libraries.ClassDescription.IsExtensible)). Code that names an undeclared member of a class that is not extensible does not compile. On an extensible class, and on one that does not say, the code compiles, and raises error 438 at run time when the object does not have the member.
 
+An event of a class states the dispatch identifier it is raised with, when it has one, with `"dispId"`, from format version 13 ([EventDescription.DispId](xref:RDCore.SDK.Runtime.Libraries.EventDescription.DispId)).
+
 The file ships in the extension's folder, at `Symbols/<Name>.json` unless the attribute names another path:
 
 ```xml

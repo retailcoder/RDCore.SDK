@@ -43,6 +43,8 @@ Un paramètre dont le texte nomme une classe ou une fonction du programme appela
 
 Chaque classe indique si ses objets peuvent avoir des membres qu'elle ne déclare pas, avec `"isExtensible": true` ou `false`, à partir de la version 12 du format ([ClassDescription.IsExtensible](xref:RDCore.SDK.Runtime.Libraries.ClassDescription.IsExtensible)). Le code qui nomme un membre non déclaré d'une classe non extensible ne compile pas. Pour une classe extensible, ou qui ne l'indique pas, ce code compile, et lève l'erreur 438 à l'exécution quand l'objet n'a pas le membre.
 
+Un événement d'une classe indique avec `"dispId"` l'identificateur de dispatch avec lequel il est déclenché, quand il en a un, à partir de la version 13 du format ([EventDescription.DispId](xref:RDCore.SDK.Runtime.Libraries.EventDescription.DispId)).
+
 Le fichier est livré dans le dossier de l'extension, à `Symbols/<Name>.json`, sauf si l'attribut nomme un autre chemin :
 
 ```xml

@@ -772,6 +772,24 @@ public sealed record class EventDescription
     /// <summary>The name of the event.</summary>
     public string Name { get; init; } = string.Empty;
 
+    /// <summary>
+    /// The dispatch identifier the event is raised with, or <see langword="null"/> for an event that states none. A connection point's source calls
+    /// <c>IDispatch::Invoke</c> with it, and an object connected to the source (<c>ConnectToConnectionPoint</c>) answers with its member of the same
+    /// <c>VB_UserMemId</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// In a type library it is the member identifier (<c>FUNCDESC.memid</c>) of the method of the class's source interface, such as <c>-2147384830</c> for
+    /// <c>Enter</c> of an <c>MSForms</c> control. A description written by hand, as an extension's is, states it only for an event whose source has one. An
+    /// event with none is <see langword="null"/>: <c>0</c> is an identifier like any other.
+    /// </para>
+    /// <para>
+    /// A file states it from format version 13 (<see cref="LibraryJson.CurrentFormatVersion"/>). <see cref="LibrarySymbolReader"/> does not put it on the
+    /// event's symbol.
+    /// </para>
+    /// </remarks>
+    public int? DispId { get; init; }
+
     /// <summary>What the library says the event is.</summary>
     public string? Description { get; init; }
 
