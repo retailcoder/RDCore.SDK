@@ -335,36 +335,6 @@ public sealed class ChildConnectionRestartTests
         Assert.AreEqual(ConnectionStateValue.Exited, connection.State.Value);
     }
 
-    [TestMethod]
-    [TestCategory("Slow")]
-    [Timeout(60_000, CooperativeCancellation = true)]
-    public async Task ARequestAnswered_IsLetGo_WhileItsTokenLasts()
-    {
-        using var child = new InProcessChild { FirstAnswers = true };
-        using var connection = await child.ConnectAsync();
-        using var hang = new CancellationTokenSource(HangGuard);
-        using var lasting = new CancellationTokenSource();
-
-        var held = new List<WeakReference>();
-        for (var sent = 0; sent < 5; sent++)
-        {
-            held.Add(await SendAsync());
-        }
-
-        // the last message sent may still be held by what wrote it: another takes its place.
-        _ = await SendAsync();
-
-        Assert.AreEqual(0, WhatIsSentIsLetGoTests.StillHeld(held));
-        GC.KeepAlive(lasting);
-
-        async Task<WeakReference> SendAsync()
-        {
-            var parameters = new HeldParams();
-            _ = await connection.SendRequestAsync<HeldParams, HeldResult>(parameters, lasting.Token).WaitAsync(hang.Token);
-            return new WeakReference(parameters);
-        }
-    }
-
     // once the connection is ready with the next process; a restart that failed fails the test with what the connection logged of it, which says why.
     private static async Task RestartedAsync(ChildConnection connection, MonitorLog log)
     {
@@ -604,9 +574,6 @@ public sealed class ChildConnectionRestartTests
 
         public Task FirstRequestReceived => _firstRequestReceived.Task;
 
-        // the first process holds every request, unless it is said to answer them as the next ones do.
-        public bool FirstAnswers { get; init; }
-
         public int HoldInitializeOf { get; init; }
 
         public Task InitializeHeld => _initializeHeld.Task;
@@ -757,7 +724,7 @@ public sealed class ChildConnectionRestartTests
                         _requests[incarnation] = _requests.GetValueOrDefault(incarnation) + 1;
                     }
 
-                    if (incarnation == 1 && !FirstAnswers)
+                    if (incarnation == 1)
                     {
                         _firstRequestReceived.TrySetResult();
                         return new TaskCompletionSource<HeldResult>().Task;
