@@ -101,6 +101,26 @@ public sealed class RDFormsModuleTests
         => Assert.AreEqual(documentPath, FormDesigner.RDFormsDocumentOf(modulePath));
 
     [TestMethod]
+    [DataRow("forms/Form1.xaml", "forms/Form1.rdform")]
+    [DataRow("Form1.XAML", "Form1.rdform")]
+    [DataRow("my.forms/Main.Window.xaml", "my.forms/Main.Window.rdform")]
+    public void AnRDFormsDocumentsModule_IsTheRdformOfItsBaseNameBesideIt_AndItsDocumentIsItAgain(string documentPath, string modulePath)
+    {
+        Assert.AreEqual(modulePath, FormDesigner.RDFormsModuleOf(documentPath));
+        Assert.AreEqual(documentPath, FormDesigner.RDFormsDocumentOf(FormDesigner.RDFormsModuleOf(documentPath)), ignoreCase: true);
+    }
+
+    [TestMethod]
+    [DataRow("forms/Form1.xaml", true)]
+    [DataRow("Main.Window.Xaml", true)]
+    [DataRow("forms/Form1.rdform", false)]
+    [DataRow("my.xaml/Form1", false)]
+    [DataRow("Form1.xaml.bak", false)]
+    [DataRow(null, false)]
+    public void AnRDFormsDocument_IsAFileWithTheXamlExtension_InAnyCase(string? path, bool expected)
+        => Assert.AreEqual(expected, FormDesigner.IsRDFormsDocument(path));
+
+    [TestMethod]
     public void ReadCompanion_OfAnRDFormsModule_IsItsDocument()
     {
         var (fileSystem, modulePath) = Workspace("Form1\nTextBox Text1\n");
