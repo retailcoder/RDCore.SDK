@@ -192,8 +192,9 @@ public static partial class FormDesigner
     /// </returns>
     /// <remarks>
     /// A companion is in its module's folder, so a cited name is refused, as if the module named none, when it is rooted (<c>C:\x.frx</c>, <c>\x.frx</c>,
-    /// <c>/x.frx</c>), has a drive or stream colon, contains a NUL, or has a <c>..</c> segment. A module's text is not trusted: a program that reads or
-    /// deletes the companion at the returned path must not be led to a file elsewhere. <see cref="ReadCompanion"/> applies the same rule.
+    /// <c>/x.frx</c>), has a drive or stream colon, contains a NUL, has a <c>..</c> segment or one of periods and spaces alone, or names a device
+    /// (<c>NUL.frx</c>). A module's text is not trusted: a program that reads or deletes the companion at the returned path must not be
+    /// led to a file elsewhere. <see cref="ReadCompanion"/> applies the same rule.
     /// </remarks>
     public static string? CompanionPathOf(string modulePath, string? source)
     {
@@ -204,7 +205,7 @@ public static partial class FormDesigner
 
         try
         {
-            return CompanionOf(source) is { } reference && IsBesideModule(reference.FileName)
+            return CompanionOf(source) is { } reference && ProjectFilePaths.IsUnderFolder(reference.FileName)
                 ? Path.Combine(Path.GetDirectoryName(modulePath) ?? string.Empty, reference.FileName)
                 : null;
         }
@@ -213,13 +214,6 @@ public static partial class FormDesigner
             return null;
         }
     }
-
-    private static bool IsBesideModule(string fileName)
-        => fileName.Length > 0
-            && fileName.IndexOfAny(['\0', ':']) < 0
-            && fileName[0] is not ('/' or '\\')
-            && !Path.IsPathRooted(fileName)
-            && !fileName.Split('/', '\\').Contains("..");
 
     /// <summary>
     /// Reads the companion file of the form module at <paramref name="modulePath"/>: the file its source names (<see cref="CompanionOf(string)"/>), which is
@@ -268,7 +262,7 @@ public static partial class FormDesigner
                 problem = new FormDesignerFormatException(FormDesignerFormatProblem.MissingDocument);
             }
             else if (CompanionOf(source) is { } reference
-                && IsBesideModule(reference.FileName)
+                && ProjectFilePaths.IsUnderFolder(reference.FileName)
                 && fileSystem.Path.Combine(fileSystem.Path.GetDirectoryName(modulePath) ?? string.Empty, reference.FileName) is var path
                 && !LeavesTheMachine(reference.FileName, out problem)
                 && fileSystem.File.Exists(path))
@@ -356,7 +350,9 @@ public static partial class FormDesigner
     /// <exception cref="FormDesignerFormatException">
     /// The designer data cannot be read, as <see cref="Read(string?, ReadOnlyMemory{byte})"/> says; or, for an RDForms form, <paramref name="companion"/> is
     /// empty (<see cref="FormDesignerFormatProblem.MissingDocument"/>), no reader is registered for its document
-    /// (<see cref="FormDesignerFormatProblem.NoDocumentReader"/>), or its document holds no form (<see cref="FormDesignerFormatProblem.InvalidDocument"/>).
+    /// (<see cref="FormDesignerFormatProblem.NoDocumentReader"/>), or its reader refuses its document, which the message names
+    /// (<see cref="FormDesignerFormatProblem.InvalidDocument"/>, <see cref="FormDesignerFormatProblem.LaterFormat"/>,
+    /// <see cref="FormDesignerFormatProblem.ReservedForLaterVersion"/>).
     /// </exception>
     public static FormDescriptor? Read(string? modulePath, string? source, ReadOnlyMemory<byte> companion)
     {
@@ -370,9 +366,20 @@ public static partial class FormDesigner
             throw new FormDesignerFormatException(FormDesignerFormatProblem.MissingDocument);
         }
 
-        return DocumentReaders.TryGetValue(RDFormsDocumentExtension, out var reader)
-            ? reader.Read(companion)
-            : throw new FormDesignerFormatException(FormDesignerFormatProblem.NoDocumentReader);
+        if (!DocumentReaders.TryGetValue(RDFormsDocumentExtension, out var reader))
+        {
+            throw new FormDesignerFormatException(FormDesignerFormatProblem.NoDocumentReader);
+        }
+
+        try
+        {
+            return reader.Read(companion);
+        }
+        catch (FormDesignerFormatException problem)
+        {
+            var document = RDFormsDocumentOf(modulePath!);
+            throw problem.In(document[(document.LastIndexOfAny(['/', '\\']) + 1)..]);
+        }
     }
 
     /// <summary>

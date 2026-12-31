@@ -1,3 +1,4 @@
+using System.Globalization;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Runtime.Abstract.Execution;
@@ -13,7 +14,11 @@ namespace RDCore.SDK.Runtime;
 /// <remarks>
 /// <para>
 /// A target is canonical, so that a rule matches it with an ordinal lookup, which survives serialization: lower case, and a native library is its file name,
-/// with no folder and no <c>.dll</c> (<c>Lib "kernel32"</c>, <c>Lib "kernel32.dll"</c> and <c>Lib "C:\Windows\System32\kernel32.dll"</c> are one library).
+/// with no drive, no folder and no <c>.dll</c> (<c>Lib "kernel32"</c>, <c>Lib "kernel32.dll"</c> and <c>Lib "C:\Windows\System32\kernel32.dll"</c> are one
+/// library). A library's name is read as Windows reads it, on every platform: up to a null character, a path with its <c>.</c> and <c>..</c> resolved, and
+/// a file name without the dots and spaces it ends with, or a <c>::$DATA</c> after it. White space before the name is dropped. A dot that ends a name with
+/// no extension stays: <c>mylib.</c> is another library than <c>mylib</c>. Names alone are compared: no file is looked up. An entry point is read up to a
+/// null character, and an ordinal is its number (<c>#012</c> is <c>#12</c>).
 /// Binding and messages use the entry point as written (<see cref="EntryPointOf"/>): <c>GetProcAddress</c> and <c>dlsym</c> are case-sensitive.
 /// </para>
 /// <para>
@@ -52,10 +57,11 @@ public readonly record struct ExecutionTarget(string Library, string? Member)
     /// The target of a call of a <c>Declare</c>: its library and its entry point.
     /// </summary>
     /// <param name="member">The member called.</param>
-    /// <returns>The target; <see langword="null"/> for a member that is not a <c>Declare</c>, or whose library is not named.</returns>
+    /// <returns>The target; <see langword="null"/> for a member that is not a <c>Declare</c>, or whose <c>Lib</c> names no file: it is
+    /// empty, is a path that ends with a separator, or is one of which <c>.</c> and <c>..</c> leave nothing.</returns>
     public static ExecutionTarget? Of(VBTypeMemberSymbol member)
         => LibraryFileOf(LibraryOf(member)) is { } file && EntryPointOf(member) is { } entryPoint
-            ? new ExecutionTarget(file, entryPoint.ToLowerInvariant())
+            ? new ExecutionTarget(file, EntryPointKeyOf(entryPoint))
             : null;
 
     // the target of an object created or obtained by its ProgID: the part before the first '.', and the rest; null for an empty ProgID, or one that
@@ -137,7 +143,7 @@ public readonly record struct ExecutionTarget(string Library, string? Member)
                 var bang = text.IndexOf('!');
                 var library = LibraryFileOf(bang < 0 ? text : text[..bang]);
                 return library is null || bang == text.Length - 1 ? null
-                    : new ExecutionTarget(library, bang < 0 ? null : text[(bang + 1)..].ToLowerInvariant());
+                    : new ExecutionTarget(library, bang < 0 ? null : EntryPointKeyOf(text[(bang + 1)..]));
 
             case ExecutionCategory.Automation:
                 return text.EndsWith('.') ? null : OfProgId(text);
@@ -154,16 +160,27 @@ public readonly record struct ExecutionTarget(string Library, string? Member)
     internal string KeyIn(ExecutionCategory category)
         => Member is null ? Library : $"{Library}{(category is ExecutionCategory.LibraryImports ? '!' : '.')}{Member}";
 
-    // a native library's file name, canonical: no folder (either separator, whatever the platform), no .dll, lower case.
+    // a native library's file name, canonical: no folder (either separator, whatever the platform) or drive, no .dll, lower case; of the name the loader
+    // reads, which ends at a null character. Windows drops the dots and spaces a file name ends with, and ::$DATA is the file itself; any other stream is
+    // not. A dot after a name with no extension says that it has none, so it stays: LoadLibrary("mylib.") does not load mylib.dll. White space before the
+    // name is dropped too.
     private static string? LibraryFileOf(string? library)
     {
-        var text = library?.Trim();
-        if (string.IsNullOrEmpty(text))
+        var text = UpToNull(library ?? string.Empty).TrimStart().TrimEnd(' ');
+        if (text.Length > 2 && text[1] == ':' && char.IsAsciiLetter(text[0]))
         {
-            return null;
+            text = text[2..];
         }
 
-        var file = text[(text.LastIndexOfAny(['/', '\\']) + 1)..];
+        var file = FilePartOf(text);
+        var name = file.TrimEnd('.', ' ');
+        if (name.EndsWith("::$DATA", StringComparison.OrdinalIgnoreCase))
+        {
+            file = name[..^7];
+            name = file.TrimEnd('.', ' ');
+        }
+
+        file = name.Contains('.') || !file.AsSpan(name.Length).Contains('.') ? name : name + ".";
         if (file.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
         {
             file = file[..^4];
@@ -171,4 +188,52 @@ public readonly record struct ExecutionTarget(string Library, string? Member)
 
         return file.Length == 0 ? null : file.ToLowerInvariant();
     }
+
+    // the part of a path that is its file: the last one left when each "." is dropped, and each ".." with the part before it. Empty for a path that ends
+    // with a separator, or of which nothing is left.
+    private static string FilePartOf(string path)
+    {
+        var parts = path.Split('/', '\\');
+        if (parts[^1].Length == 0)
+        {
+            return string.Empty;
+        }
+
+        var dropped = 0;
+        for (var i = parts.Length - 1; i >= 0; i--)
+        {
+            switch (parts[i])
+            {
+                case "" or ".":
+                    break;
+
+                case "..":
+                    dropped++;
+                    break;
+
+                default:
+                    if (dropped == 0)
+                    {
+                        return parts[i];
+                    }
+
+                    dropped--;
+                    break;
+            }
+        }
+
+        return string.Empty;
+    }
+
+    // an entry point, canonical: lower case, of the name it is looked up by, which ends at a null character; an ordinal is its number, however it is written.
+    private static string EntryPointKeyOf(string entryPoint)
+    {
+        var name = UpToNull(entryPoint);
+        return name.StartsWith('#') && int.TryParse(name.AsSpan(1), NumberStyles.Integer, CultureInfo.InvariantCulture, out var ordinal)
+            ? string.Create(CultureInfo.InvariantCulture, $"#{ordinal}")
+            : name.ToLowerInvariant();
+    }
+
+    // a text as a native function reads it.
+    private static string UpToNull(string text) => text.IndexOf('\0') is >= 0 and var end ? text[..end] : text;
 }

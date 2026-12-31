@@ -353,6 +353,16 @@ internal static class ControlStructures
 
         var (stored, defaults) = PropertiesOf(block, MorphData, kind);
         AddTextProps(ref reader, stored, defaults);
+        // these three keep TripleState in the byte of MultiSelect, which [MS-OFORMS] 2.5.52 gives no effect on them
+        if (kind is CheckBox or OptionButton or ToggleButton)
+        {
+            defaults["TripleState"] = false;
+            if (stored.Remove("MultiSelect", out var tripleState))
+            {
+                stored["TripleState"] = (int)tripleState == 1;
+            }
+        }
+
         if (kind == ComboBox)
         {
             // fmDisplayStyleList (7) is a drop-down list, fmStyleDropDownList (2); any other is a combo, fmStyleDropDownCombo (0)

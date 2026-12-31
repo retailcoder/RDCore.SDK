@@ -186,7 +186,7 @@ public sealed class DocStringsTests
     [TestMethod]
     public void InATreeOfSeveralFiles_AnAnnotationDescribesADeclarationOfItsOwnFileOnly()
     {
-        // the two parts write their lines at the same positions: only the file tells the annotation's member apart.
+        // the two files have their lines at the same positions: only the file tells the annotation's member apart.
         var parse = Parse([Procedure("Main", 5, 7), Procedure("Other", 5, 7, OtherFile)],
             Annotated(4, DocStrings.MemberDescriptionAnnotation, "Of the other part.", OtherFile));
 

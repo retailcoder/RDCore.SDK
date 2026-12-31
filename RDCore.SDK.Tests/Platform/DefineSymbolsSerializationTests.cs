@@ -1,5 +1,6 @@
 using OmniSharp.Extensions.LanguageServer.Protocol.Serialization;
 using RDCore.SDK.Model.AST.Declarations;
+using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Platform.Components;
@@ -48,7 +49,7 @@ public sealed class DefineSymbolsSerializationTests
         Assert.AreEqual(module.AbsoluteUri, read.ModuleUri!.AbsoluteUri);
     }
 
-    // each Implements directive is where its file and its range say, since a module written in several files repeats ranges: a location is written as
+    // each Implements directive is where its file and its range say, since two files repeat ranges: a location is written as
     // SourceLocation is anywhere on the wire.
     [TestMethod]
     public void WhereEachImplementsIsWritten_IsItsFileAndItsRange_OnTheWire()
@@ -70,7 +71,7 @@ public sealed class DefineSymbolsSerializationTests
         CollectionAssert.AreEqual(request.ImplementedInterfaceLocations.ToArray(), read.ImplementedInterfaceLocations.ToArray());
     }
 
-    // a symbol says the document it is written in, and a local's UnlessLive where each declaration is: a module written in several files repeats ranges.
+    // a symbol says the document it is written in, and a local's UnlessLive where each declaration is: two files repeat ranges.
     [TestMethod]
     public void TheDocumentOfASymbol_AndWhereItsLocalIsDeclaredUnlessLive_AreOnTheWire()
     {
@@ -106,7 +107,7 @@ public sealed class DefineSymbolsSerializationTests
         CollectionAssert.AreEqual(request.Symbols[0].Locals[0].UnlessLive.ToArray(), read.Locals.Single().UnlessLive.ToArray());
     }
 
-    // the dead branches of a module written in two files are each where its file says, since both files repeat ranges (MS-VBAL §3.4).
+    // dead branches in two files are each where its file says, since both files repeat ranges (MS-VBAL §3.4).
     [TestMethod]
     public void TheDeadBranchesOfAReply_AreTheirFilesAndTheirRanges_OnTheWire()
     {
@@ -144,5 +145,14 @@ public sealed class DefineSymbolsSerializationTests
         Assert.IsNull(request.Library);
         Assert.AreEqual(0, request.LibraryPriority);
         Assert.AreEqual(ModuleType.StdModule, request.ModuleType);
+    }
+
+    // a condition that compares strings reads as the module's Option Compare says (MS-VBAL §3.4): the host is told it.
+    [TestMethod]
+    public void TheDirectivesOfADeadBranchesRequest_CrossTheWire()
+    {
+        var request = new DeadBranchesParams { Directives = ModuleDirectives.None with { Compare = OptionCompare.Text } };
+
+        Assert.AreEqual(OptionCompare.Text, Wire.RoundTrip(request).Directives.Compare);
     }
 }

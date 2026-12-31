@@ -7,7 +7,9 @@ namespace RDCore.Tests.Forms;
 /// <c>ExploreTextboxEvents.frx</c> and <c>Resources.frx</c> are forms of rubberduck-vba/MVVM (MIT), exported by the VBE;
 /// <c>FormSizeProbe.frx</c> is an empty form whose inside size was measured in Excel (333 × 285 points);
 /// <c>AllControls.storage</c> is a form's storage written by Microsoft Forms 2.0 itself (<c>IPersistStorage.Save</c>),
-/// with no blob header. Each expected value was decoded by hand from the file's bytes.
+/// with no blob header; <c>TripleState.frx</c> is a form made and exported in Excel, with <c>TripleState</c> and
+/// <c>VerticalScrollBarSide</c> set on some of its controls. Each expected value was decoded by hand from the file's
+/// bytes.
 /// </remarks>
 [TestClass]
 public sealed class MSFormsReaderTests
@@ -384,6 +386,40 @@ public sealed class MSFormsReaderTests
         Assert.AreEqual(8.1, Control(design, "TextBox1").Properties.Get<MSFormsFont>("Font").Size, Tolerance);
         Assert.AreEqual("Label1", Control(design, "Label1").Properties.Get<string>("Caption"));
         Assert.AreEqual(Points(2328), Control(design, "Label1").Site!.Top, Tolerance);
+    }
+
+    [TestMethod]
+    [DataRow("CheckBox1", true)]
+    [DataRow("CheckBox2", false)]
+    [DataRow("CheckBox3", true)]
+    [DataRow("OptionButton1", true)]
+    [DataRow("OptionButton2", false)]
+    [DataRow("ToggleButton1", true)]
+    [DataRow("ToggleButton2", false)]
+    public void TripleStateForm_Buttons_GiveTripleState_AndNoMultiSelect(string name, bool tripleState)
+    {
+        var button = Control(Read("TripleState.frx"), name).Properties;
+
+        Assert.AreEqual(tripleState, button.Get<bool>("TripleState"));
+        Assert.AreEqual(tripleState, button.IsStored("TripleState"));
+        Assert.IsFalse(button.TryGet("MultiSelect", out _));
+    }
+
+    [TestMethod]
+    public void TripleStateForm_ANullCheckBox_StoresAValueThatIsNeitherZeroNorOne()
+    {
+        Assert.AreEqual("2", Control(Read("TripleState.frx"), "CheckBox3").Properties.Get<string>("Value"));
+    }
+
+    [TestMethod]
+    [DataRow("Frame1", 1)]
+    [DataRow("Frame2", 0)]
+    public void TripleStateForm_Frames_GiveTheirVerticalScrollBarSide(string name, int side)
+    {
+        var frame = Control(Read("TripleState.frx"), name).Properties;
+
+        Assert.AreEqual(2, frame.Get<int>("ScrollBars"));
+        Assert.AreEqual(side, frame.Get<int>("VerticalScrollBarSide"));
     }
 
     [TestMethod]

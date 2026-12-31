@@ -161,7 +161,7 @@ public sealed class LiveHeadersTests
         Assert.AreSame(declare, module.Children[0]);
     }
 
-    // the children of a module written in two files: a position in one says nothing of a position in the other.
+    // children written in two files: a position in one says nothing of a position in the other.
     [TestMethod]
     public void ADeclarationOfAnotherFile_StaysWhereItIs()
     {

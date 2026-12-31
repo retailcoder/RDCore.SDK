@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Abstractions.TestingHelpers;
 using System.Text;
 using RDCore.SDK.Model.AST.Declarations;
@@ -15,7 +16,7 @@ public sealed class RDFormsModuleTests
 {
     private const string Code = "Attribute VB_Name = \"Form1\"\r\nAttribute VB_PredeclaredId = True\r\nOption Explicit\r\n";
 
-    // a document of lines: the form's name, then one control a line, its class and its name; "!" alone holds no form.
+    // a document of lines: the form's name, then one control a line, its class and its name; "!" alone holds no form, and "!" with words is a refusal of them.
     private sealed class LinesReader : IFormDocumentReader
     {
         public string DocumentExtension => FormDesigner.RDFormsDocumentExtension;
@@ -27,6 +28,18 @@ public sealed class RDFormsModuleTests
             if (lines is ["!"])
             {
                 throw new FormDesignerFormatException(FormDesignerFormatProblem.InvalidDocument);
+            }
+
+            if (lines[0].StartsWith('!'))
+            {
+                throw lines[0].Split(' ') switch
+                {
+                    ["!Invalid", var line] => FormDesignerFormatException.InvalidDocument(null, int.Parse(line)),
+                    ["!Invalid", var name, var line] => FormDesignerFormatException.InvalidDocument(name, int.Parse(line)),
+                    ["!Reserved", var name, var line] => FormDesignerFormatException.ReservedForLaterVersion(name, int.Parse(line)),
+                    ["!Later", var format, var latest] => FormDesignerFormatException.LaterFormat(format, latest),
+                    _ => new InvalidOperationException(text),
+                };
             }
 
             var controls = lines.Skip(1).Select(line => line.Split(' ')).Select(parts => new FormControlDescriptor(parts[1], new FormControlClass("RDForms", parts[0]), null, null, []));
@@ -137,6 +150,56 @@ public sealed class RDFormsModuleTests
         Assert.IsFalse(string.IsNullOrWhiteSpace(missing!.Message));
         Assert.AreNotEqual(missing.Message, invalid!.Message);
         Assert.AreNotEqual(missing.Message, new FormDesignerFormatException(FormDesignerFormatProblem.NoDocumentReader).Message);
+    }
+
+    // the message is the subject: it is what the user is told in place of the form, in one sentence that says where to look.
+    [TestMethod]
+    [DataRow("!", "en", FormDesignerFormatProblem.InvalidDocument, 0, "Form1.xaml: The form's RDForms document (.xaml) holds no form.")]
+    [DataRow("!Invalid 3", "en", FormDesignerFormatProblem.InvalidDocument, 3, "Form1.xaml, line 3: The form's RDForms document (.xaml) holds no form.")]
+    [DataRow("!Invalid Window 1", "en", FormDesignerFormatProblem.InvalidDocument, 1, "Form1.xaml, line 1: Window is not an RDForms form, so the document holds no form.")]
+    [DataRow("!Reserved GridPanel 4", "en", FormDesignerFormatProblem.ReservedForLaterVersion, 4, "Form1.xaml, line 4: GridPanel needs a later version of RDForms.")]
+    [DataRow("!Reserved {0} 1200", "en", FormDesignerFormatProblem.ReservedForLaterVersion, 1200, "Form1.xaml, line 1200: {0} needs a later version of RDForms.")]
+    [DataRow("!Later 2027.1 2026.1", "en", FormDesignerFormatProblem.LaterFormat, 0, "Form1.xaml is in format 2027.1. This version of RDForms reads formats up to 2026.1.")]
+    [DataRow("!Invalid Window 1", "fr", FormDesignerFormatProblem.InvalidDocument, 1, "Form1.xaml, ligne 1 : Window n'est pas un formulaire RDForms; le document ne contient donc aucun formulaire.")]
+    [DataRow("!Reserved GridPanel 4", "fr", FormDesignerFormatProblem.ReservedForLaterVersion, 4, "Form1.xaml, ligne 4 : GridPanel exige une version plus r\u00E9cente de RDForms.")]
+    [DataRow("!Later 2027.1 2026.1", "fr", FormDesignerFormatProblem.LaterFormat, 0, "Form1.xaml est au format 2027.1. Cette version de RDForms lit les formats jusqu'\u00E0 2026.1.")]
+    public void AnRDFormsModule_WhoseDocumentIsRefused_NamesTheFileTheLineAndWhatIsRefused(string document, string language, FormDesignerFormatProblem problem, int line, string message)
+    {
+        FormDesigner.Register(Reader);
+        var culture = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        try
+        {
+            Assert.IsNull(FormDesigner.Read(@"forms\Form1.rdform", Code, Encoding.UTF8.GetBytes(document), out var refused));
+
+            Assert.AreEqual(message, refused!.Message);
+            Assert.AreEqual(problem, refused.Problem);
+            Assert.AreEqual(line, refused.Line);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = culture;
+        }
+    }
+
+    // who reads a document's text alone, with no file, is told the same without one.
+    [TestMethod]
+    public void ARefusalWithNoFile_SaysTheRest()
+    {
+        var culture = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        try
+        {
+            Assert.AreEqual("GridPanel needs a later version of RDForms.", FormDesignerFormatException.ReservedForLaterVersion("GridPanel").Message);
+            Assert.AreEqual("The form's document, line 4: GridPanel needs a later version of RDForms.", FormDesignerFormatException.ReservedForLaterVersion("GridPanel", 4).Message);
+            Assert.AreEqual("The form's document is in format 2027.1. This version of RDForms reads formats up to 2026.1.", FormDesignerFormatException.LaterFormat("2027.1", "2026.1").Message);
+            Assert.AreEqual("The form's document needs a later version of RDForms.", new FormDesignerFormatException(FormDesignerFormatProblem.LaterFormat).Message);
+            Assert.AreEqual("The form's document needs a later version of RDForms.", new FormDesignerFormatException(FormDesignerFormatProblem.ReservedForLaterVersion).Message);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = culture;
+        }
     }
 
     [TestMethod]

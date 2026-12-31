@@ -153,9 +153,8 @@ public sealed record class ModuleSemanticModel(
     /// what its attributes and its block headers state of it.
     /// </summary>
     /// <remarks>
-    /// The directives are the module's, whichever of its parts states them: a module whose <c>Partial</c> parts are written in several files has one set,
-    /// and an option that one part states holds in the code of every part. An analyzer reads them here: a part's own syntax tree
-    /// (<see cref="Model.AST.Declarations.ModuleNodeExtensions.GetModuleDirectives"/>) has only the directives that part writes.
+    /// An analyzer reads them here: the module's syntax tree (<see cref="Model.AST.Declarations.ModuleNodeExtensions.GetModuleDirectives"/>) has only
+    /// what is written in it, and nothing a block's header states.
     /// <see langword="null"/> when the host does not say.
     /// </remarks>
     public Model.Symbols.ModuleDirectives? Directives { get; init; }

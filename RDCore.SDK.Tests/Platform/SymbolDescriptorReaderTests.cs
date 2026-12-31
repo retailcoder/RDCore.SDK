@@ -298,7 +298,7 @@ public sealed class SymbolDescriptorReaderTests
 
     private static readonly Uri Document = new("file:///c:/ws/Mod1.bas");
 
-    // a module written in two files: a name it declares in a #If branch of the other file than the procedure's.
+    // a file other than the procedure's, with a name declared in one of its #If branches.
     private static readonly Uri OtherPart = new("file:///c:/ws/Mod1.Part2.bas");
 
     // what a descriptor declares is written in its document: its parameters, its locals and the fields of its type with it.

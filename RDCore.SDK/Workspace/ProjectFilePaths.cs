@@ -11,6 +11,33 @@ namespace RDCore.SDK.Workspace;
 public sealed class ProjectFileRefusedException(string message) : IOException(message);
 
 /// <summary>
+/// Why there is no file to open at a path that a file of a project names (<see cref="ProjectFilePaths.FileOf"/>).
+/// </summary>
+public enum ProjectFilePathProblem
+{
+    /// <summary>
+    /// The path is not written as one under the project's folder: it starts with a separator, has a colon (a drive, a web address) or a <c>..</c>, or names a
+    /// device. The file system is asked nothing about it.
+    /// </summary>
+    NotUnderFolder,
+
+    /// <summary>
+    /// The path leads to another machine, or to a device, through a link (<see cref="ProjectFilePaths.LeavesTheMachine"/>).
+    /// </summary>
+    AnotherMachine,
+
+    /// <summary>
+    /// The folder has no file of that path, in any letter case.
+    /// </summary>
+    NotFound,
+
+    /// <summary>
+    /// The folder has no file of that exact path, and more than one that differs from it only in letter case.
+    /// </summary>
+    SeveralInAnotherCase,
+}
+
+/// <summary>
 /// Which of the paths a project's files name the platform opens: never one that leads to another machine, or to a device. Opening a project contacts no
 /// machine that its files name.
 /// </summary>
@@ -91,7 +118,15 @@ public static class ProjectFilePaths
 
             // a stream of a folder (lnk::$INDEX_ALLOCATION) is the folder.
             at.Add(segment.Split(':')[0]);
-            if (TargetOf(fileSystem, new Location(root, at).ToString(separator)) is not { } target)
+            var asked = new Location(root, at).ToString(separator);
+            // Windows drops the spaces and periods that end a path, and keeps them in a name that a separator follows (but a single period): a name with
+            // more after it is asked with its separator.
+            if (separator == '\\' && ahead.Count > 0 && asked is [.., ' ' or '.'])
+            {
+                asked += separator;
+            }
+
+            if (TargetOf(fileSystem, asked) is not { } target)
             {
                 continue;
             }
@@ -116,6 +151,104 @@ public static class ProjectFilePaths
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// The file that a file of a project names by its path under the project's folder, such as the picture of a form (<c>assets/icons/save.png</c>).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The path is relative to the project's folder, with <c>/</c> or <c>\</c>. One that is not written so is refused by its text, the same on every platform,
+    /// and nothing is asked of the file system: a path that starts with a separator (<c>/x.png</c>, <c>\\host\share\x.png</c>), that has a colon
+    /// (<c>C:\x.png</c>, <c>https://host/x.png</c>), that has a <c>..</c>, or that names a device (<c>NUL.png</c>). A path through a link to another machine is
+    /// refused as <see cref="LeavesTheMachine"/> refuses it.
+    /// </para>
+    /// <para>
+    /// The file of the exact path is the one named. When there is none, it is the only file whose path differs from it in letter case alone, so a
+    /// project made on Windows opens on a file system that has regard to case.
+    /// </para>
+    /// <para>
+    /// The file is found, and not opened. A folder that cannot be read has no files.
+    /// </para>
+    /// </remarks>
+    /// <param name="fileSystem">The file system the project is on.</param>
+    /// <param name="folder">The absolute path of the project's folder.</param>
+    /// <param name="path">The path, as the project's file writes it.</param>
+    /// <param name="problem">Why there is no file to open; <see langword="null"/> when there is one. <see cref="MessageOf"/> says it to the user.</param>
+    /// <returns>The absolute path of the file; <see langword="null"/> when there is none to open.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    public static string? FileOf(IFileSystem fileSystem, string folder, string path, out ProjectFilePathProblem? problem)
+    {
+        ArgumentNullException.ThrowIfNull(fileSystem);
+        ArgumentNullException.ThrowIfNull(folder);
+        ArgumentNullException.ThrowIfNull(path);
+        if (!IsUnderFolder(path))
+        {
+            problem = ProjectFilePathProblem.NotUnderFolder;
+            return null;
+        }
+
+        var separator = folder.Contains('\\') ? '\\' : '/';
+        var start = folder.TrimEnd('/', '\\') + separator;
+        var names = path.Split('/', '\\').Where(name => name is not ("" or ".")).ToArray();
+        var exact = string.Join(separator, names);
+        problem = LeavesTheMachine(fileSystem, folder, exact) ? ProjectFilePathProblem.AnotherMachine : null;
+        if (problem is not null || fileSystem.File.Exists(start + exact))
+        {
+            return problem is null ? start + exact : null;
+        }
+
+        // every path that is the same but for case, a name at a time: a link among them is asked about before anything is asked of where it leads.
+        List<string> found = [string.Empty];
+        for (var i = 0; i < names.Length; i++)
+        {
+            var isFile = i == names.Length - 1;
+            var next = new List<string>();
+            foreach (var entry in found.SelectMany(under => EntriesOf(fileSystem, start, under, names[i])))
+            {
+                if (LeavesTheMachine(fileSystem, folder, entry))
+                {
+                    problem = ProjectFilePathProblem.AnotherMachine;
+                    return null;
+                }
+
+                if (isFile ? fileSystem.File.Exists(start + entry) : fileSystem.Directory.Exists(start + entry))
+                {
+                    next.Add(entry + (isFile ? string.Empty : separator));
+                }
+            }
+
+            found = next;
+        }
+
+        problem = found.Count switch
+        {
+            0 => ProjectFilePathProblem.NotFound,
+            1 => null,
+            _ => ProjectFilePathProblem.SeveralInAnotherCase,
+        };
+        return problem is null ? start + found[0] : null;
+    }
+
+    /// <summary>
+    /// Why there is no file to open at a path that a file of a project names, as the user is told it.
+    /// </summary>
+    /// <param name="problem">What <see cref="FileOf"/> found.</param>
+    /// <param name="folder">The folder of the project.</param>
+    /// <param name="path">The path, as the project's file writes it.</param>
+    /// <param name="culture">The language of the reader; the current UI culture by default.</param>
+    /// <returns>The message, which names the path and the folder.</returns>
+    public static string MessageOf(ProjectFilePathProblem problem, string folder, string path, CultureInfo? culture = null)
+    {
+        culture ??= CultureInfo.CurrentUICulture;
+        var name = problem switch
+        {
+            ProjectFilePathProblem.NotUnderFolder => "ProjectFile_NotUnderFolder",
+            ProjectFilePathProblem.AnotherMachine => "ProjectFile_OwnFileLeavesTheMachine",
+            ProjectFilePathProblem.SeveralInAnotherCase => "ProjectFile_SeveralInAnotherCase",
+            _ => "ProjectFile_NotFound",
+        };
+        return string.Format(culture, Messages.GetString(name, culture) ?? "{0}: {1}", path, folder);
     }
 
     /// <summary>
@@ -195,6 +328,27 @@ public static class ProjectFilePaths
             var culture = CultureInfo.CurrentUICulture;
             throw new ProjectFileRefusedException(
                 string.Format(culture, Messages.GetString("ProjectFile_OwnFileLeavesTheMachine", culture) ?? "{0}: {1}", file, folder));
+        }
+    }
+
+    // whether a path is written as one of a file under the folder it is relative to: not rooted on any platform, with no colon (a drive, a stream, a URI's),
+    // no NUL, no .. and no device's name. A name of periods and spaces alone is refused with the .. it may be read as.
+    internal static bool IsUnderFolder(string path)
+        => path.IndexOfAny([':', '\0']) < 0 && path is not ['/' or '\\', ..] && path.Split('/', '\\') is var names
+            && names.Any(name => name is not ("" or "."))
+            && names.All(name => name is "" or "." || (name.TrimEnd('.', ' ').Length > 0 && !IsDeviceName(name.Split('.')[0].Trim())));
+
+    // the entries of a folder of the project that have this name in any letter case, as paths from the project's folder.
+    private static List<string> EntriesOf(IFileSystem fileSystem, string start, string under, string name)
+    {
+        try
+        {
+            return [.. fileSystem.Directory.EnumerateFileSystemEntries(start + under).Select(entry => fileSystem.Path.GetFileName(entry))
+                .Where(entry => string.Equals(entry, name, StringComparison.OrdinalIgnoreCase)).Select(entry => under + entry)];
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return [];
         }
     }
 

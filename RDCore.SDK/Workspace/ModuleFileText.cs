@@ -15,9 +15,8 @@ namespace RDCore.SDK.Workspace;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A file's encoding is read from its byte order mark: UTF-8, UTF-16 (little or big endian), or UTF-32 (little endian). A file without one is UTF-8 when its
-/// bytes are valid UTF-8, and is otherwise in the ANSI code page the caller names (<see cref="DefaultAnsiCodePage"/> when it has no setting to take it from).
-/// The code page of the operating system is never used: Linux and macOS have none, and a file would read differently on each machine.
+/// A file's encoding is what <see cref="ModuleFileEncoding"/> says of its bytes: the one its byte order mark names, or UTF-8 when they are valid UTF-8, and
+/// otherwise the ANSI code page the caller names (<see cref="DefaultAnsiCodePage"/> when it has no setting to take it from).
 /// </para>
 /// <para>
 /// The text keeps everything the file has: its byte order mark or its absence, each line's ending (a carriage return and a line feed, a line feed, or a carriage
@@ -31,7 +30,7 @@ public sealed partial class ModuleFileText
     /// The ANSI code page a file without a byte order mark that is not UTF-8 is read in when no setting names one: Windows-1252, the code page Office for
     /// Windows writes Western European module files in.
     /// </summary>
-    public const int DefaultAnsiCodePage = 1252;
+    public const int DefaultAnsiCodePage = ModuleFileEncoding.DefaultAnsiCodePage;
 
     private static readonly ResourceManager Messages = new("RDCore.SDK.Workspace.WorkspaceFileMessages", typeof(ModuleFileText).Assembly);
 
@@ -54,7 +53,8 @@ public sealed partial class ModuleFileText
     public string Text { get; }
 
     /// <summary>
-    /// The encoding the file is written in. It refuses a character it cannot write, and a byte it has no character for.
+    /// The encoding the file is written in. It refuses a character it cannot write, and a byte it has no character for. Its preamble
+    /// (<see cref="Encoding.GetPreamble"/>) is the byte order mark the file starts with, and is empty when the file has none.
     /// </summary>
     public Encoding Encoding { get; }
 
@@ -83,18 +83,17 @@ public sealed partial class ModuleFileText
     public static ModuleFileText Decode(byte[] bytes, int ansiCodePage)
     {
         ArgumentNullException.ThrowIfNull(bytes);
-        var ansi = CodePageEncoding.Strict(ansiCodePage);
-        var (encoding, preambleLength) = ByteOrderMarkOf(bytes) ?? (System.Text.Unicode.Utf8.IsValid(bytes) ? (new UTF8Encoding(false, throwOnInvalidBytes: true), 0) : (ansi, 0));
-        var preamble = bytes[..preambleLength];
+        var encoding = ModuleFileEncoding.Of(bytes, CodePageEncoding.Strict(ansiCodePage));
+        var preamble = encoding.GetPreamble();
         try
         {
-            return new ModuleFileText(encoding.GetString(bytes, preambleLength, bytes.Length - preambleLength), encoding, preamble, isLossless: true, bytes);
+            return new ModuleFileText(encoding.GetString(bytes, preamble.Length, bytes.Length - preamble.Length), encoding, preamble, isLossless: true, bytes);
         }
         catch (DecoderFallbackException)
         {
             var replacing = (Encoding)encoding.Clone();
             replacing.DecoderFallback = DecoderFallback.ReplacementFallback;
-            return new ModuleFileText(replacing.GetString(bytes, preambleLength, bytes.Length - preambleLength), encoding, preamble, isLossless: false, bytes);
+            return new ModuleFileText(replacing.GetString(bytes, preamble.Length, bytes.Length - preamble.Length), encoding, preamble, isLossless: false, bytes);
         }
     }
 
@@ -243,15 +242,6 @@ public sealed partial class ModuleFileText
     private static string Message(string name, params object[] arguments)
         => string.Format(CultureInfo.CurrentUICulture, Messages.GetString(name, CultureInfo.CurrentUICulture)!, arguments);
 
-    // the encoding a byte order mark says, and its length; UTF-32 LE before UTF-16 LE, whose mark it starts with.
-    private static (Encoding Encoding, int Length)? ByteOrderMarkOf(byte[] bytes) => bytes switch
-    {
-        [0xEF, 0xBB, 0xBF, ..] => (new UTF8Encoding(false, throwOnInvalidBytes: true), 3),
-        [0xFF, 0xFE, 0x00, 0x00, ..] => (new UTF32Encoding(bigEndian: false, byteOrderMark: false, throwOnInvalidCharacters: true), 4),
-        [0xFF, 0xFE, ..] => (new UnicodeEncoding(bigEndian: false, byteOrderMark: false, throwOnInvalidBytes: true), 2),
-        [0xFE, 0xFF, ..] => (new UnicodeEncoding(bigEndian: true, byteOrderMark: false, throwOnInvalidBytes: true), 2),
-        _ => null,
-    };
 
     [GeneratedRegex(@"\r\n|\r|\n")]
     private static partial Regex LineBreaks();

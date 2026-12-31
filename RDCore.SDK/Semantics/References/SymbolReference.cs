@@ -103,8 +103,8 @@ public sealed record class SymbolReference(Uri Module, SourceRange Range, Refere
 {
     /// <summary>
     /// The document the name is written in, as the <c>SourceLocation.Uri</c> of its nodes names it (<see cref="WorkspaceSymbol.DocumentUri"/>):
-    /// <see cref="Range"/> is a position of its text. A module written in several documents (<strong>RD-VBAL §5.1</strong>) has a part in each, all at
-    /// <see cref="Module"/>, and two of them can name a symbol at the same position. <see langword="null"/> where it is not known.
+    /// <see cref="Range"/> is a position of its text. For a block's module it is the file's, and not <see cref="Module"/>.
+    /// <see langword="null"/> where it is not known.
     /// </summary>
     public Uri? Document { get; init; }
 

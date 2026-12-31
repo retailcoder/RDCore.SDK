@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.IO.Abstractions;
+using NSubstitute;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
@@ -73,6 +75,27 @@ public sealed class ProjectFilePathsTests
         }
     }
 
+    // Windows reads a name that ends with spaces or periods as written where a separator follows it, and drops them at the end of a path.
+    [TestMethod]
+    [DataRow(Local, "sq /x.png", @"C:\Work\Proj\sq \", true, DisplayName = "a space, with more after it")]
+    [DataRow(Local, "two../x.png", @"C:\Work\Proj\two..\", true, DisplayName = "periods, with more after it")]
+    [DataRow(Local, "sq ", @"C:\Work\Proj\sq \", false, DisplayName = "a space that ends the path is dropped")]
+    [DataRow("/home/me/Proj", "sq /x.png", "/home/me/Proj/sq ", true, DisplayName = "no separator is added where one at the end follows a link")]
+    public void ALinksName_IsReadAsTheFileSystemReadsIt(string folder, string path, string readsTheLink, bool refused)
+    {
+        var files = Substitute.For<IFileSystem>();
+        files.FileInfo.New(Arg.Any<string>()).Returns(call =>
+        {
+            var isLink = call.Arg<string>() == readsTheLink;
+            var info = Substitute.For<IFileInfo>();
+            info.Attributes.Returns(isLink ? FileAttributes.ReparsePoint : FileAttributes.Normal);
+            info.LinkTarget.Returns(isLink ? Elsewhere : null);
+            return info;
+        });
+
+        Assert.AreEqual(refused, ProjectFilePaths.LeavesTheMachine(files, folder, path));
+    }
+
     // C:lnk\Through.bas is relative to the current folder of the drive, which is the project's when rdc is started there.
     [TestMethod]
     [DataRow(Local, @"C:lnk\Through.bas", true)]
@@ -97,6 +120,147 @@ public sealed class ProjectFilePathsTests
 
         Assert.IsTrue(ProjectFilePaths.LeavesTheMachine(files, OnAShare, @"C:beside\Through.bas"));
         Assert.IsFalse(ProjectFilePaths.LeavesTheMachine(files, OnAShare, @"C:Shared\Util.bas"));
+    }
+
+    // a file a form names, on a file system that has regard to case, whichever platform the test runs on.
+    [TestMethod]
+    [DataRow("assets/app.ico", "/home/me/Proj/assets/app.ico", DisplayName = "the exact name, though another differs in case")]
+    [DataRow("assets/APP.ICO", "/home/me/Proj/assets/APP.ICO", DisplayName = "the other exact name")]
+    [DataRow(@"assets\icons\save.png", "/home/me/Proj/assets/icons/save.png", DisplayName = "written with the other separator")]
+    [DataRow("./assets//icons/save.png", "/home/me/Proj/assets/icons/save.png")]
+    [DataRow("Assets/Icons/Save.PNG", "/home/me/Proj/assets/icons/save.png", DisplayName = "the only one that differs in case, folders included")]
+    [DataRow("DOCS/readme.md", "/home/me/Proj/docs/ReadMe.md", DisplayName = "one of two folders that differ in case has the file")]
+    [DataRow("my.assets/a..b.png", "/home/me/Proj/my.assets/a..b.png", DisplayName = "periods in names")]
+    public void AFileAProjectNames_IsTheExactOne_ThenTheOnlyOneInAnotherCase(string path, string file)
+    {
+        Assert.AreEqual(file, ProjectFilePaths.FileOf(new CaseSensitiveFiles().FileSystem, "/home/me/Proj", path, out var problem));
+        Assert.IsNull(problem);
+    }
+
+    [TestMethod]
+    [DataRow("assets/App.ico", ProjectFilePathProblem.SeveralInAnotherCase)]
+    [DataRow("assets/none.ico", ProjectFilePathProblem.NotFound)]
+    [DataRow("assets/icons", ProjectFilePathProblem.NotFound, DisplayName = "a folder")]
+    [DataRow("assets/app.ico/x.png", ProjectFilePathProblem.NotFound, DisplayName = "a file in the place of a folder")]
+    [DataRow("lnk/app.ico", ProjectFilePathProblem.AnotherMachine)]
+    [DataRow("LNK/app.ico", ProjectFilePathProblem.AnotherMachine, DisplayName = "a link that differs in case")]
+    [DataRow("Assets/Linked.ico", ProjectFilePathProblem.AnotherMachine, DisplayName = "a file that is a link, and differs in case")]
+    public void AFileAProjectNames_ThatIsNotToBeOpened_SaysWhy(string path, ProjectFilePathProblem expected)
+    {
+        var files = new CaseSensitiveFiles();
+
+        Assert.IsNull(ProjectFilePaths.FileOf(files.FileSystem, "/home/me/Proj", path, out var problem));
+        Assert.AreEqual(expected, problem);
+        Assert.IsEmpty(files.Left, string.Join("; ", files.Left));
+    }
+
+    [TestMethod]
+    [DataRow("//host.example/app.ico")]
+    [DataRow(@"\\host.example\share\app.ico")]
+    [DataRow(@"\\?\C:\app.ico")]
+    [DataRow("/app.ico")]
+    [DataRow(@"\app.ico")]
+    [DataRow(@"C:\app.ico")]
+    [DataRow("C:app.ico")]
+    [DataRow("https://host.example/app.ico")]
+    [DataRow("app.ico:stream")]
+    [DataRow("../app.ico")]
+    [DataRow(@"assets\..\app.ico", DisplayName = "a .. that stays in the folder")]
+    [DataRow("assets/.. /app.ico", DisplayName = "a .. with a space")]
+    [DataRow("a\0b.ico", DisplayName = "a NUL")]
+    [DataRow("assets/nul.ico")]
+    [DataRow("COM1/app.ico")]
+    [DataRow("")]
+    [DataRow(".")]
+    public void AFileAProjectNames_OutsideItsFolder_IsRefusedByItsText(string path)
+    {
+        var files = Substitute.For<IFileSystem>();
+
+        Assert.IsNull(ProjectFilePaths.FileOf(files, "/home/me/Proj", path, out var problem));
+        Assert.AreEqual(ProjectFilePathProblem.NotUnderFolder, problem);
+        Assert.IsEmpty(files.ReceivedCalls());
+    }
+
+    // a folder with a drive keeps its own separator, and one that ends with a separator has no second one.
+    [TestMethod]
+    [DataRow(Local)]
+    [DataRow(Local + @"\")]
+    public void AFileAProjectNames_IsUnderTheFolderAsItIsWritten(string folder)
+    {
+        var files = Substitute.For<IFileSystem>();
+        files.File.Exists(@"C:\Work\Proj\assets\app.ico").Returns(true);
+
+        Assert.AreEqual(@"C:\Work\Proj\assets\app.ico", ProjectFilePaths.FileOf(files, folder, "assets/app.ico", out _));
+    }
+
+    [TestMethod]
+    public void AFileAProjectNames_InAFolderThatCannotBeRead_IsNotFound()
+    {
+        var files = Substitute.For<IFileSystem>();
+        files.Directory.EnumerateFileSystemEntries(Arg.Any<string>()).Returns(_ => throw new UnauthorizedAccessException());
+
+        Assert.IsNull(ProjectFilePaths.FileOf(files, "/home/me/Proj", "assets/app.ico", out var problem));
+        Assert.AreEqual(ProjectFilePathProblem.NotFound, problem);
+    }
+
+    [TestMethod]
+    [DataRow("en")]
+    [DataRow("fr")]
+    public void EachProblemOfAPath_HasItsOwnMessage_WhichNamesThePathAndTheFolder(string culture)
+    {
+        var messages = Enum.GetValues<ProjectFilePathProblem>()
+            .Select(problem => ProjectFilePaths.MessageOf(problem, "/home/me/Proj", "assets/app.ico", CultureInfo.GetCultureInfo(culture))).ToArray();
+
+        CollectionAssert.AllItemsAreUnique(messages);
+        foreach (var message in messages)
+        {
+            StringAssert.Contains(message, culture == "fr" ? "« assets/app.ico »" : "'assets/app.ico'");
+            StringAssert.Contains(message, culture == "fr" ? "« /home/me/Proj »" : "'/home/me/Proj'");
+        }
+    }
+
+    // files in memory whose names have regard to case, which a MockFileSystem has on some platforms only; lnk and assets/linked.ico lead to another machine,
+    // and what is asked of them, or under them, but whether they are links would leave this one.
+    private sealed class CaseSensitiveFiles
+    {
+        private const string Folder = "/home/me/Proj/";
+        private static readonly string[] Files = ["assets/app.ico", "assets/APP.ICO", "assets/icons/save.png", "docs/ReadMe.md", "Docs/other.md", "my.assets/a..b.png"];
+        private static readonly string[] Links = ["lnk", "assets/linked.ico"];
+
+        public CaseSensitiveFiles()
+        {
+            FileSystem.Path.GetFileName(Arg.Any<string>()).Returns(call => call.Arg<string>()[(call.Arg<string>().LastIndexOf('/') + 1)..]);
+            FileSystem.File.Exists(Arg.Any<string>()).Returns(call => Files.Contains(Asked(call.Arg<string>())));
+            FileSystem.Directory.Exists(Arg.Any<string>()).Returns(call => Asked(call.Arg<string>()) is var name && Files.Any(file => file.StartsWith(name + "/", StringComparison.Ordinal)));
+            FileSystem.Directory.EnumerateFileSystemEntries(Arg.Any<string>()).Returns(call =>
+            {
+                var under = Asked(call.Arg<string>());
+                return [.. Files.Concat(Links).Where(file => file.StartsWith(under, StringComparison.Ordinal)).Select(file => Folder + under + file[under.Length..].Split('/')[0]).Distinct()];
+            });
+            FileSystem.FileInfo.New(Arg.Any<string>()).Returns(call =>
+            {
+                var isLink = Links.Contains(call.Arg<string>()[Folder.Length..]);
+                var info = Substitute.For<IFileInfo>();
+                info.Attributes.Returns(isLink ? FileAttributes.ReparsePoint : FileAttributes.Normal);
+                info.LinkTarget.Returns(isLink ? "//host.example/share" : null);
+                return info;
+            });
+        }
+
+        public IFileSystem FileSystem { get; } = Substitute.For<IFileSystem>();
+
+        public List<string> Left { get; } = [];
+
+        private string Asked(string path)
+        {
+            var name = path[Folder.Length..];
+            if (Links.Any(link => name == link || name.StartsWith(link + "/", StringComparison.Ordinal)))
+            {
+                Left.Add(path);
+            }
+
+            return name;
+        }
     }
 
     // the names are Windows' on every platform: a project is built on one and cloned on another.
