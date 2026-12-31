@@ -33,7 +33,7 @@ public interface IPlatformRequests
 internal sealed class LanguageServerPlatformRequests(ILanguageServerFacade server) : IPlatformRequests
 {
     public async Task<TResult> SendRequestAsync<TParams, TResult>(TParams request, CancellationToken token) where TParams : IRequest<TResult>
-        => await server.SendRequest(request, token);
+        => await Client.Connection.SentRequest.AnsweredAsync(own => server.SendRequest(request, own), token);
 }
 
 /// <summary>

@@ -98,7 +98,7 @@ public abstract class RDCoreServerApp(
     // the changes to documents the client has sent and the server has not applied yet, known as they arrive (HexIDE's findings desk #31).
     private readonly IncomingDocumentChanges _incomingChanges = new();
     public async Task<TResult> SendRequestAsync<TParams, TResult>(TParams request, CancellationToken token) where TParams : IRequest<TResult>
-        => await Server!.SendRequest(request, token);
+        => await Client.Connection.SentRequest.AnsweredAsync(own => Server!.SendRequest(request, own), token);
 
     public Task SendNotificationAsync<TParams>(TParams notification, CancellationToken token) where TParams : IRequest
     {

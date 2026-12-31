@@ -59,7 +59,8 @@ public static class FormattingTabSize
 
         try
         {
-            var answers = await server.Workspace.RequestConfiguration(new ConfigurationParams { Items = new Container<ConfigurationItem>(new ConfigurationItem { Section = EditorSection }) }, token);
+            var answers = await Client.Connection.SentRequest.AnsweredAsync(own => server.Workspace.RequestConfiguration(
+                new ConfigurationParams { Items = new Container<ConfigurationItem>(new ConfigurationItem { Section = EditorSection }) }, own), token);
             return EditorTabSizeOf(answers.FirstOrDefault());
         }
         catch (Exception exception) when (IsTheClientsError(exception, token))

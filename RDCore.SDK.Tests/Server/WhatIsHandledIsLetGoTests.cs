@@ -692,10 +692,15 @@ public sealed class WhatIsHandledIsLetGoTests
         protected override void OnLanguageServerStarted(ILanguageServer server) => started.TrySetResult(server);
     }
 
+    [Method("test/asked")]
+    private sealed record class AskedParams : MediatR.IRequest<AskedResult>;
+
+    private sealed record class AskedResult;
+
     [TestMethod]
     // an app on a pipe of its own, up and down.
     [TestCategory("Slow")]
-    public async Task AnRDCoreServer_OnARealPipe_LetsGoOfWhatIsHandled()
+    public async Task AnRDCoreServer_OnARealPipe_LetsGoOfWhatIsHandled_AndOfWhatItSent()
     {
         using var cap = new CancellationTokenSource(SafetyCap);
         // macOS: a pipe is a socket under $TMPDIR, and a socket path is at most 104 characters.
@@ -720,8 +725,36 @@ public sealed class WhatIsHandledIsLetGoTests
         var server = await UnlessTheAppFailsAsync(started.Task.WaitAsync(cap.Token));
 
         Assert.IsInstanceOfType<RDCoreRequestInvoker>(server.GetInvoker());
+
+        using var lasting = new CancellationTokenSource();
+        var held = new List<WeakReference>();
+        for (var sent = 0; sent < Messages; sent++)
+        {
+            held.Add(await AskTheClientAsync());
+        }
+
+        // the last message sent may still be held by what wrote it: another takes its place.
+        _ = await AskTheClientAsync();
+        Assert.AreEqual(0, Peer.Held(held));
+        GC.KeepAlive(lasting);
         await state.ProcessTokenSource.CancelAsync();
         await running.WaitAsync(cap.Token);
+
+        async Task<WeakReference> AskTheClientAsync()
+        {
+            var parameters = new AskedParams();
+            var asking = app.SendRequestAsync<AskedParams, AskedResult>(parameters, lasting.Token);
+            JObject asked;
+            do
+            {
+                asked = await UnlessTheAppFailsAsync(RawMessages.ReceiveAsync(client, cap.Token));
+            }
+            while ((string?)asked["method"] != "test/asked");
+
+            await RawMessages.SendAsync(writer, $$$"""{"jsonrpc":"2.0","id":{{{asked["id"]}}},"result":{}}""", cap.Token);
+            _ = await asking.WaitAsync(cap.Token);
+            return new WeakReference(parameters);
+        }
 
         async Task<T> UnlessTheAppFailsAsync<T>(Task<T> awaited)
         {
