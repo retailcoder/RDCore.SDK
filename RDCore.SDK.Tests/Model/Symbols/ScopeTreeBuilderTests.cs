@@ -238,6 +238,68 @@ public sealed class ScopeTreeBuilderTests
         return (@enum, new VBEnumConstMemberSymbol(Root, @enum.Uri, constantName, ScopeKind.Module, SymbolKindExt.EnumMember, R, R));
     }
 
+    // a foreign name (MS-VBAL §3.3.5.3) may have a dot, a bracket, a space or a percent sign, which an address escapes or reads as its own.
+    [TestMethod]
+    [DataRow("Total")]
+    [DataRow("Very Dark")]
+    [DataRow("1.5 mm")]
+    [DataRow("a.b.c")]
+    [DataRow("a[b]c")]
+    [DataRow("a%20b")]
+    [DataRow("Modèle")]
+    public void ASymbolOfAnyName_IsFoundByItsIdentity_WhereverItIsDeclared(string name)
+    {
+        var (fields, calls, colours) = (Module("Fields"), Module("Calls"), ClassModule("Colours"));
+        var field = Field(fields.Uri, name);
+        var declared = Procedure(calls.Uri, name);
+        var (parameter, local) = (Parameter(declared.Uri, name), Local(Procedure(calls.Uri, "DoWork").Uri, name));
+        var procedure = declared with { Parameters = [parameter] };
+        var doWork = Procedure(calls.Uri, "DoWork") with { Locals = [local] };
+        var (@enum, constant) = Enum(colours.Uri, name, name, AccessModifier.Public);
+        var global = PrecompilerConst(name);
+
+        var tree = Build([fields, calls, colours, field, procedure, doWork, @enum, constant, global]);
+
+        foreach (var symbol in new Symbol[] { fields, field, procedure, parameter, doWork, local, @enum, constant, global })
+        {
+            Assert.AreSame(symbol, tree.SymbolOf(new SemanticId(new Uri(symbol.Uri.AbsoluteUri))), symbol.Uri.AbsoluteUri);
+        }
+    }
+
+    [TestMethod]
+    public void DeclarationsOfOneName_AreFoundByTheirOwnIdentity_AndTheFirstOfThoseThatShareOne()
+    {
+        var module = Module("Mod1");
+        var field = Field(module.Uri, "Colour");
+        var (@enum, _) = Enum(module.Uri, "Colour", "Red");
+        var (first, second) = (Procedure(module.Uri, "DoWork"), Procedure(module.Uri, "DoWork", AccessModifier.Private));
+
+        var tree = Build([module, field, @enum, first, second]);
+
+        Assert.AreSame(field, tree.SymbolOf(field.SemanticId));
+        Assert.AreSame(@enum, tree.SymbolOf(@enum.SemanticId));
+        Assert.AreEqual(first.SemanticId, second.SemanticId);
+        Assert.AreSame(first, tree.SymbolOf(second.SemanticId));
+    }
+
+    [TestMethod]
+    public void WhatNoScopeDeclares_IsNoSymbol()
+    {
+        var module = Module("Mod1");
+        var (kept, removed) = (Field(module.Uri, "Kept"), Field(module.Uri, "Removed"));
+        var point = new VBUserDefinedTypeMemberSymbol(Root, module.Uri, "Point", ScopeKind.Module, R, R, AccessModifier.Public);
+        var x = new Uri(point.Uri.AbsoluteUri + ".X");
+
+        Assert.AreSame(removed, Build([module, kept, removed]).SymbolOf(removed.SemanticId));
+        var tree = Build([module, kept, point]);
+
+        Assert.IsNull(tree.SymbolOf(removed.SemanticId), "a tree without it");
+        Assert.IsNull(tree.SymbolOf(new SemanticId(x)), "a field of a Type is reached by member access");
+        Assert.IsNull(tree.SymbolOf(new SemanticId(Root)), "a project has a scope, and no symbol");
+        Assert.IsNull(tree.SymbolOf(new SemanticId(StaticSymbol.GlobalUri)), "nor has the global scope one");
+        Assert.IsNull(tree.SymbolOf(default));
+    }
+
     [TestMethod]
     public void AProcedureWhoseModuleIsAbsent_IsParentedToTheGlobalScope()
     {
