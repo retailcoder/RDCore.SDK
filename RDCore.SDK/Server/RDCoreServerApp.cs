@@ -166,6 +166,7 @@ public abstract class RDCoreServerApp(
         var token = ServerStateProvider.ProcessTokenSource.Token;
         await BeforeRunAsync(args);
 
+        RDCoreRequestInvoker? invoker;
         try
         {
             _namedPipe = await CreateServerPipeAsync();
@@ -178,7 +179,7 @@ public abstract class RDCoreServerApp(
             var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             ConfigureServer(serverOptions, opened.Task);
             var server = OmniSharpLanguageServer.Create(serverOptions, externalServiceProvider);
-            RequestInvokerReplacement.Replace(server, serverOptions.DefaultScheduler, logger);
+            invoker = RequestInvokerReplacement.Replace(server, serverOptions.DefaultScheduler, logger);
 
             // the connection is open once Initialize returns its task, which waits for the client: what the client sent is read from here on.
             var initializing = server.Initialize(token);
@@ -192,6 +193,11 @@ public abstract class RDCoreServerApp(
             LogIfEnabled(LogLevel.Warning, TraceMessages.LanguageServerStoppedBeforeInitialize);
             return;
         }
+
+        // with OmniSharp's own invoker, nothing says whether a request runs.
+        using var idle = IdleCollection = invoker is not null && IdleCollection.IsOnFor(PlatformComponent, Environment.GetEnvironmentVariable(IdleCollection.Variable))
+            ? new IdleCollection(() => invoker.IsAtRest, () => GC.GetTotalAllocatedBytes(), CollectWhenIdle, TimeProvider.System)
+            : null;
 
         var shutdownTimeout = options.Value.Server.ShutdownTimeout;
         Task? stopping = null;
@@ -241,6 +247,18 @@ public abstract class RDCoreServerApp(
 
         Server.Dispose();
         LogIfEnabled(LogLevel.Information, TraceMessages.LanguageServerWaitForExitTaskCompleted);
+    }
+
+    /// <summary>
+    /// Gives the server's unused memory back while it is idle; <see langword="null"/> for a server that doesn't.
+    /// </summary>
+    internal IdleCollection? IdleCollection { get; private set; }
+
+    private void CollectWhenIdle()
+    {
+        var (started, before) = (System.Diagnostics.Stopwatch.GetTimestamp(), GC.GetGCMemoryInfo(GCKind.Any).TotalCommittedBytes);
+        IdleCollection.Collect();
+        LogIfEnabled(LogLevel.Debug, $"The server is idle: its heap went from {before >> 20} MB to {GC.GetGCMemoryInfo(GCKind.Any).TotalCommittedBytes >> 20} MB in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms.");
     }
 
     /// <summary>

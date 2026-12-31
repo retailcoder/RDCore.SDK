@@ -12,6 +12,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Server;
 using OmniSharp.Extensions.LanguageServer.Server;
 using RDCore.SDK;
 using RDCore.SDK.Client;
+using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Server;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Server.Services;
@@ -116,6 +117,15 @@ public sealed class WhatIsHandledIsLetGoTests
                     await HandleAsync(parameters, token);
                     return new JValue((string?)parameters["name"] ?? "");
                 }, new JsonRpcHandlerOptions { RequestProcessType = kind });
+            }
+
+            foreach (var runsAProgram in new[] { RDCoreComponentProtocol.HostExecute, RDCoreComponentProtocol.HostRunSessionExecute })
+            {
+                options.OnJsonRequest(runsAProgram, async (parameters, token) =>
+                {
+                    await HandleAsync(parameters, token);
+                    return new JObject();
+                }, new JsonRpcHandlerOptions { RequestProcessType = RequestProcessType.Serial });
             }
 
             options.OnJsonNotification("test/note", HandleAsync, new JsonRpcHandlerOptions { RequestProcessType = RequestProcessType.Serial });
@@ -372,6 +382,25 @@ public sealed class WhatIsHandledIsLetGoTests
 
         Assert.HasCount(ManyMessages, peer.Notes.Methods);
         Assert.IsLessThanOrEqualTo(KeptAtMost, Peer.Held(peer.Notes.Methods));
+    }
+
+    [TestMethod]
+    [DataRow("test/Serial", true, DisplayName = "another request")]
+    [DataRow(RDCoreComponentProtocol.HostExecute, false, DisplayName = "a program run")]
+    [DataRow(RDCoreComponentProtocol.HostRunSessionExecute, false, DisplayName = "a procedure run in a run session")]
+    public async Task AServer_IsNotAtRest_WhileARequestRuns_NorOnceItRanAProgram(string method, bool restsAfter)
+    {
+        using var peer = await Peer.StartAsync();
+        var invoker = (RDCoreRequestInvoker)peer.Subject.GetInvoker();
+        Assert.IsTrue(invoker.IsAtRest, "before anything is received");
+
+        await peer.SendAsync($$$"""{"jsonrpc":"2.0","id":1,"method":"{{{method}}}","params":{"does":"runs","name":"it"}}""");
+        var running = await peer.StartedAsync();
+        Assert.IsFalse(invoker.IsAtRest, "while the request runs");
+        running.End.SetResult();
+        _ = await peer.AnswerAsync("1");
+
+        Assert.AreEqual(restsAfter, invoker.IsAtRest, "once it is answered");
     }
 
     // an empty message would hold up the next one until the earlier ones are done with: all their stand-ins are still there.
@@ -725,6 +754,7 @@ public sealed class WhatIsHandledIsLetGoTests
         var server = await UnlessTheAppFailsAsync(started.Task.WaitAsync(cap.Token));
 
         Assert.IsInstanceOfType<RDCoreRequestInvoker>(server.GetInvoker());
+        Assert.IsNotNull(app.IdleCollection);
 
         using var lasting = new CancellationTokenSource();
         var held = new List<WeakReference>();
