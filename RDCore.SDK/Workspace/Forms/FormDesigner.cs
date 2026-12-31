@@ -72,6 +72,37 @@ public static partial class FormDesigner
     }
 
     /// <summary>
+    /// Whether the file at <paramref name="path"/> has the <see cref="RDFormsDocumentExtension"/> extension, in any case: the extension of an RDForms form's
+    /// document.
+    /// </summary>
+    /// <remarks>
+    /// Only the extension is checked. A <c>.xaml</c> file that is no form's document, such as <c>App.xaml</c>, gives <see langword="true"/>.
+    /// </remarks>
+    /// <param name="path">The path or relative URI of a file, or <see langword="null"/> for none.</param>
+    /// <returns>
+    /// <see langword="false"/> for <see langword="null"/> and for a file with no extension.
+    /// </returns>
+    public static bool IsRDFormsDocument(string? path)
+        => string.Equals(Path.GetExtension(path), RDFormsDocumentExtension, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The path of the module that the RDForms document at <paramref name="documentPath"/> pairs with: the file of the same base name in the same folder, with
+    /// the <see cref="ProjectModuleKinds.RDFormsModuleExtension"/> extension (<c>Forms/Form1.xaml</c> pairs with <c>Forms/Form1.rdform</c>). It is the way back
+    /// of <see cref="RDFormsDocumentOf"/>.
+    /// </summary>
+    /// <remarks>
+    /// Neither file is looked for, and the document's extension is not checked (<see cref="IsRDFormsDocument"/>). A <c>.xaml</c> file that is no form's
+    /// document, such as <c>App.xaml</c>, has a module path too.
+    /// </remarks>
+    /// <param name="documentPath">The path or relative URI of the form's <c>.xaml</c> document.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="documentPath"/> is <see langword="null"/>.</exception>
+    public static string RDFormsModuleOf(string documentPath)
+    {
+        ArgumentNullException.ThrowIfNull(documentPath);
+        return Path.ChangeExtension(documentPath, ProjectModuleKinds.RDFormsModuleExtension);
+    }
+
+    /// <summary>
     /// Registers the reader of the form documents of its <see cref="IFormDocumentReader.DocumentExtension"/>, in place of any registered for it before: every
     /// read of this process that takes a module's path
     /// (<see cref="Read(string?, string?, ReadOnlyMemory{byte}, out FormDesignerFormatException?)"/>) reads such a form's document with it.
