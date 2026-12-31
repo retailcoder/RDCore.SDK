@@ -79,10 +79,11 @@ public sealed record class LibraryDescription
     /// (<see cref="ParameterDescription.IsProcedureName"/>), that is meant to be given a constant (<see cref="ParameterDescription.IsConstant"/>) or whose
     /// text names something of the program (<see cref="ParameterDescription.TextName"/>), taken from the member of <paramref name="replaced"/> of the same class or
     /// module, name and kind (and the same name, for a parameter), ignoring case; the name an object of a class reports
-    /// (<see cref="ClassDescription.TypeName"/>) and the classes it is as well (<see cref="ClassDescription.Implements"/>), taken from the class of the same
-    /// name; and what RD-VBA adds to the library (<see cref="MemberDescription.IsAddition"/>): a class, an enumeration, an enumeration member, a class or
-    /// module member, an event or a constant that <paramref name="replaced"/> states is added and this description does not declare, and, of a module it does
-    /// not declare, a module of the name with the members and constants that are added.
+    /// (<see cref="ClassDescription.TypeName"/>), the classes it is as well (<see cref="ClassDescription.Implements"/>) and whether the class is closed
+    /// (<see cref="ClassDescription.IsClosed"/>), taken from the class of the same name; and what RD-VBA adds to the library
+    /// (<see cref="MemberDescription.IsAddition"/>): a class, an enumeration, an enumeration member, a class or module member, an event or
+    /// a constant that <paramref name="replaced"/> states is added and this description does not declare, and, of a module it does not declare, a module of
+    /// the name with the members and constants that are added.
     /// </summary>
     /// <remarks>
     /// Call it on a description exported from a type library that replaces the file of an earlier export. The type library declares a property that is
@@ -91,8 +92,9 @@ public sealed record class LibraryDescription
     /// </remarks>
     /// <param name="replaced">The description this one replaces; <see langword="null"/> for none, which leaves this one as it is.</param>
     /// <param name="lost">
-    /// What <paramref name="replaced"/> states and this description has no owner to keep it in, as <c>Class</c> for a class that states its type name or the
-    /// classes it is as well, and <c>Class.Member</c>, <c>Class.Member(Parameter)</c> or <c>Enum.Member</c> for the rest, sorted; empty when none.
+    /// What <paramref name="replaced"/> states and this description has no owner to keep it in, as <c>Class</c> for a class that states its type name, the
+    /// classes it is as well or that it is closed, and <c>Class.Member</c>, <c>Class.Member(Parameter)</c> or <c>Enum.Member</c> for the rest, sorted; empty
+    /// when none.
     /// </param>
     /// <returns>The description, with the facts <paramref name="replaced"/> states about what it declares and what RD-VBA adds to it.</returns>
     public LibraryDescription KeepingWhatTypeLibrariesCannotState(LibraryDescription? replaced, out IReadOnlyList<string> lost)
@@ -219,7 +221,7 @@ public sealed record class LibraryDescription
                     continue;
                 }
 
-                if (was.TypeName is not null || !was.Implements.IsEmpty)
+                if (was.TypeName is not null || !was.Implements.IsEmpty || was.IsClosed)
                 {
                     unplaced.Add(was.Name);
                 }
@@ -238,6 +240,7 @@ public sealed record class LibraryDescription
             {
                 TypeName = declared.TypeName ?? was.TypeName,
                 Implements = [.. declared.Implements.Concat(was.Implements).Distinct(StringComparer.OrdinalIgnoreCase)],
+                IsClosed = declared.IsClosed || was.IsClosed,
                 Members = members,
                 Events = Added(declared.Events, was.Events, raised => raised.IsAddition, (left, right) => Same(left.Name, right.Name)),
             };
@@ -445,6 +448,37 @@ public sealed record class ClassDescription
     /// </para>
     /// </remarks>
     public ImmutableArray<string> Implements { get; init; } = [];
+
+    /// <summary>
+    /// Whether <see cref="Members"/> are every member an object of the class answers to. A compiler refuses code that names any other member through an
+    /// expression of the class ("Method or data member not found"). <see langword="false"/> for a class that does not say so: a compiler accepts a member it
+    /// does not declare, and the object answers it at run time or raises error 438.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A library must not state it of a class whose objects answer a name that the class does not declare, because valid code that uses the name would no
+    /// longer compile. Such a class is:
+    /// </para>
+    /// <list type="bullet">
+    /// <item>one whose objects a host adds members to (<c>Excel.Application</c>);</item>
+    /// <item>one whose objects give what they contain by name, as a form gives its controls;</item>
+    /// <item>one whose variables hold objects of other classes, and code names the members of those classes through them (<c>VB.Control</c>);</item>
+    /// <item>one whose objects a container extends with members of its own that the class does not declare (<c>MSForms.TextBox</c>, whose <c>Left</c> is
+    /// <c>MSForms.Control</c>'s).</item>
+    /// </list>
+    /// <para>
+    /// The members of a class that this one names in <see cref="Implements"/> are not members of this one: a closed class declares them itself. The
+    /// <see cref="DefaultInterface"/> is closed when every class of the library that has it is, unless the library describes it as a class of its own, which
+    /// says so itself.
+    /// </para>
+    /// <para>
+    /// <see cref="LibrarySymbolReader"/> reads it as the class symbol's <see cref="Model.Symbols.Abstract.SymbolProperties.Extensible"/>, which is
+    /// <see langword="false"/> for a closed class. A description exported from a type library does not have it, and keeps it again through
+    /// <see cref="LibraryDescription.KeepingWhatTypeLibrariesCannotState"/>. A file states it from format version 12
+    /// (<see cref="LibraryJson.CurrentFormatVersion"/>).
+    /// </para>
+    /// </remarks>
+    public bool IsClosed { get; init; }
 
     /// <summary>The members of the class, in declaration order.</summary>
     public ImmutableArray<MemberDescription> Members { get; init; } = [];

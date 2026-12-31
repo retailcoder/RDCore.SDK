@@ -25,7 +25,8 @@ public static class SymbolProperties
     /// <summary>
     /// The value of the <c>VB_Extensible</c> attribute of a <see cref="VBClassModuleSymbol"/>: whether it is an extensible
     /// module (<strong>MS-VBAL §4.2.1</strong>), which a host extends with an extension module of the same name. Such a
-    /// module cannot have an <c>Implements</c> directive (<strong>§5.2.4.2</strong>).
+    /// module cannot have an <c>Implements</c> directive (<strong>§5.2.4.2</strong>). A library's class has it too, unless its description says that it is
+    /// closed (<see cref="Runtime.Libraries.ClassDescription.IsClosed"/>): its objects can answer to members that the class does not declare.
     /// </summary>
     public static readonly SymbolProperty<bool> Extensible = new(nameof(Extensible));
     /// <summary>

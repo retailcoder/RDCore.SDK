@@ -54,6 +54,10 @@ namespace RDCore.SDK.Runtime.Libraries;
 /// procedures of the module, with no <c>Me</c>, and names of the project at the library's rank, and it has neither a type nor events.
 /// </para>
 /// <para>
+/// A class is extensible (<see cref="SymbolProperties.Extensible"/>), unless its description says that it is closed
+/// (<see cref="ClassDescription.IsClosed"/>). A default interface is extensible unless every class of the library that has it is closed.
+/// </para>
+/// <para>
 /// Each symbol carries the help string its description has, as <see cref="SymbolProperties.DocString"/>: the library's project, its classes, modules,
 /// enumerations and their constants, members, events and constants. A class's default interface carries none of its own, since a description holds none
 /// for it; its members are the class's, with theirs.
@@ -133,7 +137,7 @@ public sealed class LibrarySymbolReader(Uri workspaceRoot, bool is64Bit)
                 // the class's default interface is a type name too (`As MSForms.IReturnBoolean`), with the members of the first class that has it.
                 if (description.DefaultInterface is { Length: > 0 } name && !named.Contains(name) && !bodies.Contains((library.Name, name)))
                 {
-                    bodies.Add((library.Name, name), Ranked(InterfaceOf(library, symbol, name)), []);
+                    bodies.Add((library.Name, name), Ranked(InterfaceOf(library, symbol, name, IsClosedInterface(library, name))), []);
                 }
 
                 bodies.Add((library.Name, description.Name), symbol, [.. ClassBodies.NamesOf(library, description)]);
@@ -288,8 +292,8 @@ public sealed class LibrarySymbolReader(Uri workspaceRoot, bool is64Bit)
         var symbol = (VBClassModuleSymbol)ClassSymbolOf(library, description.Name)
             .With(SymbolProperties.Creatable, description.IsCreatable)
             // TODO RDC11028: should a host's document class (Workbook, Worksheet; recorded in Excel) be Unregistered?
-            // a library's classes are the host's, and a host adds members to its objects that the library does not declare.
-            .With(SymbolProperties.Extensible, true);
+            // a host adds members to its objects that its library does not declare, so a class is open unless the library says that it is closed.
+            .With(SymbolProperties.Extensible, !description.IsClosed);
         symbol = Described(symbol, description.Description);
         if (description.ProgId is { Length: > 0 } progId)
         {
@@ -316,13 +320,18 @@ public sealed class LibrarySymbolReader(Uri workspaceRoot, bool is64Bit)
         return symbol with { DefaultInterfaceMembers = VBClassType.FromClassModule(symbol).Members };
     }
 
+    // an object of any of the classes that have an interface can be behind it, so one of them that is open leaves it open.
+    private static bool IsClosedInterface(LibraryDescription library, string name)
+        => library.Classes.Where(description => string.Equals(description.DefaultInterface, name, StringComparison.OrdinalIgnoreCase))
+            .All(description => description.IsClosed);
+
     // the default interface of a class: no class of its own, and none that is created; its members are the class's, called on the object as the class's are. The
     // events are not: the class is what raises them (MS-VBAL §5.2.4.3).
-    private VBClassModuleSymbol InterfaceOf(LibraryDescription library, VBClassModuleSymbol coclass, string name)
+    private VBClassModuleSymbol InterfaceOf(LibraryDescription library, VBClassModuleSymbol coclass, string name, bool isClosed)
     {
         var symbol = (VBClassModuleSymbol)ClassSymbolOf(library, name)
             .With(SymbolProperties.Creatable, false)
-            .With(SymbolProperties.Extensible, true)
+            .With(SymbolProperties.Extensible, !isClosed)
             .With(SymbolProperties.DefaultInterfaceOf, coclass.Name);
 
         return symbol with

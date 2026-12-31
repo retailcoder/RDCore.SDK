@@ -41,6 +41,8 @@ La description est un fichier JSON au format du dossier `Symbols` de la platefor
 
 Un paramètre dont le texte nomme une classe ou une fonction du programme appelant l'indique avec `textName`, à partir de la version 11 du format ([ParameterTextName](xref:RDCore.SDK.Runtime.Libraries.ParameterTextName)) : `"textName": { "names": "classOrFunction", "givesTypeOf": "Name" }`.
 
+Une classe dont les objets répondent aux membres qu'elle déclare et à aucun autre l'indique avec `"isClosed": true`, à partir de la version 12 du format ([ClassDescription.IsClosed](xref:RDCore.SDK.Runtime.Libraries.ClassDescription.IsClosed)). Le code qui en nomme un autre membre ne compile pas. Sans cette indication, ce code compile, et le membre lève l'erreur 438 à l'exécution quand l'objet n'y répond pas.
+
 Le fichier est livré dans le dossier de l'extension, à `Symbols/<Name>.json`, sauf si l'attribut nomme un autre chemin :
 
 ```xml
