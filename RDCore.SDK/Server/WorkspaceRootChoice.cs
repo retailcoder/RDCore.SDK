@@ -21,8 +21,9 @@ namespace RDCore.SDK.Server;
 /// started on. The server says so in its log, and tells its user (<c>window/showMessage</c>, which LSP allows before <c>initialize</c> is answered).
 /// </para>
 /// <para>
-/// Each folder is written as its client wrote it, but for a separator at its end, which is left out: only the root folder of a drive or of a file system
-/// (<c>C:\</c>, <c>/</c>) has one. Everything the platform addresses is addressed under this folder, and one folder is one text.
+/// Each folder is the path of what its client wrote (on Windows, with the drive in lower case), without a separator at its end:
+/// only the root folder of a drive or of a file system (<c>C:\</c>, <c>/</c>) has one. Everything the platform addresses is addressed under this folder,
+/// and one folder is one text.
 /// </para>
 /// </remarks>
 /// <param name="Requested">The folder the request gives; <see langword="null"/> when it gives none, or a URI that is not a <c>file</c> URI.</param>

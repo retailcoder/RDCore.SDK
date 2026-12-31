@@ -210,7 +210,7 @@ public sealed class SymbolUriTests
         Assert.AreEqual(OperatingSystem.IsWindows(), SymbolUri.RootComparer.Equals(left, right));
     }
 
-    // the separator at the end of a folder is no part of its name, on any platform. The other way it is written is the client's (LSP 3.17 §URI).
+    // a separator at the end of a folder makes no difference, on any platform: a client may write it or not (LSP 3.17 §URI).
     [TestMethod]
     [DataRow("file:///C:/Work/App", "file:///C:/Work/App/", DisplayName = "a folder")]
     [DataRow("file:///C:/Work/Mon%20Projet", "file:///C:/Work/Mon%20Projet/", DisplayName = "a folder whose name is escaped")]
