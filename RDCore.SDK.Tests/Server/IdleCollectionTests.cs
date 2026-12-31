@@ -23,7 +23,7 @@ public sealed class IdleCollectionTests
     {
         var (allocated, busy, collections) = (0L, false, 0);
         var clock = new ManualClock();
-        using var idle = new IdleCollection(() => !busy, () => allocated, () => collections++, clock);
+        using var idle = new IdleCollection(() => !busy, () => 0, () => allocated, () => collections++, clock);
 
         foreach (var step in steps.Split(' '))
         {
@@ -36,21 +36,34 @@ public sealed class IdleCollectionTests
     }
 
     [TestMethod]
+    [DataRow(IdleCollection.LargestHeapCollected, 1, DisplayName = "the largest heap collected")]
+    [DataRow(IdleCollection.LargestHeapCollected + 1, 0, DisplayName = "a larger one")]
+    public void AServer_DoesNotStopToCollectAHeapTooLarge(long heap, int expected)
+    {
+        var (allocated, collections) = (IdleCollection.WorthCollecting, 0);
+        var clock = new ManualClock();
+        using var idle = new IdleCollection(() => true, () => heap, () => allocated, () => collections++, clock);
+
+        clock.Advance(IdleCollection.Interval);
+        clock.Advance(IdleCollection.Interval);
+
+        Assert.AreEqual(expected, collections);
+    }
+
+    [TestMethod]
     public void AServerThatEnded_LooksNoMore()
     {
         var clock = new ManualClock();
 
-        new IdleCollection(() => true, () => 0, () => { }, clock).Dispose();
+        new IdleCollection(() => true, () => 0, () => 0, () => { }, clock).Dispose();
 
         Assert.AreEqual(0, clock.Pending);
     }
 
     [TestMethod]
-    [DataRow(CoreServerComponent.LanguageServer, null, true)]
-    [DataRow(CoreServerComponent.EnvironmentHost, null, true)]
-    [DataRow(CoreServerComponent.Extension, "1", true)]
-    [DataRow(CoreServerComponent.LanguageServer, "0", false)]
-    [DataRow(CoreServerComponent.ExternalHost, null, false)]
-    public void EveryServerCollects_ButAnExternalHost_UnlessItIsTurnedOff(CoreServerComponent component, string? variable, bool on)
-        => Assert.AreEqual(on, IdleCollection.IsOnFor(component, variable));
+    [DataRow(CoreServerComponent.LanguageServer, true)]
+    [DataRow(CoreServerComponent.EnvironmentHost, true)]
+    [DataRow(CoreServerComponent.Extension, true)]
+    [DataRow(CoreServerComponent.ExternalHost, false)]
+    public void EveryServerCollects_ButAnExternalHost(CoreServerComponent component, bool on) => Assert.AreEqual(on, IdleCollection.IsOnFor(component));
 }

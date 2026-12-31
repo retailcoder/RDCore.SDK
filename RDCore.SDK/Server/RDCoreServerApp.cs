@@ -195,8 +195,8 @@ public abstract class RDCoreServerApp(
         }
 
         // with OmniSharp's own invoker, nothing says whether a request runs.
-        using var idle = IdleCollection = invoker is not null && IdleCollection.IsOnFor(PlatformComponent, Environment.GetEnvironmentVariable(IdleCollection.Variable))
-            ? new IdleCollection(() => invoker.IsAtRest, () => GC.GetTotalAllocatedBytes(), CollectWhenIdle, TimeProvider.System)
+        using var idle = invoker is not null && IdleCollection.IsOnFor(PlatformComponent)
+            ? new IdleCollection(() => invoker.IsAtRest, () => GC.GetGCMemoryInfo(GCKind.Any).TotalCommittedBytes, () => GC.GetTotalAllocatedBytes(), CollectWhenIdle, TimeProvider.System)
             : null;
 
         var shutdownTimeout = options.Value.Server.ShutdownTimeout;
@@ -249,15 +249,11 @@ public abstract class RDCoreServerApp(
         LogIfEnabled(LogLevel.Information, TraceMessages.LanguageServerWaitForExitTaskCompleted);
     }
 
-    /// <summary>
-    /// Gives the server's unused memory back while it is idle; <see langword="null"/> for a server that doesn't.
-    /// </summary>
-    internal IdleCollection? IdleCollection { get; private set; }
-
     private void CollectWhenIdle()
     {
         var (started, before) = (System.Diagnostics.Stopwatch.GetTimestamp(), GC.GetGCMemoryInfo(GCKind.Any).TotalCommittedBytes);
-        IdleCollection.Collect();
+        // compacts, and gives what is free back to the system; everything in the process waits meanwhile.
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
         LogIfEnabled(LogLevel.Debug, $"The server is idle: its heap went from {before >> 20} MB to {GC.GetGCMemoryInfo(GCKind.Any).TotalCommittedBytes >> 20} MB in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms.");
     }
 
