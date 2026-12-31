@@ -55,7 +55,10 @@ public static partial class FormDesigner
     /// <summary>
     /// The extension of an RDForms form's document, which holds its controls: <c>.xaml</c>.
     /// </summary>
-    public const string RDFormsDocumentExtension = ".xaml";
+    /// <remarks>
+    /// It is <see cref="ProjectModuleKinds.RDFormsDocumentExtension"/>, which a client that references RDCore.SDK.Protocols alone reads.
+    /// </remarks>
+    public const string RDFormsDocumentExtension = ProjectModuleKinds.RDFormsDocumentExtension;
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, IFormDocumentReader> DocumentReaders = new(StringComparer.OrdinalIgnoreCase);
 
@@ -65,11 +68,7 @@ public static partial class FormDesigner
     /// </summary>
     /// <param name="modulePath">The path or relative URI of the form's <c>.rdform</c> module.</param>
     /// <exception cref="ArgumentNullException"><paramref name="modulePath"/> is <see langword="null"/>.</exception>
-    public static string RDFormsDocumentOf(string modulePath)
-    {
-        ArgumentNullException.ThrowIfNull(modulePath);
-        return Path.ChangeExtension(modulePath, RDFormsDocumentExtension);
-    }
+    public static string RDFormsDocumentOf(string modulePath) => ProjectModuleKinds.RDFormsDocumentOf(modulePath);
 
     /// <summary>
     /// Whether the file at <paramref name="path"/> has the <see cref="RDFormsDocumentExtension"/> extension, in any case: the extension of an RDForms form's
@@ -82,8 +81,7 @@ public static partial class FormDesigner
     /// <returns>
     /// <see langword="false"/> for <see langword="null"/> and for a file with no extension.
     /// </returns>
-    public static bool IsRDFormsDocument(string? path)
-        => string.Equals(Path.GetExtension(path), RDFormsDocumentExtension, StringComparison.OrdinalIgnoreCase);
+    public static bool IsRDFormsDocument(string? path) => ProjectModuleKinds.IsRDFormsDocument(path);
 
     /// <summary>
     /// The path of the module that the RDForms document at <paramref name="documentPath"/> pairs with: the file of the same base name in the same folder, with
@@ -96,11 +94,7 @@ public static partial class FormDesigner
     /// </remarks>
     /// <param name="documentPath">The path or relative URI of the form's <c>.xaml</c> document.</param>
     /// <exception cref="ArgumentNullException"><paramref name="documentPath"/> is <see langword="null"/>.</exception>
-    public static string RDFormsModuleOf(string documentPath)
-    {
-        ArgumentNullException.ThrowIfNull(documentPath);
-        return Path.ChangeExtension(documentPath, ProjectModuleKinds.RDFormsModuleExtension);
-    }
+    public static string RDFormsModuleOf(string documentPath) => ProjectModuleKinds.RDFormsModuleOf(documentPath);
 
     /// <summary>
     /// Registers the reader of the form documents of its <see cref="IFormDocumentReader.DocumentExtension"/>, in place of any registered for it before: every
