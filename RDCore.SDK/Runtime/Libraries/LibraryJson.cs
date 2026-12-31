@@ -10,8 +10,8 @@ namespace RDCore.SDK.Runtime.Libraries;
 /// </summary>
 /// <remarks>
 /// The format is JSON with camel-case names and enumerations as strings: it is read by people in a review as much as by the platform. What is not stated is
-/// left out when the file is written, so a description does not grow a line for every default, but for whether a class is extensible
-/// (<see cref="ClassDescription.IsExtensible"/>), which each class states; comments and trailing commas are accepted when it is read,
+/// left out when the file is written, so a description does not grow a line for every default. The one exception is whether a class is
+/// extensible (<see cref="ClassDescription.IsExtensible"/>), which is written for every class. Comments and trailing commas are accepted when it is read,
 /// for the file that is edited by hand.
 /// </remarks>
 public static class LibraryJson

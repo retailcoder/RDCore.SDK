@@ -455,7 +455,8 @@ public sealed record class ClassDescription
     /// <remarks>
     /// <para>
     /// A type library states it on an interface: one flagged <c>TYPEFLAG_FNONEXTENSIBLE</c> has only the members it declares. The flag that counts for a class
-    /// is that of its default interface, and the <see cref="DefaultInterface"/> is read as extensible or not as its class is.
+    /// is that of its default interface. The <see cref="DefaultInterface"/> is read as extensible or not as its class is, unless the library describes it as a
+    /// class of its own, which states it itself.
     /// </para>
     /// <para>
     /// It is <see langword="true"/> for a class that does not say, and for every class of a file older than format version 12
