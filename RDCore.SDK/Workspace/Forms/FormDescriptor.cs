@@ -1,4 +1,6 @@
-﻿namespace RDCore.SDK.Workspace.Forms;
+﻿using RDCore.SDK.Model.Source;
+
+namespace RDCore.SDK.Workspace.Forms;
 
 /// <summary>
 /// The designers a form module can be written by.
@@ -55,6 +57,16 @@ public sealed record class FormControlDescriptor(
     int? Index,
     IReadOnlyList<FormControlDescriptor> Children)
 {
+    /// <summary>
+    /// Where the form's document writes the control's name, or <c>null</c> when no text of the form does.
+    /// </summary>
+    /// <remarks>
+    /// The document is the one the form's designer writes the controls in: the module itself for a Visual Basic 6.0 form (the name on the control's <c>Begin</c>
+    /// line), and the document beside the module for an RDForms form, by its <see cref="IFormDocumentReader"/>. A VBA UserForm has no such text: its controls' names
+    /// are in its binary <c>.frx</c> file. Each element of a control array has its own place.
+    /// </remarks>
+    public SourceRange? NameRange { get; init; }
+
     /// <summary>
     /// The control and every control it contains, at any depth, in the order the designer persisted them (the control
     /// first).

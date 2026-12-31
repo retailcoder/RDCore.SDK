@@ -401,6 +401,34 @@ public sealed class FormDesignerTests
             Tree(form.Controls));
     }
 
+    [TestMethod]
+    [DataRow("\r\n")]
+    [DataRow("\n")]
+    [DataRow("\r")]
+    public void Read_VisualBasic6Form_HasThePlaceOfEachControlsName_WhichTravelsWithIt(string lineEnding)
+    {
+        var form = FormDesigner.Read(VisualBasic6Module.Replace("\r\n", lineEnding))!;
+
+        // an extension is asked with the descriptor, over JSON.
+        var travelled = RDCore.SDK.Platform.Protocol.PlatformJson.Deserialize<FormDescriptor>(RDCore.SDK.Platform.Protocol.PlatformJson.Serialize(form));
+        foreach (var read in new[] { form, travelled })
+        {
+            Assert.AreEqual(
+                "Frame1 6:18-24, Command1 9:29-37, Command1 14:29-37, ListView1 20:30-39, Label1 27:18-24",
+                string.Join(", ", read.AllControls().Select(control =>
+                    $"{control.Name} {control.NameRange?.Start.Line}:{control.NameRange?.Start.Character}-{control.NameRange?.End.Character}")));
+        }
+    }
+
+    [TestMethod]
+    public void Read_UserForm_HasNoPlaceForAControlsName_WhichIsInItsFrx()
+    {
+        var controls = FormDesigner.Read(Text("ExampleView.frm"), Fixture("ExampleView.frx"))!.AllControls().ToList();
+
+        Assert.AreNotEqual(0, controls.Count);
+        Assert.IsTrue(controls.TrueForAll(control => control.NameRange is null));
+    }
+
     // names with accents, of the form, a container, a control in it, a control's library and a control's own property, and one with a symbol
     private const string AccentedModule =
         "VERSION 5.00\r\n" +

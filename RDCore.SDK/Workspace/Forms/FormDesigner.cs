@@ -569,7 +569,10 @@ public static partial class FormDesigner
             block.Class,
             IntegerOf(block.Properties.GetValueOrDefault("TabIndex")),
             IntegerOf(block.Properties.GetValueOrDefault("Index")),
-            [.. block.Children.Select(ToDescriptor)]);
+            [.. block.Children.Select(ToDescriptor)])
+        {
+            NameRange = NameRangeOf(block),
+        };
 
     // a UserForm's control by the Microsoft Forms reader: an ActiveX control that is not Microsoft Forms' own is named by its
     // CLSID, a nested form (cache index 7 outside a MultiPage) is a UserForm
