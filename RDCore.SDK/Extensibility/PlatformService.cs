@@ -43,11 +43,6 @@ public sealed class RunProcedures : PlatformService
 }
 
 /// <summary>
-/// The static semantics of the code of the workspace: <see cref="RDCorePlatformRequests.StaticLetCoercion"/>.
-/// </summary>
-public sealed class StaticSemantics : PlatformService;
-
-/// <summary>
 /// Says that an extension sends the language server the requests of a platform service.
 /// </summary>
 /// <remarks>

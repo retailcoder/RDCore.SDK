@@ -1,7 +1,5 @@
 using MediatR;
 using OmniSharp.Extensions.JsonRpc;
-using OmniSharp.Extensions.LanguageServer.Protocol;
-using RDCore.SDK.Model.Source;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 
@@ -31,11 +29,6 @@ public static class RDCorePlatformRequests
     /// Closes a run session (<see cref="RunProcedures"/>).
     /// </summary>
     public const string RunClose = "rdcore/run/close";
-
-    /// <summary>
-    /// Asks whether a constant argument Let-coerces to the declared type of its parameter (<see cref="StaticSemantics"/>).
-    /// </summary>
-    public const string StaticLetCoercion = "rdcore/static/letCoercion";
 }
 
 /// <summary>
@@ -103,79 +96,4 @@ public record class RunCloseParams : IRequest<HostRunSessionCloseResult>
     /// The run session, as the answer to <see cref="RunOpenParams"/> named it.
     /// </summary>
     public string SessionId { get; init; } = string.Empty;
-}
-
-/// <summary>
-/// Request for <c>rdcore/static/letCoercion</c>: whether the constant expression an argument is written with Let-coerces to the declared type of the
-/// parameter it is passed to (<strong>MS-VBAL §5.5.1.2</strong>), and with which error when it does not.
-/// </summary>
-/// <remarks>
-/// The language server reads the expression from its own syntax tree of the document, and resolves the parameter's declared type itself: the extension sends
-/// no text and names no type.
-/// </remarks>
-[Method(RDCorePlatformRequests.StaticLetCoercion, Direction.ServerToClient)]
-public record class StaticLetCoercionParams : IRequest<StaticLetCoercionResult>
-{
-    /// <summary>
-    /// The document the argument is written in.
-    /// </summary>
-    public DocumentUri Uri { get; init; } = default!;
-
-    /// <summary>
-    /// The name of the procedure of the document's module that declares the parameter.
-    /// </summary>
-    public string Procedure { get; init; } = string.Empty;
-
-    /// <summary>
-    /// The parameter, by its position in the procedure's declared parameters, counted from 0.
-    /// </summary>
-    public int ParameterIndex { get; init; }
-
-    /// <summary>
-    /// Where the argument's expression is written in the document.
-    /// </summary>
-    public SourceRange Argument { get; init; }
-}
-
-/// <summary>
-/// The answer to <see cref="StaticLetCoercionParams"/>.
-/// </summary>
-public record class StaticLetCoercionResult
-{
-    /// <summary>
-    /// Whether the expression Let-coerces to the parameter's declared type.
-    /// </summary>
-    public StaticLetCoercionOutcome Outcome { get; init; }
-
-    /// <summary>
-    /// The run-time error the coercion raises when it fails (6 Overflow, 13 Type mismatch); <see langword="null"/> otherwise.
-    /// </summary>
-    public int? ErrorNumber { get; init; }
-
-    /// <summary>
-    /// The coerced value when the expression coerces; <see langword="null"/> otherwise.
-    /// </summary>
-    public RunValue? Value { get; init; }
-}
-
-/// <summary>
-/// Whether a constant expression Let-coerces to a declared type (<see cref="StaticLetCoercionResult.Outcome"/>).
-/// </summary>
-public enum StaticLetCoercionOutcome
-{
-    /// <summary>
-    /// What the static semantics do not fold: an expression that is not constant, or a coercion they do not cover. The run is the check, and an extension
-    /// reports nothing of it.
-    /// </summary>
-    Unknown = 0,
-
-    /// <summary>
-    /// The expression Let-coerces to the declared type (<see cref="StaticLetCoercionResult.Value"/>).
-    /// </summary>
-    Coerces = 1,
-
-    /// <summary>
-    /// The coercion raises a run-time error (<see cref="StaticLetCoercionResult.ErrorNumber"/>).
-    /// </summary>
-    Fails = 2,
 }

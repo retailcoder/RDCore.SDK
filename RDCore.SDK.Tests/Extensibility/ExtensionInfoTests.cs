@@ -109,7 +109,7 @@ public sealed class ExtensionInfoTests
         Assert.AreEqual("Marque un montage.", read.AnnotationDescriptions["fr"]["Fixture"]);
         Assert.AreEqual(Manifest.Libraries[0], Assert.ContainsSingle(read.Libraries));
         Assert.IsTrue(read.Uses<RunProcedures>());
-        Assert.IsFalse(read.Uses<StaticSemantics>());
+        Assert.IsFalse(read.Uses<WorkspaceModules>());
     }
 
     [TestMethod]
