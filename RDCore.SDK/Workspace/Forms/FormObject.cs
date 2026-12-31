@@ -59,6 +59,8 @@ public static class FormObject
             new ClassDescription
             {
                 Name = ClassName,
+                // Microsoft Forms does not flag _UserForm, the interface of a form, as nonextensible.
+                IsExtensible = true,
                 Members =
                 [
                     // s32b M01-M05, M90, M91, s32c A20-A25: methods; Show takes one argument at most, Move one at least

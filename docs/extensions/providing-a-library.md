@@ -41,6 +41,8 @@ The description is a JSON file in the format of the platform's own `Symbols` fol
 
 A parameter whose text names a class or a function of the calling program states it with `textName`, from format version 11 ([ParameterTextName](xref:RDCore.SDK.Runtime.Libraries.ParameterTextName)): `"textName": { "names": "classOrFunction", "givesTypeOf": "Name" }`.
 
+Each class states whether its objects can have members it does not declare, with `"isExtensible": true` or `false`, from format version 12 ([ClassDescription.IsExtensible](xref:RDCore.SDK.Runtime.Libraries.ClassDescription.IsExtensible)). Code that names an undeclared member of a class that is not extensible does not compile. On an extensible class, and on one that does not say, the code compiles, and raises error 438 at run time when the object does not have the member.
+
 The file ships in the extension's folder, at `Symbols/<Name>.json` unless the attribute names another path:
 
 ```xml

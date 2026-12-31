@@ -58,6 +58,7 @@ public static class FormControlArray
                 new ClassDescription
                 {
                     Name = ClassNameOf(element),
+                    IsExtensible = true,
                     Members =
                     [
                         new MemberDescription

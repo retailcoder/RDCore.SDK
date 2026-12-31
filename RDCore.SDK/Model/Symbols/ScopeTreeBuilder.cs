@@ -3,6 +3,7 @@ using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Semantics;
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 
 namespace RDCore.SDK.Model.Symbols;
 
@@ -142,10 +143,11 @@ public static class ScopeTreeBuilder
 
         // pass 3 — materialize global -> project -> modules -> procedures, wiring each parent scope.
         var global = new LexicalScope(StaticSymbol.GlobalUri, LexicalScopeKind.Global, parent: null, globalDeclarations);
-        var scopeByUri = new Dictionary<string, LexicalScope>(StringComparer.Ordinal)
-        {
-            [StaticSymbol.GlobalUri.AbsoluteUri] = global,
-        };
+        // sized for every declaration, so that it is not copied as it grows with a large workspace.
+        var entryByUri = new Dictionary<string, ScopeTreeEntry>(
+            1 + modules.Count + globalDeclarations.Count + moduleDeclarations.Values.Sum(declared => declared.Count) + procedureDeclarations.Values.Sum(declared => declared.Count),
+            StringComparer.Ordinal);
+        MapScope(entryByUri, StaticSymbol.GlobalUri.AbsoluteUri, global);
 
         // MS-VBAL §5.6.10: each project is a namespace of its own. A project scope per workspace root its modules are under surfaces a standard module's
         // members that the visibility says its project sees to the modules of that project; a set with no modules has none.
@@ -171,7 +173,7 @@ public static class ScopeTreeBuilder
                 .ToList();
             var workspaceRoot = root.First().Value.WorkspaceRoot;
             var project = new LexicalScope(workspaceRoot, LexicalScopeKind.Project, global, projectDeclarations);
-            scopeByUri[workspaceRoot.AbsoluteUri] = project;
+            MapScope(entryByUri, workspaceRoot.AbsoluteUri, project);
             projectOfRoot[root.Key] = project;
             foreach (var uri in uris)
             {
@@ -184,8 +186,8 @@ public static class ScopeTreeBuilder
         {
             var scope = new LexicalScope(symbol.Uri, LexicalScopeKind.Module, projectOfModule[uri], moduleDeclarations[uri], symbol.Directives);
             moduleScopes[uri] = scope;
-            scopeByUri[uri] = scope;
-            MapDeclarationsToScope(scopeByUri, moduleDeclarations[uri], scope);
+            MapScope(entryByUri, uri, scope);
+            MapDeclarationsToScope(entryByUri, moduleDeclarations[uri], scope);
         }
 
         foreach (var (uri, symbol) in procedures)
@@ -194,24 +196,33 @@ public static class ScopeTreeBuilder
             var parent = moduleScopes.GetValueOrDefault(symbol.ParentUri.AbsoluteUri)
                 ?? projectOfRoot.GetValueOrDefault(symbol.WorkspaceRoot.AbsoluteUri, global);
             var scope = new LexicalScope(symbol.Uri, LexicalScopeKind.Procedure, parent, procedureDeclarations[uri]);
-            scopeByUri[uri] = scope; // a procedure resolves from its own scope, not its module's
-            MapDeclarationsToScope(scopeByUri, procedureDeclarations[uri], scope);
+            MapScope(entryByUri, uri, scope); // a procedure resolves from its own scope, not its module's
+            MapDeclarationsToScope(entryByUri, procedureDeclarations[uri], scope);
         }
 
-        MapDeclarationsToScope(scopeByUri, globalDeclarations, global);
+        MapDeclarationsToScope(entryByUri, globalDeclarations, global);
 
-        return new ScopeTree(global, scopeByUri, [.. projectOfRoot.Values]);
+        return new ScopeTree(global, entryByUri, [.. projectOfRoot.Values]);
     }
 
-    // record each declared symbol's own uri against the scope that declares it, so a lookup can
+    // record the scope a uri defines, over the one that declares the symbol there: the symbol is kept.
+    private static void MapScope(Dictionary<string, ScopeTreeEntry> entryByUri, string uri, LexicalScope scope)
+    {
+        ref var entry = ref CollectionsMarshal.GetValueRefOrAddDefault(entryByUri, uri, out _);
+        entry = new(scope, entry.Symbol);
+    }
+
+    // record each declared symbol against its own uri, with the scope that declares it, so a lookup can
     // start from any symbol — a field resolves from its module scope, a local from its procedure
-    // scope. A uri that already maps to a scope it *defines* (a nested procedure) keeps that mapping.
+    // scope. A uri that already maps to a scope it *defines* (a nested procedure) keeps that mapping,
+    // and the first of several symbols that share a uri is the one kept.
     private static void MapDeclarationsToScope(
-        Dictionary<string, LexicalScope> scopeByUri, IEnumerable<Symbol> declarations, LexicalScope scope)
+        Dictionary<string, ScopeTreeEntry> entryByUri, IEnumerable<Symbol> declarations, LexicalScope scope)
     {
         foreach (var symbol in declarations)
         {
-            scopeByUri.TryAdd(symbol.Uri.AbsoluteUri, scope);
+            ref var entry = ref CollectionsMarshal.GetValueRefOrAddDefault(entryByUri, symbol.Uri.AbsoluteUri, out _);
+            entry = new(entry.Scope ?? scope, entry.Symbol ?? symbol);
         }
     }
 

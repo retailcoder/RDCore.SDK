@@ -1,4 +1,5 @@
 ﻿using System.Collections.Immutable;
+using System.Text.Json.Serialization;
 
 namespace RDCore.SDK.Runtime.Libraries;
 
@@ -445,6 +446,29 @@ public sealed record class ClassDescription
     /// </para>
     /// </remarks>
     public ImmutableArray<string> Implements { get; init; } = [];
+
+    /// <summary>
+    /// Whether an object of the class can have members that <see cref="Members"/> does not declare, as a module of a project says with
+    /// <c>Attribute VB_Extensible</c> (MS-VBAL §4.2.1). A compiler accepts any other name on an expression of an extensible class, and the object answers it at
+    /// run time or raises error 438; on a class that is not extensible, it refuses the name ("Method or data member not found").
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A type library states it on an interface: one flagged <c>TYPEFLAG_FNONEXTENSIBLE</c> has only the members it declares. The flag that counts for a class
+    /// is that of its default interface. The <see cref="DefaultInterface"/> is read as extensible or not as its class is, unless the library describes it as a
+    /// class of its own, which states it itself.
+    /// </para>
+    /// <para>
+    /// It is <see langword="true"/> for a class that does not say, and for every class of a file older than format version 12
+    /// (<see cref="LibraryJson.CurrentFormatVersion"/>): such a file was exported without the flag, so its silence does not mean that its library has none, and
+    /// refusing a name could refuse valid code. <see cref="LibraryJson.Write"/> states it for every class, extensible or not.
+    /// </para>
+    /// <para>
+    /// <see cref="LibrarySymbolReader"/> reads it as the class symbol's <see cref="Model.Symbols.Abstract.SymbolProperties.Extensible"/>.
+    /// </para>
+    /// </remarks>
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public bool IsExtensible { get; init; } = true;
 
     /// <summary>The members of the class, in declaration order.</summary>
     public ImmutableArray<MemberDescription> Members { get; init; } = [];

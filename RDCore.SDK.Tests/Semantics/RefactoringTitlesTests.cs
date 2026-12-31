@@ -122,6 +122,34 @@ public sealed class RefactoringTitlesTests
         Assert.AreEqual(many, RefactoringTitles.RenameInStringQuestion("Foo", 2, "Main 5:17", culture));
     }
 
+    // no article is written before the name of the class: which one it takes depends on the name.
+    [TestMethod]
+    [DataRow("en", true, "Late-bound: OrderForm is among the object's known types",
+        "The known types of the object include OrderForm. Which member a late-bound access calls is only known when the code runs. An access left as it is no longer finds 'Foo'.",
+        "'Foo' is accessed late-bound on an object whose known types include OrderForm, at Main 5:17. Rename it there too?",
+        "'Foo' is accessed late-bound on objects whose known types include OrderForm, in 2 places, the first at Main 5:17. Rename it there too?")]
+    [DataRow("en", false, "Late-bound: the object may be of type OrderForm",
+        "Which member a late-bound access calls is only known when the code runs. An access left as it is no longer finds the member when the object is of the class of 'Foo'.",
+        "'Foo' may be accessed late-bound on an object that may be of type OrderForm, at Main 5:17. Rename it there too?",
+        "'Foo' may be accessed late-bound on objects that may be of type OrderForm, in 2 places, the first at Main 5:17. Rename it there too?")]
+    [DataRow("fr", true, "Liaison tardive : OrderForm est parmi les types connus de l'objet",
+        "Les types connus de l'objet comprennent OrderForm. Le membre qu'appelle un accès en liaison tardive n'est connu qu'à l'exécution. Un accès laissé tel quel ne trouve plus « Foo ».",
+        "On accède à « Foo » en liaison tardive sur un objet dont les types connus comprennent OrderForm, à Main 5:17. Le renommer là aussi?",
+        "On accède à « Foo » en liaison tardive sur des objets dont les types connus comprennent OrderForm, à 2 endroits, le premier à Main 5:17. Le renommer là aussi?")]
+    [DataRow("fr", false, "Liaison tardive : l'objet peut être de type OrderForm",
+        "Le membre qu'appelle un accès en liaison tardive n'est connu qu'à l'exécution. Un accès laissé tel quel ne trouve plus le membre quand l'objet est de la classe de « Foo ».",
+        "On accède peut-être à « Foo » en liaison tardive sur un objet qui peut être de type OrderForm, à Main 5:17. Le renommer là aussi?",
+        "On accède peut-être à « Foo » en liaison tardive sur des objets qui peuvent être de type OrderForm, à 2 endroits, le premier à Main 5:17. Le renommer là aussi?")]
+    public void ARenameOfALateBoundAccess_SaysWhatIsKnownOfTheObject(string language, bool isBacked, string label, string description, string one, string many)
+    {
+        var culture = CultureInfo.GetCultureInfo(language);
+
+        Assert.AreEqual(label, RefactoringTitles.RenameLateBoundLabel("OrderForm", isBacked, culture));
+        Assert.AreEqual(description, RefactoringTitles.RenameLateBoundDescription("Foo", "OrderForm", isBacked, culture));
+        Assert.AreEqual(one, RefactoringTitles.RenameLateBoundQuestion("Foo", "OrderForm", isBacked, 1, "Main 5:17", culture));
+        Assert.AreEqual(many, RefactoringTitles.RenameLateBoundQuestion("Foo", "OrderForm", isBacked, 2, "Main 5:17", culture));
+    }
+
     [TestMethod]
     [DataRow("en", "Makes an event handler",
         "An event handler is known by its name. After the rename, a procedure that handles no event now would handle one.",

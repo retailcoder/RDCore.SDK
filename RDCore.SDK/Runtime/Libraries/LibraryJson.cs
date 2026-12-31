@@ -10,7 +10,8 @@ namespace RDCore.SDK.Runtime.Libraries;
 /// </summary>
 /// <remarks>
 /// The format is JSON with camel-case names and enumerations as strings: it is read by people in a review as much as by the platform. What is not stated is
-/// left out when the file is written, so a description does not grow a line for every default; comments and trailing commas are accepted when it is read,
+/// left out when the file is written, so a description does not grow a line for every default. The one exception is whether a class is
+/// extensible (<see cref="ClassDescription.IsExtensible"/>), which is written for every class. Comments and trailing commas are accepted when it is read,
 /// for the file that is edited by hand.
 /// </remarks>
 public static class LibraryJson
@@ -44,6 +45,7 @@ public static class LibraryJson
     /// </summary>
     /// <remarks>
     /// <list type="bullet">
+    /// <item>Version 12 states whether each class is extensible (<see cref="ClassDescription.IsExtensible"/>).</item>
     /// <item>Version 11 states what the text given to a parameter names (<see cref="ParameterDescription.TextName"/>).</item>
     /// <item>Version 10 states the members that give controls by name (<see cref="MemberDescription.GivesControlsByName"/>).</item>
     /// <item>Version 9 states the parameters that are meant to be given a constant (<see cref="ParameterDescription.IsConstant"/>).</item>
@@ -58,7 +60,7 @@ public static class LibraryJson
     /// <item>Version 1 states a dependency by its name alone.</item>
     /// </list>
     /// </remarks>
-    public const int CurrentFormatVersion = 11;
+    public const int CurrentFormatVersion = 12;
 
     /// <summary>
     /// The oldest version of the format this reads.
@@ -74,7 +76,7 @@ public static class LibraryJson
     /// format version does not have (a dependency's identity before version 2, modules before version 3, a class's type name before version 4, an addition
     /// before version 5, the classes an object of a class is as well before version 6, the members a hidden default member stands for before version 7, a
     /// parameter given the name of a procedure before version 8, a parameter meant to be given a constant before version 9, a member that gives controls by
-    /// name before version 10, what a parameter's text names before version 11).
+    /// name before version 10, what a parameter's text names before version 11, a class that is not extensible before version 12).
     /// </exception>
     public static LibraryDescription Read(string json)
     {
@@ -163,6 +165,13 @@ public static class LibraryJson
             throw new InvalidDataException(
                 $"The library description of '{description.Name}' is of format version {description.FormatVersion}, which states no parameter whose text "
                 + $"names something of the program, and states '{textName}' as one.");
+        }
+
+        if (description.FormatVersion < 12 && description.Classes.FirstOrDefault(declared => !declared.IsExtensible) is { } nonextensible)
+        {
+            throw new InvalidDataException(
+                $"The library description of '{description.Name}' is of format version {description.FormatVersion}, which does not state whether a class is "
+                + $"extensible, and states that '{nonextensible.Name}' is not.");
         }
 
         // a name is one type or module of the library, whatever its case: VBA names are not case sensitive, and a library that declares one twice is not one a
