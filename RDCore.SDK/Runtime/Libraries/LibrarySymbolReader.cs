@@ -288,8 +288,7 @@ public sealed class LibrarySymbolReader(Uri workspaceRoot, bool is64Bit)
         var symbol = (VBClassModuleSymbol)ClassSymbolOf(library, description.Name)
             .With(SymbolProperties.Creatable, description.IsCreatable)
             // TODO RDC11028: should a host's document class (Workbook, Worksheet; recorded in Excel) be Unregistered?
-            // a library's classes are the host's, and a host adds members to its objects that the library does not declare.
-            .With(SymbolProperties.Extensible, true);
+            .With(SymbolProperties.Extensible, description.IsExtensible);
         symbol = Described(symbol, description.Description);
         if (description.ProgId is { Length: > 0 } progId)
         {
@@ -322,7 +321,7 @@ public sealed class LibrarySymbolReader(Uri workspaceRoot, bool is64Bit)
     {
         var symbol = (VBClassModuleSymbol)ClassSymbolOf(library, name)
             .With(SymbolProperties.Creatable, false)
-            .With(SymbolProperties.Extensible, true)
+            .With(SymbolProperties.Extensible, coclass.GetProperty(SymbolProperties.Extensible))
             .With(SymbolProperties.DefaultInterfaceOf, coclass.Name);
 
         return symbol with

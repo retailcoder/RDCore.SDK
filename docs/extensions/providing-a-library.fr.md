@@ -41,6 +41,8 @@ La description est un fichier JSON au format du dossier `Symbols` de la platefor
 
 Un paramètre dont le texte nomme une classe ou une fonction du programme appelant l'indique avec `textName`, à partir de la version 11 du format ([ParameterTextName](xref:RDCore.SDK.Runtime.Libraries.ParameterTextName)) : `"textName": { "names": "classOrFunction", "givesTypeOf": "Name" }`.
 
+Chaque classe indique si ses objets peuvent avoir des membres qu'elle ne déclare pas, avec `"isExtensible": true` ou `false`, à partir de la version 12 du format ([ClassDescription.IsExtensible](xref:RDCore.SDK.Runtime.Libraries.ClassDescription.IsExtensible)). Le code qui nomme un membre non déclaré d'une classe non extensible ne compile pas. Pour une classe extensible, ou qui ne l'indique pas, ce code compile, et lève l'erreur 438 à l'exécution quand l'objet n'a pas le membre.
+
 Le fichier est livré dans le dossier de l'extension, à `Symbols/<Name>.json`, sauf si l'attribut nomme un autre chemin :
 
 ```xml
