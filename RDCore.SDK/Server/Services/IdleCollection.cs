@@ -7,8 +7,9 @@ namespace RDCore.SDK.Server.Services;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A server is idle when, for <see cref="Interval"/>, it ran no request and allocated less than <see cref="AllocatedAtRest"/>: work that no request waits
-/// for allocates. It collects once, and again only after it allocated <see cref="WorthCollecting"/> more, so that a pause between two edits costs nothing.
+/// It looks every <see cref="Interval"/>. The server is idle when no request is running and it allocated less than <see cref="AllocatedAtRest"/> since the
+/// last look: work that no request waits for allocates. It collects once, and again only after it allocated <see cref="WorthCollecting"/> more, which one
+/// edit in a large project can do.
 /// </para>
 /// <para>
 /// A server that ran a program never collects this way again, since a program can wait in the debugger, or have a form open, with no request running
