@@ -210,9 +210,46 @@ public sealed class SymbolUriTests
         Assert.AreEqual(OperatingSystem.IsWindows(), SymbolUri.RootComparer.Equals(left, right));
     }
 
+    // the separator at the end of a folder is no part of its name, on any platform. The other way it is written is the client's (LSP 3.17 §URI).
+    [TestMethod]
+    [DataRow("file:///C:/Work/App", "file:///C:/Work/App/", DisplayName = "a folder")]
+    [DataRow("file:///C:/Work/Mon%20Projet", "file:///C:/Work/Mon%20Projet/", DisplayName = "a folder whose name is escaped")]
+    [DataRow("file:///", "file:///", DisplayName = "the root of a file system")]
+    [DataRow("file:///C:/", "file:///C:/", DisplayName = "the root of a drive")]
+    public void ARootWithASeparatorAtItsEnd_IsTheSameRoot(string written, string otherwise)
+    {
+        var (left, right) = (SymbolUri.Module(new Uri(written), "GameBoard"), SymbolUri.Module(new Uri(otherwise), "Ship"));
+
+        Assert.IsTrue(SymbolUri.SameRoot(left, right));
+        Assert.AreEqual(SymbolUri.RootComparer.GetHashCode(left), SymbolUri.RootComparer.GetHashCode(right));
+        Assert.IsFalse(SymbolUri.SameRoot(left, new Uri("file:///C:/Work/App/Inner/")), "a folder inside it is another");
+    }
+
+    [TestMethod]
+    public void TheRootOfAFolder_IsWrittenWithNoSeparatorAtItsEnd_AsAPathOrAUri()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "rdcore root form");
+        var root = SymbolUri.Root(folder).AbsoluteUri;
+
+        Assert.IsFalse(root.EndsWith('/'), root);
+        Assert.AreEqual(root, SymbolUri.Root(folder + Path.DirectorySeparatorChar).AbsoluteUri);
+        Assert.AreEqual(root, SymbolUri.Root(new Uri(folder).AbsoluteUri + "/").AbsoluteUri);
+        Assert.AreEqual(SymbolUri.Module(folder, "Ship").AbsoluteUri, SymbolUri.Module(folder + Path.DirectorySeparatorChar, "Ship").AbsoluteUri);
+    }
+
+    [TestMethod]
+    public void TheRootOfADriveOrAFileSystem_KeepsItsSeparator()
+    {
+        var whole = Path.GetPathRoot(Path.GetTempPath())!;
+
+        Assert.AreEqual(new Uri(whole).AbsoluteUri, SymbolUri.Root(whole).AbsoluteUri);
+        Assert.AreEqual(whole, SymbolUri.FolderOf(SymbolUri.Root(whole)));
+    }
+
     [TestMethod]
     public void ARootOfAnotherScheme_IsTheSameRoot_AsItIsWritten()
     {
+        Assert.IsFalse(SymbolUri.SameRoot(new Uri("rdcore-doc://demo/App"), new Uri("rdcore-doc://demo/App/")));
         Assert.IsTrue(SymbolUri.SameRoot(new Uri("untitled:Untitled-1#Module1"), new Uri("untitled:Untitled-1#Module2")));
         Assert.IsFalse(SymbolUri.SameRoot(new Uri("untitled:Untitled-1#Module1"), new Uri("untitled:untitled-1#Module1")));
     }

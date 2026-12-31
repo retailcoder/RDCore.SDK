@@ -609,18 +609,18 @@ public abstract class RDCoreServerApp(
     }
 
     // the folder the client opened is the workspace when the server was started on another: the settings of the server are that folder's, and so is the
-    // workspace its children are started on, which they are once initialize is answered. Whether it moved; not when the two are one.
+    // workspace its children are started on, which they are once initialize is answered. Whether it moved; not when the two are one. Then too the workspace is
+    // written as the root is from now on: the children address their modules under the text they are given, and the server under the root.
     internal static bool TakeWorkspaceRoot(WorkspaceRootChoice root, SdkWorkspaceOptions workspace, Configuration.WorkspaceSettingsFolder? settings)
     {
-        if (!root.Differs)
+        if (root.Differs)
         {
-            return false;
+            // the settings first: a workspace's settings say nothing of which workspace it is, and the configuration names the one started on.
+            _ = settings?.MoveTo(root.Requested!);
         }
 
-        // the settings first: a workspace's settings say nothing of which workspace it is, and the configuration names the one started on.
-        _ = settings?.MoveTo(root.Requested!);
-        workspace.WorkspaceUri = root.Requested!;
-        return true;
+        workspace.WorkspaceUri = root.Root ?? workspace.WorkspaceUri;
+        return root.Differs;
     }
 
     // the language the client says the workspace is written in wins over the server's own setting (the command line a client started it with, or the
