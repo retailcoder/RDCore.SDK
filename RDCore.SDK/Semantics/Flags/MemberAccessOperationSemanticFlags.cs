@@ -73,7 +73,8 @@ public enum MemberAccessOperationSemanticFlags
     /// <summary>
     /// The member access operation names a member that the class its object is declared as does not declare, and that class is an extensible class of a
     /// referenced library (<see cref="Runtime.Libraries.ClassDescription.IsExtensible"/>): the member is bound where the code runs, to a member of that name
-    /// the object has (<strong>MS-VBAL §5.6.12</strong>). <c>app.Qiut</c> of a variable declared as Excel's <c>Application</c> is such an access; so is <c>c.Nope</c> of a <c>Collection</c>.
+    /// the object has (<strong>MS-VBAL §5.6.12</strong>). <c>app.Qiut</c> of a variable declared as Excel's <c>Application</c> is such
+    /// an access; so is <c>c.Nope</c> of a <c>Collection</c>.
     /// </summary>
     /// <remarks>
     /// It is stated with <see cref="LateBound"/>. The object of a form's control is wrapped in its extender, whose members the control's class does not
