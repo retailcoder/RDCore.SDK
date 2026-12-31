@@ -8,8 +8,9 @@ namespace RDCore.SDK.Runtime;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A value reaches such an object as the program holds it when nothing says what type it is read as: an argument declared <c>Variant</c>, such as the
-/// <c>Value</c> of a TextBox, and any argument of a late-bound call. Only the object knows then that it needs a <c>String</c> or a <c>Single</c>.
+/// A value reaches such an object as the program holds it when nothing says what type it is read as: any argument of a late-bound call,
+/// such as the value assigned to the <c>Left</c> of a control held <c>As Object</c>, and an argument declared <c>Variant</c>, such as an index. Only the object
+/// knows then that it needs a <c>Single</c> or a <c>Long</c>.
 /// </para>
 /// <para>
 /// The runtime implements it, for one program: a <c>String</c> is read, and a number or a date is written as text, by the program's
