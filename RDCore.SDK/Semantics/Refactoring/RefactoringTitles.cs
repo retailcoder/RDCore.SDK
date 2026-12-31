@@ -121,8 +121,8 @@ public static class RefactoringTitles
     /// <summary>
     /// The label of a rename's edits of the members accessed late-bound that may be the symbol (<c>RenameEdit.IsLateBound</c>), which a client that
     /// takes change annotations shows with the edits it asks its user to confirm (<strong>LSP 3.17</strong> <c>ChangeAnnotation.label</c>):
-    /// <c>Late-bound: the object holds a Class1</c> where what is known of the object backs the member (<c>RenameEdit.IsBacked</c>),
-    /// <c>Late-bound: the object may hold a Class1</c> where nothing rules it out.
+    /// <c>Late-bound: Class1 is among the object's known types</c> where what is known of the object backs the member (<c>RenameEdit.IsBacked</c>),
+    /// <c>Late-bound: the object may be of type Class1</c> where nothing rules it out.
     /// </summary>
     /// <param name="className">The name of the class the symbol is a member of.</param>
     /// <param name="isBacked">Whether what is known of the objects backs the member.</param>
@@ -143,7 +143,7 @@ public static class RefactoringTitles
 
     /// <summary>
     /// What a client that does not take change annotations asks its user before the rename edits the members accessed late-bound that may be the symbol:
-    /// <c>'Foo' is accessed late-bound on objects that hold a Class1, in 2 places, the first at Module1 4:12. Rename it there too?</c>
+    /// <c>'Foo' is accessed late-bound on objects whose known types include Class1, in 2 places, the first at Module1 4:12. Rename it there too?</c>
     /// </summary>
     /// <param name="name">The name the symbol is declared with.</param>
     /// <param name="className">The name of the class the symbol is a member of.</param>
