@@ -3,8 +3,8 @@ using RDCore.SDK.Model.Types.Abstract;
 namespace RDCore.SDK.Runtime;
 
 /// <summary>
-/// RD-VBA's Let-coercion (<strong>MS-VBAL §5.5.1.2</strong>) of a value a program gives to an object that is not written in RD-VBA, such as a control of a
-/// form: for the object to read the value as the type it needs, as the language does.
+/// Let-coerces (<strong>MS-VBAL §5.5.1.2</strong>) the values a program gives to an object that is not written in RD-VBA, such as a control of a form, to the
+/// types the object needs.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -36,12 +36,12 @@ public interface ILetCoercion
     /// (<c>Empty</c>).
     /// </para>
     /// <para>
-    /// An object is error 13: its default member (<strong>§5.5.1.2.13</strong>) is the caller's to read first. An argument that was left out is no value:
-    /// the caller answers it, and does not ask.
+    /// An object, or <c>Nothing</c>, is error 13: an object's default member (<strong>§5.5.1.2.13</strong>) is the caller's to read first. An argument
+    /// that was left out is not a value: the caller answers it, and does not ask.
     /// </para>
     /// </remarks>
     /// <param name="value">The value, as the program gave it.</param>
-    /// <param name="type">The type to let-coerce it to: a numeric type, <c>Boolean</c>, <c>Date</c> or <c>String</c>.</param>
+    /// <param name="type">The type to let-coerce it to: a numeric type (<see cref="VBNumericType"/>), <c>Boolean</c>, <c>Date</c> or <c>String</c>.</param>
     /// <param name="result">
     /// The value as the .NET value of <paramref name="type"/>, such as a <see cref="float"/> for a <c>Single</c>; <see langword="null"/> when the method
     /// returns an error.
