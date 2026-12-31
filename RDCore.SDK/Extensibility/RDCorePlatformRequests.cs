@@ -29,6 +29,11 @@ public static class RDCorePlatformRequests
     /// Closes a run session (<see cref="RunProcedures"/>).
     /// </summary>
     public const string RunClose = "rdcore/run/close";
+
+    /// <summary>
+    /// Asks for the values of constant expressions in a run session (<see cref="RunProcedures"/>).
+    /// </summary>
+    public const string RunConstantValues = "rdcore/run/constantValues";
 }
 
 /// <summary>
@@ -96,4 +101,37 @@ public record class RunCloseParams : IRequest<HostRunSessionCloseResult>
     /// The run session, as the answer to <see cref="RunOpenParams"/> named it.
     /// </summary>
     public string SessionId { get; init; } = string.Empty;
+}
+
+/// <summary>
+/// Request for <c>rdcore/run/constantValues</c>: the values of constant expressions (<strong>MS-VBAL §5.6.16.1</strong>), as the code of a module of a run
+/// session's project gives them.
+/// </summary>
+/// <remarks>
+/// The environment host evaluates them (<see cref="HostRunSessionConstantValuesParams"/>), and calls no procedure of the project to do so. An extension asks
+/// with <see cref="RunProcedureSession.ConstantValuesAsync"/>.
+/// </remarks>
+[Method(RDCorePlatformRequests.RunConstantValues, Direction.ServerToClient)]
+public record class RunConstantValuesParams : IRequest<HostRunSessionConstantValuesResult>
+{
+    /// <summary>
+    /// The run session, as the answer to <see cref="RunOpenParams"/> named it.
+    /// </summary>
+    public string SessionId { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The programmatic name of the module of the project that the expressions are written in: their names mean what they mean in its declarations section.
+    /// </summary>
+    public string ModuleName { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The expressions: a list of <see cref="Model.AST.Abstract.ExpressionNode"/>.
+    /// </summary>
+    public PlatformJsonEnvelope Expressions { get; init; } = new();
+
+    /// <summary>
+    /// The name of the intrinsic type each value is Let-coerced to (<strong>MS-VBAL §5.5.1.2</strong>), such as <c>Long</c>; <see langword="null"/> gives
+    /// each value the type of its expression.
+    /// </summary>
+    public string? DeclaredType { get; init; }
 }

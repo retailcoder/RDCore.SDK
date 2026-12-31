@@ -39,6 +39,9 @@ public sealed class BoundAnnotationTests
     private static Func<SourceLocation, ExpressionNode> Member(string owner, string member)
         => at => new MemberAccessExpressionNode(Id(), at, new SimpleNameExpressionNode(Id(), at, owner), new SimpleNameExpressionNode(Id(), at, member));
 
+    private static Func<SourceLocation, ExpressionNode> MemberOf(Func<SourceLocation, ExpressionNode>? owner, string member)
+        => at => new MemberAccessExpressionNode(Id(), at, owner?.Invoke(at), new SimpleNameExpressionNode(Id(), at, member));
+
     private static Func<SourceLocation, ExpressionNode> Binary(
         string token, Func<SourceLocation, ExpressionNode> left, Func<SourceLocation, ExpressionNode> right)
         => at => new VBBinaryOperatorExpressionNode(token, Id(), at, [left(at), right(at)]);
@@ -151,8 +154,8 @@ public sealed class BoundAnnotationTests
     [DataRow(AnnotationArgumentKind.ErrorNumber, "string", DisplayName = "ErrorNumber: a string that writes a number")]
     [DataRow(AnnotationArgumentKind.ErrorNumber, "empty string", DisplayName = "ErrorNumber: an empty string")]
     [DataRow(AnnotationArgumentKind.ErrorNumber, "string of a sum", DisplayName = "ErrorNumber: a string that writes a sum")]
-    [DataRow(AnnotationArgumentKind.ErrorNumber, "member", DisplayName = "ErrorNumber: a member access")]
     [DataRow(AnnotationArgumentKind.ErrorNumber, "sum of a string", DisplayName = "ErrorNumber: a sum with a string")]
+    [DataRow(AnnotationArgumentKind.ErrorNumber, "sum of a quoted name", DisplayName = "ErrorNumber: a sum with a quoted name")]
     public void AnArgumentOfTheWrongKind_IsReportedAtItsRange_AndNeverReadAsAValue(AnnotationArgumentKind takes, string written)
     {
         Func<SourceLocation, ExpressionNode> argument = written switch
@@ -165,6 +168,7 @@ public sealed class BoundAnnotationTests
             "member" => Member("Foo", "Bar"),
             "boolean" => Lit(VBBooleanValue.True),
             "unknown" => Lit(VBUnknownValue.DefaultValue),
+            "sum of a quoted name" => Binary(Tokens.AdditionOp, Name("vbObjectError"), Str("MY_ERROR")),
             _ => Binary(Tokens.AdditionOp, Name("vbObjectError"), Str("1")),
         };
         var declared = Declared("Annotation", Optional("First", takes), Optional("Second", AnnotationArgumentKind.Text));
@@ -416,7 +420,11 @@ public sealed class BoundAnnotationTests
     [DataRow("\"a\" & \"b\"")]
     [DataRow("(1)")]
     [DataRow("MY_CONSTANT")]
-    public void AnExpressionArgument_IsAnyConstantExpression_ReadByNoAccessor(string written)
+    [DataRow("Color.Red")]
+    [DataRow("Project1.Color.Red")]
+    [DataRow("1 + Color.Red")]
+    [DataRow("(Color.Red)")]
+    public void AnExpressionArgument_IsAnyConstantExpression_ReadByNoAccessorOfAValue(string written)
     {
         Func<SourceLocation, ExpressionNode> argument = written switch
         {
@@ -428,6 +436,10 @@ public sealed class BoundAnnotationTests
             "2 * 3" => Binary(Tokens.MultiplicationOp, Lit(new VBIntegerValue(2)), Lit(new VBIntegerValue(3))),
             "\"a\" & \"b\"" => Binary(Tokens.ConcatOp, Str("a"), Str("b")),
             "(1)" => Unary(OperatorSymbolNames.UnaryLetCoerceOp, Lit(new VBIntegerValue(1))),
+            "Color.Red" => Member("Color", "Red"),
+            "Project1.Color.Red" => MemberOf(Member("Project1", "Color"), "Red"),
+            "1 + Color.Red" => Binary(Tokens.AdditionOp, Lit(new VBIntegerValue(1)), Member("Color", "Red")),
+            "(Color.Red)" => Unary(OperatorSymbolNames.UnaryLetCoerceOp, Member("Color", "Red")),
             _ => Name(written),
         };
 
@@ -435,32 +447,56 @@ public sealed class BoundAnnotationTests
 
         Assert.IsTrue(bound.IsValid);
         var read = bound.ArgumentOf("Value")!;
+        Assert.AreSame(read.Node, read.Expression);
         Assert.ThrowsExactly<InvalidOperationException>(() => read.Text);
         Assert.ThrowsExactly<InvalidOperationException>(() => read.Value);
         Assert.ThrowsExactly<InvalidOperationException>(() => read.ErrorNumber);
     }
 
     [TestMethod]
-    [DataRow("a member access")]
-    [DataRow("a sum with a member access")]
-    [DataRow("a sum that starts with a member access")]
-    [DataRow("a member access in parentheses")]
+    [DataRow("a member of a literal")]
+    [DataRow("a member of a With block's object")]
+    [DataRow("a sum with a member of a literal")]
     [DataRow("a literal the parser could not read")]
     public void AnExpressionArgument_ThatIsNotAConstantExpression_IsOfTheWrongKind(string written)
     {
         var argument = written switch
         {
-            "a member access" => Member("Foo", "Bar"),
-            "a sum with a member access" => Binary(Tokens.AdditionOp, Lit(new VBIntegerValue(1)), Member("Foo", "Bar")),
-            "a sum that starts with a member access" => Binary(Tokens.AdditionOp, Member("Foo", "Bar"), Lit(new VBIntegerValue(1))),
-            "a member access in parentheses" => Unary(OperatorSymbolNames.UnaryLetCoerceOp, Member("Foo", "Bar")),
+            "a member of a literal" => MemberOf(Str("a"), "Length"),
+            "a member of a With block's object" => MemberOf(null, "Bar"),
+            "a sum with a member of a literal" => Binary(Tokens.AdditionOp, Lit(new VBIntegerValue(1)), MemberOf(Str("a"), "Length")),
             _ => Lit(VBUnknownValue.DefaultValue),
         };
 
         var bound = Declared("TestCase", Required("Value", AnnotationArgumentKind.Expression)).Bind(Annotation("TestCase", argument));
 
         Assert.AreEqual(AnnotationArgumentMismatchKind.WrongKind, bound.Errors.Single().Kind);
+        Assert.IsNull(bound.Arguments.Single().Expression);
     }
+
+    // what the platform evaluates: the argument as written, but for a name written as a string literal, which is the name and not a text.
+    [TestMethod]
+    public void AnErrorNumbersExpression_IsTheArgument_AndAQuotedNameIsThatName_WrittenWhereTheLiteralIs()
+    {
+        var expectedError = Declared("ExpectedError", Required("Error", AnnotationArgumentKind.ErrorNumber));
+        var written = expectedError.Bind(Annotation("ExpectedError", Member("Errors", "MY_ERROR"))).ArgumentOf("Error")!;
+        var quoted = expectedError.Bind(Annotation("ExpectedError", Str("MY_ERROR"))).ArgumentOf("Error")!;
+
+        Assert.AreSame(written.Node, written.Expression);
+        Assert.AreEqual(new SimpleNameExpressionNode(quoted.Node.Identity, quoted.Node.SourceLocation, "MY_ERROR"), quoted.Expression);
+    }
+
+    [TestMethod]
+    public void AQuotedNameThatIsAnExpression_StaysAText()
+    {
+        var quoted = Declared("TestCase", Required("Value", AnnotationArgumentKind.Expression)).Bind(Annotation("TestCase", Str("MY_ERROR"))).ArgumentOf("Value")!;
+
+        Assert.AreSame(quoted.Node, quoted.Expression);
+    }
+
+    [TestMethod]
+    public void AnArgumentOfAnotherKind_HasNoExpression()
+        => Assert.IsNull(Authorize.Bind(Annotation("Authorize", Name("Admins"))).ArgumentOf("Policy")!.Expression);
 
     [TestMethod]
     public void TheCatalogue_BindsAnAnnotationByItsNameOrAlias_AndNothingItDoesNotDeclare()

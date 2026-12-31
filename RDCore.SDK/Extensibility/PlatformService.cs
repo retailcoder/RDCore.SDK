@@ -20,8 +20,8 @@ public abstract class PlatformService
 }
 
 /// <summary>
-/// Running the procedures of a project in run sessions: <see cref="RDCorePlatformRequests.RunOpen"/>, <see cref="RDCorePlatformRequests.RunExecute"/> and
-/// <see cref="RDCorePlatformRequests.RunClose"/>. What a test runner uses.
+/// Running the procedures of a project in run sessions: <see cref="RDCorePlatformRequests.RunOpen"/>, <see cref="RDCorePlatformRequests.RunExecute"/>,
+/// <see cref="RDCorePlatformRequests.RunConstantValues"/> and <see cref="RDCorePlatformRequests.RunClose"/>. What a test runner uses.
 /// </summary>
 /// <remarks>
 /// The extension declares the service (<see cref="UsesPlatformServiceAttribute{TService}"/>), or the language server refuses each request.

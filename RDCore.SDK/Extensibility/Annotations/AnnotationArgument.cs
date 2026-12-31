@@ -15,10 +15,11 @@ namespace RDCore.SDK.Extensibility.Annotations;
 /// <remarks>
 /// Each kind is read by one accessor: <see cref="Text"/> for <see cref="AnnotationArgumentKind.Text"/>, <see cref="AnnotationArgumentKind.Identifier"/>
 /// and <see cref="AnnotationArgumentKind.DiagnosticCode"/>; <see cref="Value"/> for <see cref="AnnotationArgumentKind.Number"/> and
-/// <see cref="AnnotationArgumentKind.Literal"/>; <see cref="ErrorNumber"/> for <see cref="AnnotationArgumentKind.ErrorNumber"/>. No accessor reads an
-/// <see cref="AnnotationArgumentKind.Expression"/>, which the consumer evaluates from <see cref="Node"/>. An accessor throws when the
-/// argument is not written as its parameter takes it (<see cref="MatchesKind"/>), or its parameter takes another kind: an argument of the wrong kind is never
-/// read as a value, and its mismatch is in <see cref="BoundAnnotation.Mismatches"/>.
+/// <see cref="AnnotationArgumentKind.Literal"/>; <see cref="ErrorNumber"/> for <see cref="AnnotationArgumentKind.ErrorNumber"/>. A constant
+/// expression, an <see cref="AnnotationArgumentKind.Expression"/> or an <see cref="ErrorNumber"/> that is not written as a number, is evaluated by the
+/// platform, which is given its <see cref="Expression"/>. An accessor of a value throws when the argument is not
+/// written as its parameter takes it (<see cref="MatchesKind"/>), or its parameter takes another kind: an argument of the wrong kind is never read as a
+/// value, and its mismatch is in <see cref="BoundAnnotation.Mismatches"/>.
 /// </remarks>
 public sealed class AnnotationArgument
 {
@@ -96,16 +97,16 @@ public sealed class AnnotationArgument
     /// </item>
     /// <item>
     /// <term><see cref="AnnotationArgumentKind.ErrorNumber"/></term>
-    /// <description>a constant expression (<strong>MS-VBAL §5.6.16.1</strong>) of numeric literals and names, with operators and parentheses:
-    /// <c>13</c>, <c>VBR00013</c>, <c>vbObjectError + 513</c>, a constant of the project. A string literal whose whole text is a name is the same argument as
-    /// that name (<c>"VBR00013"</c>, <c>"MY_ERROR"</c>); any other string literal (<c>"13"</c>, <c>""</c>, <c>"vbObjectError + 513"</c>) is not of this
-    /// kind, and neither is one inside an expression.</description>
+    /// <description>a constant expression (<strong>MS-VBAL §5.6.16.1</strong>) of numeric literals and names, qualified ones included, with operators and
+    /// parentheses: <c>13</c>, <c>VBR00013</c>, <c>vbObjectError + 513</c>, a constant of the project (<c>MY_ERROR</c>, <c>Module1.MY_ERROR</c>). A
+    /// string literal whose whole text is a name is the same argument as that name (<c>"VBR00013"</c>, <c>"MY_ERROR"</c>); any other string literal
+    /// (<c>"13"</c>, <c>""</c>, <c>"vbObjectError + 513"</c>) is not of this kind, and neither is one inside an expression.</description>
     /// </item>
     /// <item>
     /// <term><see cref="AnnotationArgumentKind.Expression"/></term>
-    /// <description>a constant expression (<strong>MS-VBAL §5.6.16.1</strong>) of any literals and names, with operators and parentheses: <c>2 * 3</c>,
-    /// <c>"a" &amp; "b"</c>, <c>-4</c>, <c>#2026-01-01#</c>, <c>Nothing</c>, a constant of the project. Whether each name is a constant is for the consumer
-    /// that evaluates it.</description>
+    /// <description>a constant expression (<strong>MS-VBAL §5.6.16.1</strong>) of any literals and names, qualified ones included, with operators and
+    /// parentheses: <c>2 * 3</c>, <c>"a" &amp; "b"</c>, <c>-4</c>, <c>#2026-01-01#</c>, <c>Nothing</c>, a constant of the project, <c>Color.Red</c>. Whether
+    /// each name is a constant is known when it is evaluated (<see cref="Expression"/>).</description>
     /// </item>
     /// </list>
     /// </remarks>
@@ -138,13 +139,31 @@ public sealed class AnnotationArgument
     /// <value>
     /// The number; <see langword="null"/> for any other constant expression (<c>vbObjectError + 513</c>, <c>(13)</c>, a constant of the project), which is
     /// still of its kind (<see cref="MatchesKind"/>), and for a literal that is not a whole number in the range of a <c>Long</c>. The value of a constant
-    /// expression is the language's to evaluate (<strong>MS-VBAL §5.6.16.1</strong>), in the scope of the annotated module: the consumer has it evaluated
-    /// from the expression (<see cref="Node"/>), which can be a string literal whose text is the name to evaluate (<c>"MY_ERROR"</c>).
+    /// expression is the language's to evaluate (<strong>MS-VBAL §5.6.16.1</strong>), in the scope of the annotated module: the consumer has the
+    /// platform evaluate its <see cref="Expression"/> (<see cref="RunProcedureSession.ConstantValuesAsync"/>).
     /// </value>
     /// <exception cref="InvalidOperationException">
     /// The argument does not match its parameter's kind (<see cref="MatchesKind"/>), is superfluous, or its parameter takes another kind.
     /// </exception>
     public int? ErrorNumber => MatchesKind && Parameter?.Takes is AnnotationArgumentKind.ErrorNumber ? _errorNumber : throw NotOfKind(nameof(ErrorNumber));
+
+    /// <summary>
+    /// The constant expression (<strong>MS-VBAL §5.6.16.1</strong>) of an argument of a parameter that takes <see cref="AnnotationArgumentKind.ErrorNumber"/>
+    /// or <see cref="AnnotationArgumentKind.Expression"/>, for the platform to evaluate (<see cref="RunProcedureSession.ConstantValuesAsync"/>).
+    /// </summary>
+    /// <value>
+    /// The argument as it is written (<see cref="Node"/>), or the name that an <see cref="AnnotationArgumentKind.ErrorNumber"/> writes as a string literal:
+    /// the name <c>MY_ERROR</c> for <c>"MY_ERROR"</c>. <see langword="null"/> for an argument of a parameter of another kind, or not of its parameter's
+    /// kind (<see cref="MatchesKind"/>).
+    /// </value>
+    public ExpressionNode? Expression => !MatchesKind ? null : Parameter?.Takes switch
+    {
+        AnnotationArgumentKind.Expression => Node as ExpressionNode,
+        AnnotationArgumentKind.ErrorNumber => Node is LiteralExpressionNode { StaticValue: VBStringValue name }
+            ? new SimpleNameExpressionNode(Node.Identity, Node.SourceLocation, name.Value)
+            : Node as ExpressionNode,
+        _ => null,
+    };
 
     private InvalidOperationException NotOfKind(string accessor) => new(Parameter is null
         ? $"Argument {Index} of the annotation is superfluous: no parameter takes it, so it has no {accessor}."
@@ -196,12 +215,13 @@ public sealed class AnnotationArgument
         return name is not null || IsConstantExpression(node, ofNumbers: true);
     }
 
-    // the shape of a constant expression (MS-VBAL 5.6.16.1): literals and names, with operators and parentheses. The literals of an error number are
-    // numbers; those of an expression of any value are the ones a Literal parameter takes.
+    // the shape of a constant expression (MS-VBAL 5.6.16.1): literals and names, bare or qualified, with operators and parentheses. The literals of an error
+    // number are numbers; those of an expression of any value are the ones a Literal parameter takes.
     private static bool IsConstantExpression(SyntaxNode node, bool ofNumbers) => node switch
     {
         LiteralExpressionNode literal => ofNumbers ? literal.StaticValue is VBNumericTypedValue : TryLiteral(literal, out _),
         SimpleNameExpressionNode => true,
+        MemberAccessExpressionNode { Owner: SimpleNameExpressionNode or MemberAccessExpressionNode } access => IsConstantExpression(access.Owner, ofNumbers),
         VBUnaryOperatorExpressionNode unary => IsConstantExpression(unary.Operand, ofNumbers),
         VBBinaryOperatorExpressionNode binary => IsConstantExpression(binary.Left, ofNumbers) && IsConstantExpression(binary.Right, ofNumbers),
         _ => false,
