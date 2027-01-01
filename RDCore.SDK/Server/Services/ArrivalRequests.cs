@@ -33,8 +33,9 @@ internal sealed record class SelfContainedRequest(string Method);
 /// pause sent before a run is not a pause of that run. A <c>$/cancelRequest</c> does not reach them: OmniSharp knows of the requests it schedules.
 /// </para>
 /// <para>
-/// The self-contained requests are handled side by side, and never under the loop that reads the messages, which a handler that computes its answer before it
-/// waits for anything would hold. The <c>$/cancelRequest</c> of one is taken here, from when the request is read until its handler is done.
+/// The handlers of the self-contained requests are called in the order the requests arrived, each once the one before it has returned its task, and run side by
+/// side from there. They are never called by the loop that reads the messages, which one that blocks before it returns would hold. The <c>$/cancelRequest</c> of
+/// one is taken here, from when the request is read until its handler is done.
 /// </para>
 /// <para>
 /// A notification is marked by its handlers' classes, every one of them: the parameters of a notification of the protocol are OmniSharp's. A marked
@@ -54,6 +55,9 @@ internal sealed class ArrivalRequests(IServiceProvider services, ILogger<Arrival
     private readonly ConcurrentDictionary<object, CancellationTokenSource> _running = new();
     private readonly object _gate = new();
     private Task _last = Task.CompletedTask;
+
+    // done once the handler of the last self-contained request read has returned its task. Only the loop that reads the messages sets it.
+    private Task _called = Task.CompletedTask;
 
     /// <summary>
     /// Handles <paramref name="request"/> if it is marked or self-contained, and answers it once its handler is done.
@@ -84,7 +88,7 @@ internal sealed class ArrivalRequests(IServiceProvider services, ILogger<Arrival
             // known before the next message is read, which can be its cancellation.
             var cancellation = new CancellationTokenSource();
             _ = _running.TryAdd(request.Id, cancellation);
-            _ = Task.Run(() => AnswerBesideAsync(descriptor, request, cancellation));
+            _called = CallAfterAsync(_called, descriptor, request, cancellation);
             return true;
         }
 
@@ -158,6 +162,14 @@ internal sealed class ArrivalRequests(IServiceProvider services, ILogger<Arrival
     {
         await previous;
         Send(await AnswerOfAsync(descriptor, request, CancellationToken.None), request);
+    }
+
+    // ends as the handler returns its task, not once the request is answered.
+    private async Task CallAfterAsync(Task previous, IRequestDescriptor<IHandlerDescriptor?> descriptor, Request request, CancellationTokenSource cancellation)
+    {
+        // always goes on in the thread pool: neither in the loop that reads the messages, nor nested in the call before it.
+        await previous.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+        _ = AnswerBesideAsync(descriptor, request, cancellation);
     }
 
     // let go of before its answer is sent: nothing of an answered request is kept.

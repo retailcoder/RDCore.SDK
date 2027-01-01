@@ -48,13 +48,19 @@ public interface IRDCoreLSPHandlerConfigurationBuilder
     /// never does.
     /// </para>
     /// <para>
-    /// <strong>The handler gives up every order.</strong> A change, a notification or a request that the peer sent first may not be handled yet, and one
-    /// it sent later may be. So the handler reads nothing that a message can change: not the project, not an open document, not what another request
-    /// or notification left. A handler that needs any of them is configured with <see cref="WithJsonRequest"/>.
+    /// <strong>The handler gives up its place among the other messages.</strong> A change, a notification or an ordinary request that the peer sent first may
+    /// not be handled yet, and one it sent later may be. So the handler reads nothing that such a message can change: not the project, not an open document.
+    /// A handler that needs any of them is configured with <see cref="WithJsonRequest"/>.
     /// </para>
     /// <para>
-    /// The handler runs beside itself as well: once for each request that is not answered yet, with no limit to how many, and they are answered in the order
-    /// they end. Anything the runs share must be safe to use at once, and by an older request after a newer one.
+    /// <strong>The handlers are called in the order their requests arrived</strong>, whatever their methods: each runs until it returns its task, at the first
+    /// <see langword="await"/> that waits, before the next is called. A handler that tells an older request from a newer one takes its number there. What
+    /// follows runs side by side, with no limit to how many requests do, and they are answered in the order they end: what the handlers share must be safe to use
+    /// at once.
+    /// </para>
+    /// <para>
+    /// A handler does its work after that first <see langword="await"/>. One that computes or blocks before it holds every self-contained request after it. It does
+    /// not hold the server, which goes on reading: a cancellation still reaches it.
     /// </para>
     /// <para>
     /// As with <see cref="WithJsonRequest"/>, the token is cancelled when the peer cancels the request (<c>$/cancelRequest</c>), a handler refuses a request
@@ -62,7 +68,7 @@ public interface IRDCoreLSPHandlerConfigurationBuilder
     /// (-32002).
     /// </para>
     /// <para>
-    /// On a client, this is <see cref="WithJsonRequest"/>.
+    /// Only a server answers such requests.
     /// </para>
     /// </remarks>
     /// <param name="method">The method of the requests.</param>
@@ -71,8 +77,8 @@ public interface IRDCoreLSPHandlerConfigurationBuilder
     /// parameters arrives with an empty object.
     /// </param>
     /// <returns>The builder.</returns>
-    IRDCoreLSPHandlerConfigurationBuilder WithSelfContainedJsonRequest(string method, Func<JsonElement?, CancellationToken, Task<JsonElement?>> handler)
-        => WithJsonRequest(method, handler);
+    /// <exception cref="NotSupportedException">The builder is a client's.</exception>
+    IRDCoreLSPHandlerConfigurationBuilder WithSelfContainedJsonRequest(string method, Func<JsonElement?, CancellationToken, Task<JsonElement?>> handler);
 
     /// <summary>
     /// Configures the handler of the notifications of one method, which reads their parameters as JSON, as they are written (<see cref="OmniSharpJson"/>).

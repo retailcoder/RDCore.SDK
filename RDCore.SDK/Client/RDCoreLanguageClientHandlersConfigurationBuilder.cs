@@ -26,6 +26,11 @@ public class RDCoreLanguageClientHandlersConfigurationBuilder(LanguageClientOpti
         return this;
     }
 
+    // a client schedules every request it receives: the promise can't be kept, so it isn't made.
+    IRDCoreLSPHandlerConfigurationBuilder IRDCoreLSPHandlerConfigurationBuilder.WithSelfContainedJsonRequest(string method,
+        Func<JsonElement?, CancellationToken, Task<JsonElement?>> handler)
+        => throw new NotSupportedException($"A client does not answer self-contained requests ({method}).");
+
     IRDCoreLSPHandlerConfigurationBuilder IRDCoreLSPHandlerConfigurationBuilder.WithJsonNotification(string method,
         Func<JsonElement?, CancellationToken, Task> handler)
     {
