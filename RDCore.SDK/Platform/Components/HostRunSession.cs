@@ -170,7 +170,7 @@ public record class HostRunSessionConstantValuesParams : IRequest, IRequest<Host
 
     /// <summary>
     /// The name of the intrinsic type each value is Let-coerced to (<strong>MS-VBAL §5.5.1.2</strong>); <see langword="null"/> gives each value the type of
-    /// its expression.
+    /// its expression. A name that is not an intrinsic type's fails the request.
     /// </summary>
     public string? DeclaredType { get; init; }
 }

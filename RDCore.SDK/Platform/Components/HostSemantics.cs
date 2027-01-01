@@ -107,5 +107,9 @@ public record class HostSemanticsChangesResult
     /// <see cref="HostSemanticsParams.ModuleUri"/> takes it: a module that had no model, or has none any more, is one of them. Empty when none is.
     /// <see langword="null"/> when the host can't say, and any module's model may have changed.
     /// </summary>
+    /// <remarks>
+    /// The modules of one project differ only in the fragment of their address, which <see cref="Uri.Equals(object?)"/> ignores: a set, a dictionary or a
+    /// <c>Contains</c> of <see cref="Uri"/> values takes them for one module. Key them by the full address, <see cref="Uri.AbsoluteUri"/>.
+    /// </remarks>
     public IReadOnlyList<Uri>? Modules { get; init; }
 }

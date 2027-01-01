@@ -156,6 +156,10 @@ public sealed class AnnotationArgument
     /// the name <c>MY_ERROR</c> for <c>"MY_ERROR"</c>. <see langword="null"/> for an argument of a parameter of another kind, or not of its parameter's
     /// kind (<see cref="MatchesKind"/>).
     /// </value>
+    /// <remarks>
+    /// An <see cref="AnnotationArgumentKind.ErrorNumber"/> written as a run-time error's code (<c>VBR00013</c>) has an expression too, the name, which the
+    /// platform answers as not constant: read <see cref="ErrorNumber"/> first, and have the expression evaluated only when it is <see langword="null"/>.
+    /// </remarks>
     public ExpressionNode? Expression => !MatchesKind ? null : Parameter?.Takes switch
     {
         AnnotationArgumentKind.Expression => Node as ExpressionNode,
