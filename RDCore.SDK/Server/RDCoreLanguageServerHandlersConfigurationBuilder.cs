@@ -49,8 +49,8 @@ public interface IRDCoreLSPHandlerConfigurationBuilder
     /// </para>
     /// <para>
     /// <strong>The handler gives up its place among the other messages.</strong> A change, a notification or an ordinary request that the peer sent first may
-    /// not be handled yet, and one it sent later may be. So the handler reads nothing that such a message can change: not the project, not an open document.
-    /// A handler that needs any of them is configured with <see cref="WithJsonRequest"/>.
+    /// not be handled yet, and one it sent later may be. So the handler reads nothing that such a message can change: not the project, not an open
+    /// document, not a setting. A handler that needs any of them is configured with <see cref="WithJsonRequest"/>.
     /// </para>
     /// <para>
     /// <strong>The handlers are called in the order their requests arrived</strong>, whatever their methods: each runs until it returns its task, at the first
@@ -60,12 +60,13 @@ public interface IRDCoreLSPHandlerConfigurationBuilder
     /// </para>
     /// <para>
     /// A handler does its work after that first <see langword="await"/>. One that computes or blocks before it holds every self-contained request after it. It does
-    /// not hold the server, which goes on reading: a cancellation still reaches it.
+    /// not hold the server, which goes on reading: a cancellation still reaches it. A request cancelled before its turn is answered when its turn
+    /// comes, without a call to its handler.
     /// </para>
     /// <para>
     /// As with <see cref="WithJsonRequest"/>, the token is cancelled when the peer cancels the request (<c>$/cancelRequest</c>), a handler refuses a request
     /// by throwing an <see cref="RpcErrorException"/>, and a request that arrives before the server is initialized is answered <c>ServerNotInitialized</c>
-    /// (-32002).
+    /// (-32002). Unlike there, the token is not cancelled when the connection closes: the handler runs to its end, and its answer is not sent.
     /// </para>
     /// <para>
     /// Only a server answers such requests.

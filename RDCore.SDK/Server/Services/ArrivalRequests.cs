@@ -167,7 +167,8 @@ internal sealed class ArrivalRequests(IServiceProvider services, ILogger<Arrival
     // ends as the handler returns its task, not once the request is answered.
     private async Task CallAfterAsync(Task previous, IRequestDescriptor<IHandlerDescriptor?> descriptor, Request request, CancellationTokenSource cancellation)
     {
-        // always goes on in the thread pool: neither in the loop that reads the messages, nor nested in the call before it.
+        // always goes on in the thread pool, never in the loop that reads the messages. Requests that waited are called on one stack, each from the end of
+        // the call before it, for as long as the stack has room.
         await previous.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         _ = AnswerBesideAsync(descriptor, request, cancellation);
     }
