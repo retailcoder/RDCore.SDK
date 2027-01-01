@@ -1,7 +1,9 @@
-﻿using Newtonsoft.Json.Linq;
+﻿using Microsoft.Extensions.DependencyInjection;
+using Newtonsoft.Json.Linq;
 using OmniSharp.Extensions.JsonRpc;
 using OmniSharp.Extensions.LanguageServer.Server;
 using RDCore.SDK.Platform;
+using RDCore.SDK.Server.Services;
 using System.Text.Json;
 
 namespace RDCore.SDK.Server;
@@ -34,6 +36,43 @@ public interface IRDCoreLSPHandlerConfigurationBuilder
     /// </param>
     /// <returns>The builder.</returns>
     IRDCoreLSPHandlerConfigurationBuilder WithJsonRequest(string method, Func<JsonElement?, CancellationToken, Task<JsonElement?>> handler);
+
+    /// <summary>
+    /// Configures the handler of the requests of one method that need nothing that came before them: everything the answer depends on is in the request's
+    /// own parameters. A server answers each of them as it arrives, whatever it is doing.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A server handles a change to a document in order: it waits for the requests that run, and every request after it waits for the change. A request
+    /// configured with <see cref="WithJsonRequest"/> can wait for a long one that way, such as a diagnostic pull of another document. One configured with this
+    /// never does.
+    /// </para>
+    /// <para>
+    /// <strong>The handler gives up every order.</strong> A change, a notification or a request that the peer sent first may not be handled yet, and one
+    /// it sent later may be. So the handler reads nothing that a message can change: not the project, not an open document, not what another request
+    /// or notification left. A handler that needs any of them is configured with <see cref="WithJsonRequest"/>.
+    /// </para>
+    /// <para>
+    /// The handler runs beside itself as well: once for each request that is not answered yet, with no limit to how many, and they are answered in the order
+    /// they end. Anything the runs share must be safe to use at once, and by an older request after a newer one.
+    /// </para>
+    /// <para>
+    /// As with <see cref="WithJsonRequest"/>, the token is cancelled when the peer cancels the request (<c>$/cancelRequest</c>), a handler refuses a request
+    /// by throwing an <see cref="RpcErrorException"/>, and a request that arrives before the server is initialized is answered <c>ServerNotInitialized</c>
+    /// (-32002).
+    /// </para>
+    /// <para>
+    /// On a client, this is <see cref="WithJsonRequest"/>.
+    /// </para>
+    /// </remarks>
+    /// <param name="method">The method of the requests.</param>
+    /// <param name="handler">
+    /// Answers a request from its parameters alone, as the peer wrote them; the answer, <see langword="null"/> for none. A request the peer sent without
+    /// parameters arrives with an empty object.
+    /// </param>
+    /// <returns>The builder.</returns>
+    IRDCoreLSPHandlerConfigurationBuilder WithSelfContainedJsonRequest(string method, Func<JsonElement?, CancellationToken, Task<JsonElement?>> handler)
+        => WithJsonRequest(method, handler);
 
     /// <summary>
     /// Configures the handler of the notifications of one method, which reads their parameters as JSON, as they are written (<see cref="OmniSharpJson"/>).
@@ -72,6 +111,14 @@ public class RDCoreLanguageServerHandlersConfigurationBuilder(LanguageServerOpti
         Func<JsonElement?, CancellationToken, Task<JsonElement?>> handler)
     {
         Options.OnJsonRequest(method, JsonHandlers.Answering(handler), JsonHandlers.Parallel);
+        return this;
+    }
+
+    IRDCoreLSPHandlerConfigurationBuilder IRDCoreLSPHandlerConfigurationBuilder.WithSelfContainedJsonRequest(string method,
+        Func<JsonElement?, CancellationToken, Task<JsonElement?>> handler)
+    {
+        Options.OnJsonRequest(method, JsonHandlers.Answering(handler), JsonHandlers.Parallel);
+        Options.Services.AddSingleton(new SelfContainedRequest(method));
         return this;
     }
 

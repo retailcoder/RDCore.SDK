@@ -23,6 +23,10 @@ namespace RDCore.SDK.Server;
 /// marked, so that a request is never kept waiting for a notification scheduled after it: <c>workspace/didChangeWatchedFiles</c>, whose changes a request
 /// about the document waits for (<see cref="IncomingDocumentChanges.ServeFileChanges"/>).
 /// </para>
+/// <para>
+/// A request that acts on nothing, and is answered from its own parameters alone, is not marked with this: it is configured with
+/// <see cref="IRDCoreLSPHandlerConfigurationBuilder.WithSelfContainedJsonRequest"/>, and waits for no other request.
+/// </para>
 /// </remarks>
 [AttributeUsage(AttributeTargets.Class, Inherited = true, AllowMultiple = false)]
 public sealed class HandledOnArrivalAttribute : Attribute
