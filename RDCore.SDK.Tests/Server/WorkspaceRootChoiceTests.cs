@@ -130,16 +130,62 @@ public sealed class WorkspaceRootChoiceTests
         Assert.IsTrue(RDCore.SDK.Workspace.WorkspacePaths.Same(Parent, startedOn), startedOn);
     }
 
+    // the workspace is what the server's children are given, and the root is what the server addresses its modules under.
     [TestMethod]
-    public void WhenTheTwoAreOne_NothingIsTold_AndTheWorkspaceIsAsTheServerWasStarted()
+    [DataRow(false, false, DisplayName = "no separator")]
+    [DataRow(true, false, DisplayName = "a separator where the server was started")]
+    [DataRow(false, true, DisplayName = "a separator in the request")]
+    [DataRow(true, true, DisplayName = "a separator in both")]
+    [DataRow(true, null, DisplayName = "a separator where the server was started, and no folder opened")]
+    public void WhenTheTwoAreOne_NothingIsTold_AndTheWorkspaceIsWrittenAsTheRoot(bool startedWithSeparator, bool? openedWithSeparator)
     {
-        var started = Project + Path.DirectorySeparatorChar;
-        var workspace = new SdkWorkspaceOptions { WorkspaceUri = started };
+        var workspace = new SdkWorkspaceOptions { WorkspaceUri = UriOf(Project) + (startedWithSeparator ? "/" : "") };
 
-        var root = WorkspaceRootChoice.Of(Request(UriOf(Project)), started);
+        var root = WorkspaceRootChoice.Of(
+            openedWithSeparator is { } separator ? Request(UriOf(Project) + (separator ? "/" : "")) : Request(), workspace.WorkspaceUri);
 
         Assert.IsFalse(RDCoreServerApp.TakeWorkspaceRoot(root, workspace, settings: null));
         Assert.IsNull(root.Message);
-        Assert.AreEqual(started, workspace.WorkspaceUri);
+        Assert.AreEqual(WorkspaceRootChoice.Of(Request(UriOf(Project)), null).Root, root.Root);
+        Assert.AreEqual(root.Root, workspace.WorkspaceUri);
+    }
+
+    [TestMethod]
+    public void WhenNeitherNamesAFolder_TheWorkspaceStaysAsItIs()
+    {
+        var workspace = new SdkWorkspaceOptions { WorkspaceUri = "untitled:Untitled-1" };
+
+        var root = WorkspaceRootChoice.Of(Request(), workspace.WorkspaceUri);
+
+        Assert.IsNull(root.Root);
+        Assert.IsFalse(RDCoreServerApp.TakeWorkspaceRoot(root, workspace, settings: null));
+        Assert.AreEqual("untitled:Untitled-1", workspace.WorkspaceUri);
+    }
+
+    [TestMethod]
+    public void TheRootOfTheFileSystem_KeepsItsSeparator()
+    {
+        var whole = OperatingSystem.IsWindows() ? "file:///c:/" : "file:///";
+
+        Assert.AreEqual(OperatingSystem.IsWindows() ? @"c:\" : "/", WorkspaceRootChoice.Of(Request(whole), null).Root);
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Linux | OperatingSystems.OSX)]
+    [DataRow("/", DisplayName = "as a path")]
+    [DataRow("file:///", DisplayName = "as a URI")]
+    public void AServerStartedOnTheRootOfTheFileSystem_HasItAsItsRoot(string started)
+        => Assert.AreEqual("/", WorkspaceRootChoice.Of(Request(), started).Root);
+
+    // a short name of Windows is another text for the folder, which only the disk can tell: the documents of the client have it, and so must the root.
+    [TestMethod]
+    public void AShortName_IsLeftAsTheClientWroteIt()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Inconclusive("a short name is Windows' own");
+        }
+
+        Assert.AreEqual(@"c:\Work\LEDGER~1", WorkspaceRootChoice.Of(Request("file:///C:/Work/LEDGER~1/"), null).Root);
     }
 }

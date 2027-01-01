@@ -26,7 +26,8 @@ public static class ServerRequestScheduling
     /// </para>
     /// <para>
     /// The notification waits for the requests that run. A request that would make it wait long gives way to a change to its document instead, answered
-    /// <c>ContentModified</c> as the change arrives (<see cref="IncomingDocumentChanges.WhileCurrentAsync{T}"/>).
+    /// <c>ContentModified</c> as the change arrives (<see cref="IncomingDocumentChanges.WhileCurrentAsync{T}"/>). A diagnostic pull of the workspace gives way
+    /// to every message handled in order (<see cref="IncomingDocumentChanges.WhileWorkspaceDiagnosticsCurrentAsync{T}"/>).
     /// </para>
     /// <para>
     /// Nor is a request given up on because it runs long: it is answered whatever it takes (<see cref="WithNoRequestBudget{T}"/>).
@@ -85,13 +86,15 @@ public static class ServerRequestScheduling
 
     /// <summary>
     /// Has the server read what it receives as an RDCore server reads it: an <c>exit</c> notification is let through before the server is initialized,
-    /// and once it is, a request marked <see cref="HandledOnArrivalAttribute"/> is handled as it arrives.
+    /// and once it is, a request marked <see cref="HandledOnArrivalAttribute"/>, or configured with
+    /// <see cref="IRDCoreLSPHandlerConfigurationBuilder.WithSelfContainedJsonRequest"/>, is handled as it arrives.
     /// </summary>
     /// <remarks>
     /// <para>
     /// Every server built on <see cref="RDCoreServerApp"/> is configured with this. A server that builds its OmniSharp language server by
     /// itself, and serves requests marked <see cref="HandledOnArrivalAttribute"/>, calls it so that those requests are handled while a request that runs a
     /// program runs: without it they are scheduled after that request, and a program that never ends can be neither paused nor ended.
+    /// Self-contained requests are then scheduled as any other.
     /// </para>
     /// <para>
     /// Before the <c>initialize</c> request completes, a request other than <c>initialize</c> is answered <c>ServerNotInitialized</c> (-32002) and a

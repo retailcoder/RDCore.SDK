@@ -256,6 +256,133 @@ public sealed class IncomingDocumentChangesTests
         Assert.AreEqual(-32801, modified.Code, "ContentModified: a change that arrives while it runs");
     }
 
+    public enum Asked { WorkspacePull, DocumentPull, Workspace, Document }
+
+    // a request that has started, and is answered 42 once it is released, unless something ends it.
+    private static async Task<(Task<int> Answer, TaskCompletionSource Release)> StartedAsync(
+        IncomingDocumentChanges incoming, Asked asked, string document = DocumentA)
+    {
+        var started = new TaskCompletionSource();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = Ask(incoming, asked, document, async token =>
+        {
+            started.SetResult();
+            await release.Task.WaitAsync(token);
+            return 42;
+        });
+        await started.Task.WaitAsync(Hung);
+        return (answer, release);
+    }
+
+    private static Task<int> Ask(IncomingDocumentChanges incoming, Asked asked, string document, Func<CancellationToken, Task<int>> answer) => asked switch
+    {
+        Asked.WorkspacePull => incoming.WhileWorkspaceDiagnosticsCurrentAsync(CancellationToken.None, answer),
+        Asked.DocumentPull => incoming.WhileDiagnosticsCurrentAsync(new Uri(document), CancellationToken.None, answer),
+        Asked.Workspace => incoming.WhileWorkspaceCurrentAsync(CancellationToken.None, answer),
+        _ => incoming.WhileCurrentAsync(new Uri(document), CancellationToken.None, answer),
+    };
+
+    private static Task<int> PullWorkspaceAsync(IncomingDocumentChanges incoming)
+        => Ask(incoming, Asked.WorkspacePull, DocumentA, _ => Task.FromResult(42)).WaitAsync(Hung);
+
+    private static async Task AssertEndedToRetriggerAsync(Task<int> pull)
+    {
+        var ended = await Assert.ThrowsAsync<RpcErrorException>(() => pull.WaitAsync(Hung));
+        Assert.AreEqual(ErrorCodes.ServerCancelled, ended.Code);
+        Assert.IsTrue(ended.Error is DiagnosticServerCancellationData { RetriggerRequest: true }, "the client pulls again");
+    }
+
+    // a save or a run is handled in order, after the requests that run: it waited for every module to be checked.
+    [TestMethod]
+    public async Task AWorkspaceDiagnosticPull_EndsForEachMessageInOrder_UntilTheLastIsHandled()
+    {
+        var incoming = new IncomingDocumentChanges();
+        var (running, _) = await StartedAsync(incoming, Asked.WorkspacePull);
+
+        incoming.InOrderArrived();
+        await AssertEndedToRetriggerAsync(running);
+
+        incoming.InOrderArrived();
+        incoming.InOrderHandled();
+        await AssertEndedToRetriggerAsync(PullWorkspaceAsync(incoming));
+
+        incoming.InOrderHandled();
+        Assert.AreEqual(42, await PullWorkspaceAsync(incoming));
+    }
+
+    [TestMethod]
+    [DataRow(Asked.DocumentPull)]
+    [DataRow(Asked.Workspace)]
+    [DataRow(Asked.Document)]
+    public async Task ARequestThatIsNotAWorkspacePull_IsAnswered_ThoughAMessageInOrderArrives(Asked asked)
+    {
+        var incoming = new IncomingDocumentChanges();
+        var (running, release) = await StartedAsync(incoming, asked);
+
+        incoming.InOrderArrived();
+        release.SetResult();
+
+        Assert.AreEqual(42, await running.WaitAsync(Hung));
+        Assert.AreEqual(42, await Ask(incoming, asked, DocumentA, _ => Task.FromResult(42)).WaitAsync(Hung), "nor is one that starts meanwhile ended");
+    }
+
+    [TestMethod]
+    public async Task ASave_EndsThePullsOfItsDocumentAndOfTheWorkspace_AndNoOtherRequest()
+    {
+        var incoming = new IncomingDocumentChanges();
+        var (workspacePull, _) = await StartedAsync(incoming, Asked.WorkspacePull);
+        var (itsPull, _) = await StartedAsync(incoming, Asked.DocumentPull);
+        var others = new[]
+        {
+            await StartedAsync(incoming, Asked.DocumentPull, DocumentB),
+            await StartedAsync(incoming, Asked.Document),
+            await StartedAsync(incoming, Asked.Workspace),
+        };
+
+        incoming.SaveArrived(new Uri(DocumentA));
+
+        await AssertEndedToRetriggerAsync(workspacePull);
+        await AssertEndedToRetriggerAsync(itsPull);
+        foreach (var (answer, release) in others)
+        {
+            release.SetResult();
+            Assert.AreEqual(42, await answer.WaitAsync(Hung));
+        }
+    }
+
+    // OmniSharp hands the save of a README.md to no handler: nothing waits for the pull.
+    [TestMethod]
+    public async Task ASaveOfADocumentNoHandlerServes_EndsNoPull()
+    {
+        var incoming = new IncomingDocumentChanges();
+        incoming.Serve(SupportedLanguageSelectors.DocumentSelector);
+        var (running, release) = await StartedAsync(incoming, Asked.WorkspacePull);
+
+        incoming.SaveArrived(new Uri("file:///c:/ws/README.md"));
+        release.SetResult();
+
+        Assert.AreEqual(42, await running.WaitAsync(Hung));
+    }
+
+    // what ends one pull may let another go on to its end before it is its turn to be ended.
+    [TestMethod]
+    public async Task APullThatEndsWhileAnotherIsBeingEnded_IsNotEndedTwice()
+    {
+        var incoming = new IncomingDocumentChanges();
+        var second = new TaskCompletionSource<int>();
+        var first = incoming.WhileWorkspaceDiagnosticsCurrentAsync(CancellationToken.None, token =>
+        {
+            _ = token.Register(() => second.TrySetResult(42));
+            return new TaskCompletionSource<int>().Task;
+        });
+        var other = incoming.WhileWorkspaceDiagnosticsCurrentAsync(CancellationToken.None, _ => second.Task);
+
+        incoming.InOrderArrived();
+
+        await AssertEndedToRetriggerAsync(first);
+        Assert.AreEqual(42, await other.WaitAsync(Hung));
+    }
+
     // a client opens a README.md beside the modules: OmniSharp hands its didOpen to no handler, so it is never applied. Waited for, every workspace/diagnostic
     // after it was answered ContentModified, and the client pulled again, for good.
     [TestMethod]
@@ -463,6 +590,24 @@ public sealed class IncomingDocumentChangesTests
         Assert.IsTrue(await IsUnappliedAsync(incoming, DocumentA), "didChange changes A");
         Assert.IsFalse(await IsUnappliedAsync(incoming, DocumentB), "a pull changes nothing");
         Assert.IsFalse(await IsUnappliedAsync(incoming, "file:///c:/ws/C.bas"), "didSave changes nothing");
+    }
+
+    // a save is counted as nothing to apply: its handler never says that it is applied, so every later pull would be ended.
+    [TestMethod]
+    [DataRow(1, DisplayName = "a byte at a time")]
+    [DataRow(4096, DisplayName = "all at once")]
+    public async Task TheTap_SeesASave_AndThePullsAfterItAreAnswered(int readSize)
+    {
+        var incoming = new IncomingDocumentChanges();
+        var (workspacePull, _) = await StartedAsync(incoming, Asked.WorkspacePull);
+        var (itsPull, _) = await StartedAsync(incoming, Asked.DocumentPull);
+
+        _ = ReadThrough(Framed("""{"jsonrpc":"2.0","method":"textDocument/didSave","params":{"textDocument":{"uri":"file:///c:/ws/A.bas"}}}"""), readSize, incoming);
+
+        await AssertEndedToRetriggerAsync(workspacePull);
+        await AssertEndedToRetriggerAsync(itsPull);
+        Assert.AreEqual(42, await PullWorkspaceAsync(incoming));
+        Assert.AreEqual(42, await Ask(incoming, Asked.DocumentPull, DocumentA, _ => Task.FromResult(42)).WaitAsync(Hung));
     }
 
     [TestMethod]

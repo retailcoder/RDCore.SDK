@@ -134,6 +134,77 @@ public record class HostRunSessionExecuteResult : ExecuteResult
 }
 
 /// <summary>
+/// Request for <c>rdcore/host/runSession/constantValues</c>: the values of constant expressions (<strong>MS-VBAL §5.6.16.1</strong>), as the code of a module
+/// of a run session's project gives them.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The expressions are evaluated as if they were written in the module's declarations section: their names are bound there, and the module's
+/// <c>Option Compare</c> says how strings compare. No procedure of the project is called, and the session is left as it is.
+/// </para>
+/// <para>
+/// It is refused as a run is: with <see cref="RDCoreComponentErrors.HostBusy"/> while a program runs on the host, and with
+/// <see cref="RDCoreComponentErrors.UnknownSession"/> for a session that is closed or was never opened.
+/// </para>
+/// <para>
+/// Part of the component protocol (<see cref="RDCoreComponentProtocol"/>), outside the SDK's compatibility promise.
+/// </para>
+/// </remarks>
+[Method(RDCoreComponentProtocol.HostRunSessionConstantValues, Direction.ClientToServer)]
+public record class HostRunSessionConstantValuesParams : IRequest, IRequest<HostRunSessionConstantValuesResult>
+{
+    /// <summary>
+    /// The run session, as <see cref="HostRunSessionOpenResult.SessionId"/> named it.
+    /// </summary>
+    public string SessionId { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The programmatic name of the module of the project that the expressions are written in.
+    /// </summary>
+    public string ModuleName { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The expressions: a list of <see cref="Model.AST.Abstract.ExpressionNode"/>.
+    /// </summary>
+    public PlatformJsonEnvelope Expressions { get; init; } = new();
+
+    /// <summary>
+    /// The name of the intrinsic type each value is Let-coerced to (<strong>MS-VBAL §5.5.1.2</strong>); <see langword="null"/> gives each value the type of
+    /// its expression. A name that is not an intrinsic type's fails the request.
+    /// </summary>
+    public string? DeclaredType { get; init; }
+}
+
+/// <summary>
+/// The answer to <see cref="HostRunSessionConstantValuesParams"/> and to <see cref="Extensibility.RunConstantValuesParams"/>.
+/// </summary>
+public record class HostRunSessionConstantValuesResult
+{
+    /// <summary>
+    /// One answer for each expression, in their order; empty when the project does not run (a module of it has a compile error) or has no such module.
+    /// </summary>
+    public IReadOnlyList<RunConstantValue> Values { get; init; } = [];
+}
+
+/// <summary>
+/// What a constant expression evaluates to: its value, or the error evaluating it raises. With neither, it is not a constant expression: it names a
+/// variable, a procedure, or something its module does not see.
+/// </summary>
+public record class RunConstantValue
+{
+    /// <summary>
+    /// The value, <c>Nothing</c> being an <c>Object</c> with no text; <see langword="null"/> when there is none.
+    /// </summary>
+    public RunValue? Value { get; init; }
+
+    /// <summary>
+    /// The number of the run-time error that evaluating the expression raises, or Let-coercing its value: 6 for an overflow, 11 for a division by zero, 13
+    /// for a type mismatch; <see langword="null"/> when it raises none.
+    /// </summary>
+    public int? ErrorNumber { get; init; }
+}
+
+/// <summary>
 /// Request for <c>rdcore/host/runSession/close</c>: closes a run session, and releases what it holds. A session that is closed or was never opened is
 /// ignored, and the answer says so (<see cref="HostRunSessionCloseResult.Closed"/>).
 /// </summary>

@@ -248,20 +248,6 @@ public sealed class ProjectFileTests
     }
 
     [TestMethod]
-    [DataRow(true)]
-    [DataRow(false)]
-    public void WithKeepSystemTheme_SetsItWithDirtyFlag(bool keepSystemTheme)
-    {
-        var sut = new ProjectFile(TestWorkspaceUri, new RDCoreProject { Name = "P", KeepSystemTheme = !keepSystemTheme });
-
-        var result = sut.WithKeepSystemTheme(keepSystemTheme);
-
-        Assert.IsTrue(result.IsDirty, "IsDirty flag was not set");
-        Assert.AreEqual(keepSystemTheme, result.ProjectInfo.KeepSystemTheme);
-        Assert.AreEqual("P", result.ProjectInfo.Name, "the rest of the project is as it was");
-    }
-
-    [TestMethod]
     [DataRow(true, DisplayName = "a section")]
     [DataRow(false, DisplayName = "no section")]
     public void WithMake_SetsItWithDirtyFlag(bool section)

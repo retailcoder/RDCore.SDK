@@ -60,6 +60,11 @@ public static class RDCoreComponentProtocol
     public const string HostRunSessionExecute = "rdcore/host/runSession/execute";
 
     /// <summary>
+    /// Asks the environment host for the values of constant expressions in a run session.
+    /// </summary>
+    public const string HostRunSessionConstantValues = "rdcore/host/runSession/constantValues";
+
+    /// <summary>
     /// Asks the environment host to close a run session.
     /// </summary>
     public const string HostRunSessionClose = "rdcore/host/runSession/close";
@@ -194,4 +199,10 @@ public static class RDCoreComponentProtocol
     /// Asks the environment host for the semantic model of the code it holds: what the language server hands a diagnostics provider.
     /// </summary>
     public const string HostSemantics = "rdcore/host/semantics";
+
+    /// <summary>
+    /// Asks the environment host which modules' semantic models are not what they were: what the language server asks before it asks for any of them again
+    /// with <see cref="HostSemantics"/>.
+    /// </summary>
+    public const string HostSemanticsChanges = "rdcore/host/semantics/changes";
 }

@@ -1,3 +1,4 @@
+using OmniSharp.Extensions.LanguageServer.Protocol.Serialization;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Platform.Components;
@@ -7,7 +8,8 @@ namespace RDCore.Tests.Platform;
 /// <summary>
 /// <see cref="HostSemanticsParams"/>, <see cref="HostProjectAnalyzeParams"/> and <see cref="HostProjectReleaseParams"/> as the transport carries them: the
 /// address of a module arrives with its project's root and its fragment, a request that names a module by its name alone arrives without one, and the root
-/// of a project composed for analysis stays the absolute one it was.
+/// of a project composed for analysis stays the absolute one it was. The modules of a <see cref="HostSemanticsChangesResult"/> keep their addresses, and an
+/// empty list of them stays apart from none.
 /// </summary>
 [TestClass]
 public sealed class HostSemanticsSerializationTests
@@ -73,5 +75,47 @@ public sealed class HostSemanticsSerializationTests
 
         Assert.AreEqual("Module1", read.ModuleName);
         Assert.IsNull(read.ModuleUri);
+    }
+
+    [TestMethod]
+    public void TheVersionsOfAChangesQuestion_ArriveAsTheyWereSent()
+    {
+        Assert.AreEqual("a1:7", Wire.RoundTrip(new HostSemanticsChangesParams { Since = "a1:7" }).Since);
+        Assert.AreEqual("a1:8", Wire.RoundTrip(new HostSemanticsChangesResult { Version = "a1:8" }).Version);
+        Assert.IsNull(Wire.RoundTrip(new HostSemanticsChangesParams()).Since);
+        Assert.IsNull(Wire.RoundTrip(new HostSemanticsChangesResult()).Version);
+    }
+
+    [TestMethod]
+    public void TwoChangedModulesOfOneRoot_StayTwoAddresses_AcrossTheWire()
+    {
+        var root = Wire.FileUri(Path.Combine(Path.GetTempPath(), "rdcore-wire", "Service"));
+        var shared = SymbolUri.Module(root, "Shared");
+        var other = SymbolUri.Module(root, "Other");
+
+        var read = Wire.RoundTrip(new HostSemanticsChangesResult { Modules = [shared, other] });
+
+        CollectionAssert.AreEqual(
+            new[] { shared.AbsoluteUri, other.AbsoluteUri },
+            read.Modules!.Select(module => module.AbsoluteUri).ToArray());
+    }
+
+    // empty is "no module changed": read as null, every module would be asked again at each pull.
+    [TestMethod]
+    public void NoChangedModule_ArrivesAsAnEmptyList()
+    {
+        var read = Wire.RoundTrip(new HostSemanticsChangesResult { Modules = [] });
+
+        Assert.IsNotNull(read.Modules);
+        Assert.AreEqual(0, read.Modules.Count);
+    }
+
+    // null is "any module may have changed": an answer that says nothing of the modules must not read as none.
+    [TestMethod]
+    public void AChangesAnswerWithoutModules_DoesNotReadAsNoModuleChanged()
+    {
+        var read = LspSerializer.Instance.DeserializeObject<HostSemanticsChangesResult>("{}");
+
+        Assert.IsNull(read.Modules);
     }
 }

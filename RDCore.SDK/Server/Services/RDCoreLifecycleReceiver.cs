@@ -25,8 +25,8 @@ namespace RDCore.SDK.Server.Services;
 /// (<see cref="ServerRequestScheduling.WithLifecycleReceiver"/>): the internal registration uses DryIoc's <c>Keep</c> semantics,
 /// so an <see cref="IReceiver"/> registered before it wins over <c>OmniSharp</c>'s own.
 /// <para>
-/// Once the server is initialized, a request or a notification marked <see cref="HandledOnArrivalAttribute"/> is kept, and handled as it arrives
-/// (<see cref="ArrivalRequests"/>): what is not returned here is never scheduled.
+/// Once the server is initialized, a request or a notification marked <see cref="HandledOnArrivalAttribute"/>, or a self-contained request, is kept, and
+/// handled as it arrives (<see cref="ArrivalRequests"/>): what is not returned here is never scheduled.
 /// </para>
 /// <para>
 /// It also keeps the <c>locale</c> of the <c>initialize</c> request (<see cref="InitializeLocale"/>), which OmniSharp reads the request without.

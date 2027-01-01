@@ -63,6 +63,11 @@ public static class SymbolUri
     /// it (<strong>LSP 3.17</strong> §URI), is the root <c>c:\Work</c> is.
     /// </para>
     /// <para>
+    /// A folder is the same root with and without a separator at its end (<c>file:///c:/Work/</c>, <c>c:\Work\</c>), and its root is written without one. The
+    /// root folder of a drive or of a file system (<c>C:\</c>, <c>/</c>) keeps its own. Nothing else of what the client wrote is changed, and no file system
+    /// is asked: the case stays, and so does a short name of Windows (<c>LEDGER~1</c>).
+    /// </para>
+    /// <para>
     /// A URI of another scheme is the root as it is: a client's documents need not be files (<c>untitled:Untitled-1</c>).
     /// </para>
     /// <para>
@@ -107,13 +112,25 @@ public static class SymbolUri
         return root.IsAbsoluteUri && root.IsFile ? FileSystemPathOf(root) : root.OriginalString;
     }
 
-    // the root of a folder, written as its file URI: a Uri made of a path keeps the path as its text.
-    private static Uri FileRoot(string path) => new(new Uri(path).AbsoluteUri);
+    // the root of a folder, written as its file URI, with no separator at its end: a Uri made of a path keeps the path as its text.
+    private static Uri FileRoot(string path)
+    {
+        var folder = Path.TrimEndingDirectorySeparator(path);
+
+        // a Uri made of a path drops the white space at its end, which off Windows is part of a folder's name: it is escaped after the rest.
+        var name = OperatingSystem.IsWindows() ? folder : folder.TrimEnd();
+        return new(new Uri(name).AbsoluteUri + Uri.EscapeDataString(folder[name.Length..]));
+    }
+
+    // the root of a file system off Windows, given as its path or as its URI; null for anything else. OmniSharp reads past the end of it as a path or as a Uri
+    // (IndexOutOfRangeException), and reads it as the text of its URI: what makes a DocumentUri of a workspace's folder asks here first.
+    internal static DocumentUri? FileSystemRootOf(string folder)
+        => !OperatingSystem.IsWindows() && folder is "/" or "file:///" ? DocumentUri.From("file:///") : null;
 
     // the path a file URI is of, however it escapes it; DocumentUri writes a drive's letter in lowercase, and the root keeps it as the URI writes it.
     private static string FileSystemPathOf(Uri file)
     {
-        var path = DocumentUri.From(file).GetFileSystemPath();
+        var path = (FileSystemRootOf(file.AbsoluteUri) ?? DocumentUri.From(file)).GetFileSystemPath();
         return path is [_, ':', ..] && file.AbsolutePath.TrimStart('/') is [var drive, ..] ? drive + path[1..] : path;
     }
 
@@ -164,7 +181,8 @@ public static class SymbolUri
     /// <remarks>
     /// <para>
     /// Two <c>file</c> roots compare as the paths of the platform do (<see cref="WorkspacePaths.Comparison"/>): on Windows, a client may write the drive or a folder of the
-    /// same root in another case (<c>file:///c:/Work</c>, <c>file:///C:/Work</c>), and both name one folder. A root of any other scheme compares as it is written.
+    /// same root in another case (<c>file:///c:/Work</c>, <c>file:///C:/Work</c>), and both name one folder. A separator at the end of a <c>file</c> root makes no
+    /// difference on any platform. A root of any other scheme compares as it is written.
     /// </para>
     /// <para>
     /// <see cref="Uri.Equals(object?)"/> cannot say so: it ignores the fragment, so the addresses of two modules of a project are equal by it, and it compares the
@@ -178,8 +196,11 @@ public static class SymbolUri
     public static bool SameRoot(Uri left, Uri right)
     {
         var (leftRoot, rightRoot) = (ProjectRootOf(left), ProjectRootOf(right));
-        return string.Equals(leftRoot.AbsoluteUri, rightRoot.AbsoluteUri, leftRoot.IsFile && rightRoot.IsFile ? WorkspacePaths.Comparison : StringComparison.Ordinal);
+        return string.Equals(ComparedTextOf(leftRoot), ComparedTextOf(rightRoot), leftRoot.IsFile && rightRoot.IsFile ? WorkspacePaths.Comparison : StringComparison.Ordinal);
     }
+
+    // what a root is compared by. Every root made here (Root) is written without a separator at its end; one a client wrote itself may have it.
+    private static string ComparedTextOf(Uri root) => root.IsFile && root.AbsoluteUri is [.. var folder, '/'] ? folder : root.AbsoluteUri;
 
     /// <summary>
     /// Compares addresses by their root, as <see cref="SameRoot"/> does: what keys a project by its root, whichever address of it is given.
@@ -193,7 +214,7 @@ public static class SymbolUri
         public int GetHashCode(Uri obj)
         {
             var root = ProjectRootOf(obj);
-            return (root.IsFile ? WorkspacePaths.Comparer : StringComparer.Ordinal).GetHashCode(root.AbsoluteUri);
+            return (root.IsFile ? WorkspacePaths.Comparer : StringComparer.Ordinal).GetHashCode(ComparedTextOf(root));
         }
     }
 
