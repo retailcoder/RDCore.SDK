@@ -96,10 +96,11 @@ public sealed class ProtocolProjectFileTests
 
     // a project file's version is the version of its format, major.minor; what follows them is not compared. The first builds stamped 1.0.0, the next 0.1.x,
     // and the format 1.0 came before 1.1, which adds the build section, 1.2, which adds the Make section, 1.3, which adds the
-    // references to projects, and 1.4, which adds the references written as objects.
+    // references to projects, 1.4, which adds the references written as objects, and 1.5, which adds the unit of VB.Screen.
     [TestMethod]
     [DataRow(null, ProjectFileSchemaMatch.Unstamped)]
     [DataRow("", ProjectFileSchemaMatch.Unstamped)]
+    [DataRow("1.4", ProjectFileSchemaMatch.Older, DisplayName = "1.4, the format before the unit of VB.Screen")]
     [DataRow("1.3", ProjectFileSchemaMatch.Older, DisplayName = "1.3, the format before the references written as objects")]
     [DataRow("1.2", ProjectFileSchemaMatch.Older, DisplayName = "1.2, the format before the references to projects")]
     [DataRow("1.1", ProjectFileSchemaMatch.Older, DisplayName = "1.1, the format before the Make section")]
@@ -263,6 +264,7 @@ public sealed class ProtocolProjectFileTests
 
     // a file in an older format, or no format, is in this one once it is written: only a newer one keeps its stamp.
     [TestMethod]
+    [DataRow("1.4")]
     [DataRow("1.2")]
     [DataRow("1.1")]
     [DataRow("1.0")]

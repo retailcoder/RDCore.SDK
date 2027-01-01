@@ -104,4 +104,19 @@ public sealed class VisualBasic6DesignedModuleTests
         Assert.AreEqual(expected, build?.EntryPoint);
         Assert.AreEqual(ProjectOutputType.ConsoleApplication, build?.OutputType);
     }
+
+    // a .vbp says nothing of the unit of VB.Screen: the one the user chose stays when the .vbp is imported again.
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow(ProjectScreenUnit.Twips)]
+    [DataRow(ProjectScreenUnit.Pixels)]
+    public void AVbpImportedIntoAProjectFile_KeepsTheUnitOfScreen(ProjectScreenUnit? unit)
+    {
+        var file = new ProjectFile(Root, new RDCoreProject { ScreenUnit = unit });
+
+        var project = VbpProjectImporter.Import("Name=\"Gauges\"\r\n", "Gauges.vbp", Substitute.For<ILibrarySource>()).Into(file, Root).ProjectInfo;
+
+        Assert.AreEqual("Gauges", project.Name, "the .vbp was imported");
+        Assert.AreEqual(unit, project.ScreenUnit);
+    }
 }
