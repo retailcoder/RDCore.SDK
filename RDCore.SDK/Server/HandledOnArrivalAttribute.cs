@@ -24,8 +24,8 @@ namespace RDCore.SDK.Server;
 /// about the document waits for (<see cref="IncomingDocumentChanges.ServeFileChanges"/>).
 /// </para>
 /// <para>
-/// A request that acts on nothing, and is answered from its own parameters alone, is not marked with this: it is configured with
-/// <see cref="IRDCoreLSPHandlerConfigurationBuilder.WithSelfContainedJsonRequest"/>, and waits for no other request.
+/// A request that acts on nothing, and is answered from its own parameters alone, is configured with
+/// <see cref="IRDCoreLSPHandlerConfigurationBuilder.WithSelfContainedJsonRequest"/> instead.
 /// </para>
 /// </remarks>
 [AttributeUsage(AttributeTargets.Class, Inherited = true, AllowMultiple = false)]
