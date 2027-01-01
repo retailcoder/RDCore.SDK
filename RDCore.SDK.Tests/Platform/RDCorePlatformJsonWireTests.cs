@@ -65,14 +65,15 @@ public sealed class RDCorePlatformJsonWireTests
             ErrorLine = 3,
             ErrorCharacter = 4,
             ErrorModule = "Module1",
+            ErrorDocumentUri = Module,
             ErrorLineNumber = 100,
             ConditionError = "x",
-            StackTrace = [new ExecuteStackFrame("Main", 1, 2, [5, 6]) { Module = "Module1" }],
+            StackTrace = [new ExecuteStackFrame("Main", 1, 2, [5, 6]) { Module = "Module1", DocumentUri = Module }],
             ReturnValue = new RunValue("Long", "5"),
             ByRef = new Dictionary<string, RunValue> { ["total"] = new("Double", "7.5") },
             Dialogs = [new ExecuteDialog { Kind = ExecuteDialogKind.InputBox, Title = "Calc", Prompt = "Name?", Style = 4, Answered = true, Result = 6, Value = "Ada" }],
             WaitedOnUserMilliseconds = 700,
-            RefusedCalls = [new ExecuteRefusal { Call = "CreateObject", Reason = "automation is off", Module = "Module1", Line = 3, Character = 8 }],
+            RefusedCalls = [new ExecuteRefusal { Call = "CreateObject", Reason = "automation is off", Module = "Module1", DocumentUri = Module, Line = 3, Character = 8 }],
             StoppedAtTimeLimit = true,
         });
         yield return Same(new ExecuteResult
@@ -103,7 +104,7 @@ public sealed class RDCorePlatformJsonWireTests
         yield return Same(new SessionDebugGotoParams { Line = 4, Label = "Retry" });
         yield return Same(new SessionDebugEditStatusParams());
         yield return Same(new SessionDebugTerminateParams { Wipe = true });
-        yield return Same(new SessionDebugBreakpointsParams { ModuleName = "Module1", Breakpoints = [new SessionBreakpointLine { Line = 2, IsEnabled = false, Condition = "i > 3" }] });
+        yield return Same(new SessionDebugBreakpointsParams { ModuleName = "Module1", DocumentUri = Module, Breakpoints = [new SessionBreakpointLine { Line = 2, IsEnabled = false, Condition = "i > 3" }] });
         yield return Same(new SessionDebugErrorBreakParams { Mode = ErrorBreakMode.Unhandled });
         yield return Same(new SessionDebugStackParams());
         yield return Same(new SessionDebugVariablesParams { FrameId = 1, Scope = DebugVariableScope.Module, Reference = 9 });
@@ -125,7 +126,7 @@ public sealed class RDCorePlatformJsonWireTests
                 new DebugEdit { Name = "Module1.Other", ModuleUri = null, Range = null }),
         });
         yield return Same(new DebugBreakpointsResult { Breakpoints = [new DebugBreakpoint(2, true), new DebugBreakpoint(3, false, "Expected: expression")], Judged = true });
-        yield return Same(new DebugStackResult { Frames = [new DebugStackFrame(1, "Main", "Module1", 2, 3, [4], "ErrHandler") { BeginsAnEvent = true }, new DebugStackFrame(2, "Other", "Module1", 5, 6)] });
+        yield return Same(new DebugStackResult { Frames = [new DebugStackFrame(1, "Main", "Module1", 2, 3, [4], "ErrHandler") { BeginsAnEvent = true, DocumentUri = Module }, new DebugStackFrame(2, "Other", "Module1", 5, 6)] });
         yield return Same(new DebugVariablesResult { Variables = [new DebugVariable("i", "1", "Integer"), new DebugVariable("o", "Object", "Class1", 3)], NotListed = 2 });
         yield return Same(new DebugEvaluateResult { Success = true, Value = "2", Type = "Integer", Reference = 1, Error = "none", Output = ["x"], EndedTheProgram = true });
 
@@ -285,7 +286,7 @@ public sealed class RDCorePlatformJsonWireTests
             new FakeRow("VBA.Interaction.Shell", [], FakeInvocation.Every, new FakeAction(FakeActionKind.Raise, ErrorNumber: 53, ErrorDescription: "File not found")),
         ]));
         yield return Same(new FakesTableDelta(true, [new FakeRow("VBA.DateTime.Now", [new FakeArgumentMatcher(0, FakeMatch.Any)], FakeInvocation.Every, new FakeAction(FakeActionKind.PassThrough))], ["VBA.Interaction.MsgBox"]));
-        yield return Same(new FakeInvocationRecord("VBA.Interaction.MsgBox", 2, [new RunValue("String", "Save?"), new RunValue("Empty", null)], "Module1", "Main", 3, 4, true));
+        yield return Same(new FakeInvocationRecord("VBA.Interaction.MsgBox", 2, [new RunValue("String", "Save?"), new RunValue("Empty", null)], "Module1", "Main", 3, 4, true) { DocumentUri = Module });
 
         // the platform reads and writes the messages of a form designer, and says in its answer to initialize that it answers them, as JSON: WithJsonRequest.
         static (object, object) AsJson(object message) => (message, OmniSharpJson.ToToken(JsonSerializer.SerializeToElement(message, message.GetType(), RDCorePlatformJson.Options)));
@@ -293,7 +294,10 @@ public sealed class RDCorePlatformJsonWireTests
         var form = new Uri("file:///c:/workspace/Form1.xaml");
         var tabs = new DesignerControlName { Name = "Tabs", Index = 2 };
         yield return AsJson(new DesignerServerCapability { Version = DesignerServerCapability.Edits });
-        yield return AsJson(new DesignerShowParams { Uri = form, Text = "<Form/>", Scale = 1.5, Pages = [new DesignerPage { Control = tabs, Page = 1 }] });
+        yield return AsJson(new DesignerShowParams
+        {
+            Uri = form, Text = "<Form/>", Scale = 1.5, Pages = [new DesignerPage { Control = tabs, Page = 1 }], IsDark = true, DesignerVersion = DesignerServerCapability.Layout,
+        });
         yield return AsJson(new DesignerShowResult
         {
             Picture = new DesignerPicture { Width = 30, Height = 15, Scale = 1.5, Png = [1, 2, 3] },
@@ -301,19 +305,22 @@ public sealed class RDCorePlatformJsonWireTests
             [
                 new DesignerControl
                 {
-                    Control = tabs, ClassName = "MultiPage", Parent = new DesignerControlName { Name = "Box" }, Page = 3,
+                    Control = tabs, ClassName = "MultiPage", Parent = new DesignerControlName { Name = "Box", Panel = 1 }, Page = 3, Label = "First", Client = new DesignerBounds { Left = 1, Top = 1, Width = 2, Height = 2 },
                     Bounds = new DesignerBounds { Left = 1, Top = 2, Width = 3, Height = 4.5 }, Inside = new DesignerPoint { Left = 5, Top = 6.5 }, Range = Range,
                     IsShown = true, IsContainer = true, CanMove = true, CanResize = true, Pages = ["A", "B"], SelectedPage = 1, StandIn = "why", TabIndex = 4, IsTabStop = true,
+                    IsPanel = true, PlacesControls = true, Cells = [new DesignerBounds { Width = 5, Height = 6 }], Cell = 1, IsPlaced = true,
+                    Handles = [DesignerSide.Left, DesignerSide.Bottom], Tabs = [new DesignerBounds { Width = 7, Height = 8 }],
                 },
             ],
             Errors = [new DesignerError { Range = Range, Message = "wrong" }],
             Problem = "m",
+            IsOutsideProject = true,
             Upgrade = new DesignerUpgrade
             {
                 Notes = [new DesignerUpgradeNote { Uri = Module, Line = 7, Text = "check" }, new DesignerUpgradeNote { Text = "the whole form" }],
             },
         });
-        yield return AsJson(new DesignerPropertiesParams { Uri = form, Text = "<Form/>", Controls = [tabs], DesignerVersion = DesignerServerCapability.Format });
+        yield return AsJson(new DesignerPropertiesParams { Uri = form, Text = "<Form/>", Controls = [tabs], DesignerVersion = DesignerServerCapability.Format, IsDark = true });
         var font = new DesignerFont { Name = "Arial", Size = 8.25, Weight = 700, IsBold = true, IsItalic = true, IsUnderline = true, IsStrikethrough = true };
         yield return AsJson(new DesignerPropertiesResult
         {
@@ -322,7 +329,12 @@ public sealed class RDCorePlatformJsonWireTests
                 new DesignerProperty
                 {
                     Name = "Align", Category = "Layout", Description = "Where.", Value = "1", Display = "Top", IsDefault = true, Editor = DesignerEditor.YesNo,
-                    Choices = [new DesignerChoice { Value = "1", Label = "1 - Top" }], IsReadOnly = true,
+                    Choices = [new DesignerChoice { Value = "1", Label = "1 - Top", Color = "#FF0000" }], IsReadOnly = true,
+                    Items = new DesignerItems
+                    {
+                        Columns = [new DesignerProperty { Name = "Caption" }], MaxLevel = 2, Note = "n",
+                        Rows = [new DesignerItem { From = 0, Level = 1, Values = new Dictionary<string, string?> { ["Caption"] = "One", ["Tag"] = null } }],
+                    },
                 },
                 new DesignerProperty { Name = "Font", Value = "Arial", IsDefault = true, IsInherited = true, Editor = DesignerEditor.Font, Font = font },
                 new DesignerProperty { Name = "Anchor", Value = "Left, Top", Editor = DesignerEditor.Sides },
@@ -349,7 +361,7 @@ public sealed class RDCorePlatformJsonWireTests
             {
                 Kind = DesignerActionKind.Set, Moves = [new DesignerMove { Control = tabs, Left = 1, Top = 2, Width = 3, Height = 4.5 }], ClassName = "Label",
                 Container = tabs, Page = 1, Left = 1, Top = 2, Width = 3, Height = 4.5, Controls = [tabs], ToFront = true, Property = "Caption", Value = "x",
-                Font = font,
+                Font = font, Slot = 2, Items = [new DesignerItem { Level = 1 }], Direction = DesignerSide.Right, Arrangement = DesignerArrangement.Widths, Elements = "<Label/>",
             },
         });
         yield return AsJson(new DesignerEditResult { Edits = [new RefactorTextEdit { Range = Range, NewText = "x" }], Select = [tabs], Problem = "m" });
@@ -393,6 +405,16 @@ public sealed class RDCorePlatformJsonWireTests
         yield return AsJson(new DesignerNewFormResult { Name = "Form2", Files = [new DesignerNewFile { Uri = renamed, Text = "<Form/>" }], Open = renamed, Problem = "m" });
         yield return AsJson(new DesignerFilesParams { Created = [renamed], Deleted = [form] });
         yield return AsJson(new DesignerFilesResult { Problem = "m" });
+        yield return AsJson(new DesignerToolboxParams { DesignerVersion = DesignerServerCapability.Layout });
+        yield return AsJson(new DesignerDropParams { Uri = form, Text = "<Form/>", Container = tabs, Page = 1, Controls = [tabs], ClassName = "Label", DesignerVersion = DesignerServerCapability.Layout, IsDark = true });
+        var move = new DesignerMove { Control = tabs, Left = 1, Top = 2, Width = 3, Height = 4.5 };
+        yield return AsJson(new DesignerDropResult
+        {
+            Slots = [new DesignerDropSlot { Slot = 1, Zone = new DesignerBounds { Width = 3, Height = 4 }, IsFree = true, Origin = new DesignerPoint { Left = 1, Top = 2 }, Place = [move], Moves = [move] }],
+            Backdrop = new DesignerPicture { Width = 30, Height = 15, Scale = 1.5, Png = [1, 2, 3] }, Problem = "m",
+        });
+        yield return AsJson(new DesignerCopyParams { Uri = form, Text = "<Form/>", Controls = [tabs] });
+        yield return AsJson(new DesignerCopyResult { Elements = "<Label/>", Problem = "m" });
     }
 
     /// <summary>
@@ -404,8 +426,8 @@ public sealed class RDCorePlatformJsonWireTests
         ("SessionStatusParams", """{"waitMilliseconds":250}"""),
         ("SessionStatusResult", """{"isComposed":true,"projectName":"VBAProject","moduleCount":3,"referenceCount":2,"formsLoaded":1,"memory":{"reservedBytes":1,"availableBytes":2,"allocatedBytes":3,"freeBytes":4,"committedBytes":5,"largestFreeBlock":6}}"""),
         ("SessionExecuteParams", """{"source":"Debug.Print 1","moduleName":"Module1","entryPoint":"Main","debug":true,"sessionModule":true}"""),
-        ("ExecuteResult", """{"outcome":7,"exitCode":4,"formsShown":true,"output":["1"],"durationMilliseconds":42,"streamedLines":7,"diagnostics":["RDC00001"],"errorNumber":13,"errorMessage":"Type mismatch","errorVerbose":"Form1 is still loaded","errorCode":"VBR00013","errorTitle":"Type mismatch","errorSource":"VBAProject","errorLine":3,"errorCharacter":4,"errorModule":"Module1","errorLineNumber":100,"conditionError":"x","stackTrace":[{"procedure":"Main","line":1,"character":2,"returnLines":[5,6],"module":"Module1"}],"errorDetails":null,"returnValue":{"typeName":"Long","value":"5"},"byRef":{"total":{"typeName":"Double","value":"7.5"}},"dialogs":[{"kind":1,"title":"Calc","prompt":"Name?","style":4,"answered":true,"result":6,"value":"Ada"}],"waitedOnUserMilliseconds":700,"refusedCalls":[{"call":"CreateObject","reason":"automation is off","module":"Module1","line":3,"character":8}],"stoppedAtTimeLimit":true}"""),
-        ("ExecuteResult", """{"outcome":3,"exitCode":0,"formsShown":false,"output":[],"durationMilliseconds":0,"streamedLines":0,"diagnostics":[],"errorNumber":6,"errorMessage":"","errorVerbose":null,"errorCode":"","errorTitle":"","errorSource":"","errorLine":-1,"errorCharacter":-1,"errorModule":"","errorLineNumber":0,"conditionError":"","stackTrace":[],"errorDetails":{"message":"Overflow","expression":{"kind":"Binary","semanticId":"Module1.Main.x","location":{"uri":"file:///c:/workspace/Module1.bas","range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false}}},"frames":[{"nodeId":"node-1","inputs":[{"typeName":"Long","value":"40000"},{"typeName":"Variant","value":null}],"coercion":{"source":{"typeName":"Long","value":"40000"},"destinationTypeName":"Integer"}}],"framesTruncated":true},"returnValue":null,"byRef":{},"dialogs":[],"waitedOnUserMilliseconds":0,"refusedCalls":[],"stoppedAtTimeLimit":false}"""),
+        ("ExecuteResult", """{"outcome":7,"exitCode":4,"output":["1"],"durationMilliseconds":42,"streamedLines":7,"diagnostics":["RDC00001"],"errorNumber":13,"errorMessage":"Type mismatch","errorVerbose":"Form1 is still loaded","errorCode":"VBR00013","errorTitle":"Type mismatch","errorSource":"VBAProject","errorLine":3,"errorModule":"Module1","errorDocumentUri":"file:///c:/workspace/Module1.bas","errorCharacter":4,"errorLineNumber":100,"conditionError":"x","stackTrace":[{"procedure":"Main","line":1,"character":2,"returnLines":[5,6],"module":"Module1","documentUri":"file:///c:/workspace/Module1.bas"}],"errorDetails":null,"formsShown":true,"returnValue":{"typeName":"Long","value":"5"},"byRef":{"total":{"typeName":"Double","value":"7.5"}},"dialogs":[{"kind":1,"title":"Calc","prompt":"Name?","style":4,"answered":true,"result":6,"value":"Ada"}],"waitedOnUserMilliseconds":700,"refusedCalls":[{"call":"CreateObject","reason":"automation is off","module":"Module1","documentUri":"file:///c:/workspace/Module1.bas","line":3,"character":8}],"stoppedAtTimeLimit":true}"""),
+        ("ExecuteResult", """{"outcome":3,"exitCode":0,"output":[],"durationMilliseconds":0,"streamedLines":0,"diagnostics":[],"errorNumber":6,"errorMessage":"","errorVerbose":null,"errorCode":"","errorTitle":"","errorSource":"","errorLine":-1,"errorModule":"","errorDocumentUri":null,"errorCharacter":-1,"errorLineNumber":0,"conditionError":"","stackTrace":[],"errorDetails":{"message":"Overflow","expression":{"kind":"Binary","semanticId":"Module1.Main.x","location":{"uri":"file:///c:/workspace/Module1.bas","range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false}}},"frames":[{"nodeId":"node-1","inputs":[{"typeName":"Long","value":"40000"},{"typeName":"Variant","value":null}],"coercion":{"source":{"typeName":"Long","value":"40000"},"destinationTypeName":"Integer"}}],"framesTruncated":true},"formsShown":false,"returnValue":null,"byRef":{},"dialogs":[],"waitedOnUserMilliseconds":0,"refusedCalls":[],"stoppedAtTimeLimit":false}"""),
         ("SessionDiscardParams", """{"moduleName":"Module1","endProgram":true}"""),
         ("DiscardResult", """{"discarded":2}"""),
         ("SessionPeekParams", """{"address":16}"""),
@@ -423,19 +445,19 @@ public sealed class RDCorePlatformJsonWireTests
         ("SessionDebugGotoParams", """{"line":4,"label":"Retry"}"""),
         ("SessionDebugEditStatusParams", """{}"""),
         ("SessionDebugTerminateParams", """{"wipe":true}"""),
-        ("SessionDebugBreakpointsParams", """{"moduleName":"Module1","breakpoints":[{"line":2,"isEnabled":false,"condition":"i > 3"}]}"""),
+        ("SessionDebugBreakpointsParams", """{"moduleName":"Module1","documentUri":"file:///c:/workspace/Module1.bas","breakpoints":[{"line":2,"isEnabled":false,"condition":"i \u003E 3"}]}"""),
         ("SessionDebugErrorBreakParams", """{"mode":1}"""),
         ("SessionDebugStackParams", """{}"""),
         ("SessionDebugVariablesParams", """{"frameId":1,"scope":1,"reference":9}"""),
         ("SessionDebugEvaluateParams", """{"frameId":1,"expression":"i + 1"}"""),
         ("SessionDebugExecuteParams", """{"frameId":1,"statement":"i = 2"}"""),
-        ("SessionDebugStoppedParams", """{"stop":{"outcome":7,"exitCode":0,"formsShown":false,"output":["clicked"],"durationMilliseconds":0,"streamedLines":0,"diagnostics":[],"errorNumber":0,"errorMessage":"","errorVerbose":null,"errorCode":"","errorTitle":"","errorSource":"","errorLine":-1,"errorCharacter":-1,"errorModule":"","errorLineNumber":0,"conditionError":"","stackTrace":[{"procedure":"Command1_Click","line":4,"character":4,"returnLines":[],"module":"Form1"}],"errorDetails":null,"returnValue":null,"byRef":{},"dialogs":[],"waitedOnUserMilliseconds":0,"refusedCalls":[],"stoppedAtTimeLimit":false}}"""),
+        ("SessionDebugStoppedParams", """{"stop":{"outcome":7,"exitCode":0,"output":["clicked"],"durationMilliseconds":0,"streamedLines":0,"diagnostics":[],"errorNumber":0,"errorMessage":"","errorVerbose":null,"errorCode":"","errorTitle":"","errorSource":"","errorLine":-1,"errorModule":"","errorDocumentUri":null,"errorCharacter":-1,"errorLineNumber":0,"conditionError":"","stackTrace":[{"procedure":"Command1_Click","line":4,"character":4,"returnLines":[],"module":"Form1","documentUri":null}],"errorDetails":null,"formsShown":false,"returnValue":null,"byRef":{},"dialogs":[],"waitedOnUserMilliseconds":0,"refusedCalls":[],"stoppedAtTimeLimit":false}}"""),
         ("DebugAck", """{"acted":true,"stopping":false}"""),
         ("DebugGotoResult", """{"moved":true,"reason":"moved","line":4,"character":0}"""),
         ("DebugGotoResult", """{"moved":false,"reason":null,"line":-1,"character":-1}"""),
         ("DebugEditStatusResult", """{"suspended":true,"edits":[{"name":"Module1.Main","kind":1,"reason":"signature","moduleUri":"file:///c:/workspace/Module1.bas","range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false}},{"name":"Module1.Other","kind":0,"reason":"","moduleUri":null,"range":null}]}"""),
         ("DebugBreakpointsResult", """{"breakpoints":[{"line":2,"verified":true,"conditionError":null,"message":null},{"line":3,"verified":false,"conditionError":"Expected: expression","message":null}],"judged":true}"""),
-        ("DebugStackResult", """{"frames":[{"id":1,"procedure":"Main","module":"Module1","line":2,"character":3,"handler":"ErrHandler","returnLines":[4],"beginsAnEvent":true},{"id":2,"procedure":"Other","module":"Module1","line":5,"character":6,"handler":null,"returnLines":[],"beginsAnEvent":false}]}"""),
+        ("DebugStackResult", """{"frames":[{"id":1,"procedure":"Main","module":"Module1","line":2,"character":3,"handler":"ErrHandler","returnLines":[4],"beginsAnEvent":true,"documentUri":"file:///c:/workspace/Module1.bas"},{"id":2,"procedure":"Other","module":"Module1","line":5,"character":6,"handler":null,"returnLines":[],"beginsAnEvent":false,"documentUri":null}]}"""),
         ("DebugVariablesResult", """{"variables":[{"name":"i","value":"1","type":"Integer","reference":0},{"name":"o","value":"Object","type":"Class1","reference":3}],"notListed":2}"""),
         ("DebugEvaluateResult", """{"success":true,"value":"2","type":"Integer","reference":1,"error":"none","output":["x"],"endedTheProgram":true}"""),
         ("PlatformInitializeParams", """{"expectedComponent":1,"expected":{"parsing":{"parseFullDocument":{"isSupported":true},"parseTokens":{"isSupported":false}},"environmentHost":{"defineSymbols":{"isSupported":true},"sessionStatus":{"isSupported":false},"sessionExecute":{"isSupported":false},"sessionDiscard":{"isSupported":false},"projectReload":{"isSupported":false},"projectAnalysis":{"isSupported":true},"programDebugging":{"isSupported":false},"semanticAnalysis":{"isSupported":false},"sessionMemoryAccess":{"isSupported":false}},"languageServer":{"sessionStatus":{"isSupported":false},"sessionExecute":{"isSupported":true},"programDebugging":{"isSupported":false},"sessionDiscard":{"isSupported":false},"sessionAnalyze":{"isSupported":false},"sessionCompletion":{"isSupported":false},"sessionSignatureHelp":{"isSupported":false},"sessionSemanticTokens":{"isSupported":false},"sessionMemoryAccess":{"isSupported":false},"sessionInteraction":{"isSupported":true},"sessionStops":{"isSupported":true},"unattended":{"isSupported":true},"rubberduckIndenterSettings":{"isSupported":false},"listSettingValue":{"isSupported":false},"refactoring":{"isSupported":false},"assistantTools":{"isSupported":false},"assistantRuns":{"isSupported":false}}}}"""),
@@ -467,27 +489,32 @@ public sealed class RDCorePlatformJsonWireTests
         ("KeyEditsParams", """{"textDocument":{"uri":"file:///c:/workspace/Module1.bas"},"range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false},"kind":"wrapped","deleted":"("}"""),
         ("FakesTable", """{"rows":[{"target":"VBA.Interaction.MsgBox","arguments":[{"index":0,"match":2,"value":{"typeName":"String","value":"Save*"},"upper":null},{"index":1,"match":3,"value":{"typeName":"Long","value":"0"},"upper":{"typeName":"Long","value":"4"}}],"when":{"kind":1,"n":2},"action":{"kind":0,"value":{"typeName":"Long","value":"6"},"errorNumber":0,"errorDescription":null,"assignments":[{"index":3,"value":{"typeName":"Date","value":"2026-11-15T00:00:00"}}]}},{"target":"VBA.Interaction.Shell","arguments":[],"when":{"kind":0,"n":0},"action":{"kind":1,"value":null,"errorNumber":53,"errorDescription":"File not found","assignments":[]}}]}"""),
         ("FakesTableDelta", """{"reset":true,"add":[{"target":"VBA.DateTime.Now","arguments":[{"index":0,"match":0,"value":null,"upper":null}],"when":{"kind":0,"n":0},"action":{"kind":2,"value":null,"errorNumber":0,"errorDescription":null,"assignments":[]}}],"remove":["VBA.Interaction.MsgBox"]}"""),
-        ("FakeInvocationRecord", """{"target":"VBA.Interaction.MsgBox","ordinal":2,"arguments":[{"typeName":"String","value":"Save?"},{"typeName":"Empty","value":null}],"module":"Module1","procedure":"Main","line":3,"character":4,"answered":true}"""),
+        ("FakeInvocationRecord", """{"target":"VBA.Interaction.MsgBox","ordinal":2,"arguments":[{"typeName":"String","value":"Save?"},{"typeName":"Empty","value":null}],"module":"Module1","procedure":"Main","line":3,"character":4,"answered":true,"documentUri":"file:///c:/workspace/Module1.bas"}"""),
         ("DesignerServerCapability", """{"version":2}"""),
-        ("DesignerShowParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"<Form/>","scale":1.5,"pages":[{"control":{"name":"Tabs","index":2},"page":1}]}"""),
-        ("DesignerShowResult", """{"picture":{"width":30,"height":15,"scale":1.5,"png":"AQID"},"controls":[{"control":{"name":"Tabs","index":2},"className":"MultiPage","parent":{"name":"Box","index":null},"page":3,"bounds":{"left":1,"top":2,"width":3,"height":4.5},"inside":{"left":5,"top":6.5},"range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false},"isShown":true,"isContainer":true,"canMove":true,"canResize":true,"pages":["A","B"],"selectedPage":1,"standIn":"why","tabIndex":4,"isTabStop":true}],"errors":[{"range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false},"message":"wrong"}],"problem":"m","upgrade":{"notes":[{"uri":"file:///c:/workspace/Module1.bas","line":7,"text":"check"},{"uri":null,"line":null,"text":"the whole form"}]}}"""),
-        ("DesignerPropertiesParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"<Form/>","controls":[{"name":"Tabs","index":2}],"designerVersion":4}"""),
-        ("DesignerPropertiesResult", """{"properties":[{"name":"Align","category":"Layout","description":"Where.","value":"1","display":"Top","isDefault":true,"editor":"yesNo","choices":[{"value":"1","label":"1 - Top"}],"isReadOnly":true,"isInherited":false,"font":null,"pictureFiles":null},{"name":"Font","category":"","description":"","value":"Arial","display":null,"isDefault":true,"editor":"font","choices":[],"isReadOnly":false,"isInherited":true,"font":{"name":"Arial","size":8.25,"weight":700,"isBold":true,"isItalic":true,"isUnderline":true,"isStrikethrough":true},"pictureFiles":null},{"name":"Anchor","category":"","description":"","value":"Left, Top","display":null,"isDefault":false,"editor":"sides","choices":[],"isReadOnly":false,"isInherited":false,"font":null,"pictureFiles":null},{"name":"Picture","category":"","description":"","value":"assets/app.ico","display":null,"isDefault":false,"editor":"picture","choices":[],"isReadOnly":false,"isInherited":false,"font":null,"pictureFiles":{"projectFolder":"file:///c:/workspace/","copyFolder":"file:///c:/workspace/assets/","extensions":["ico","cur"]}}],"problem":"m"}"""),
+        ("DesignerShowParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"\u003CForm/\u003E","scale":1.5,"pages":[{"control":{"name":"Tabs","index":2,"panel":null},"page":1}],"isDark":true,"designerVersion":5}"""),
+        ("DesignerShowResult", """{"picture":{"width":30,"height":15,"scale":1.5,"png":"AQID"},"controls":[{"control":{"name":"Tabs","index":2,"panel":null},"className":"MultiPage","label":"First","parent":{"name":"Box","index":null,"panel":1},"page":3,"bounds":{"left":1,"top":2,"width":3,"height":4.5},"inside":{"left":5,"top":6.5},"client":{"left":1,"top":1,"width":2,"height":2},"range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false},"isShown":true,"isContainer":true,"isPanel":true,"placesControls":true,"cells":[{"left":0,"top":0,"width":5,"height":6}],"cell":1,"canMove":true,"isPlaced":true,"canResize":true,"handles":["left","bottom"],"pages":["A","B"],"tabs":[{"left":0,"top":0,"width":7,"height":8}],"selectedPage":1,"standIn":"why","tabIndex":4,"isTabStop":true}],"errors":[{"range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false},"message":"wrong"}],"problem":"m","upgrade":{"notes":[{"uri":"file:///c:/workspace/Module1.bas","line":7,"text":"check"},{"uri":null,"line":null,"text":"the whole form"}]},"isOutsideProject":true}"""),
+        ("DesignerPropertiesParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"\u003CForm/\u003E","controls":[{"name":"Tabs","index":2,"panel":null}],"designerVersion":4,"isDark":true}"""),
+        ("DesignerPropertiesResult", """{"properties":[{"name":"Align","category":"Layout","description":"Where.","value":"1","display":"Top","isDefault":true,"isInherited":false,"editor":"yesNo","choices":[{"value":"1","label":"1 - Top","color":"#FF0000"}],"isReadOnly":true,"font":null,"pictureFiles":null,"items":{"columns":[{"name":"Caption","category":"","description":"","value":null,"display":null,"isDefault":false,"isInherited":false,"editor":"none","choices":[],"isReadOnly":false,"font":null,"pictureFiles":null,"items":null}],"rows":[{"from":0,"level":1,"values":{"Caption":"One","Tag":null}}],"maxLevel":2,"note":"n"}},{"name":"Font","category":"","description":"","value":"Arial","display":null,"isDefault":true,"isInherited":true,"editor":"font","choices":[],"isReadOnly":false,"font":{"name":"Arial","size":8.25,"weight":700,"isBold":true,"isItalic":true,"isUnderline":true,"isStrikethrough":true},"pictureFiles":null,"items":null},{"name":"Anchor","category":"","description":"","value":"Left, Top","display":null,"isDefault":false,"isInherited":false,"editor":"sides","choices":[],"isReadOnly":false,"font":null,"pictureFiles":null,"items":null},{"name":"Picture","category":"","description":"","value":"assets/app.ico","display":null,"isDefault":false,"isInherited":false,"editor":"picture","choices":[],"isReadOnly":false,"font":null,"pictureFiles":{"projectFolder":"file:///c:/workspace/","copyFolder":"file:///c:/workspace/assets/","extensions":["ico","cur"]},"items":null}],"problem":"m"}"""),
         ("DesignerToolboxResult", """{"classes":[{"className":"Label","label":"A label","group":"Common","width":80,"height":20.5,"icon":"M0 0h16v16z"}],"designerVersion":4}"""),
-        ("DesignerEditParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"<Form/>","action":{"kind":"set","moves":[{"control":{"name":"Tabs","index":2},"left":1,"top":2,"width":3,"height":4.5}],"className":"Label","container":{"name":"Tabs","index":2},"page":1,"left":1,"top":2,"width":3,"height":4.5,"controls":[{"name":"Tabs","index":2}],"toFront":true,"property":"Caption","value":"x","font":{"name":"Arial","size":8.25,"weight":700,"isBold":true,"isItalic":true,"isUnderline":true,"isStrikethrough":true}}}"""),
-        ("DesignerEditResult", """{"edits":[{"range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false},"newText":"x"}],"select":[{"name":"Tabs","index":2}],"problem":"m"}"""),
-        ("DesignerHandlerParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"<Form/>","control":{"name":"Tabs","index":2},"event":"Click"}"""),
+        ("DesignerEditParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"\u003CForm/\u003E","action":{"kind":"set","moves":[{"control":{"name":"Tabs","index":2,"panel":null},"left":1,"top":2,"width":3,"height":4.5}],"className":"Label","container":{"name":"Tabs","index":2,"panel":null},"page":1,"slot":2,"left":1,"top":2,"width":3,"height":4.5,"controls":[{"name":"Tabs","index":2,"panel":null}],"toFront":true,"property":"Caption","value":"x","font":{"name":"Arial","size":8.25,"weight":700,"isBold":true,"isItalic":true,"isUnderline":true,"isStrikethrough":true},"items":[{"from":null,"level":1,"values":{}}],"direction":"right","arrangement":"widths","elements":"\u003CLabel/\u003E"}}"""),
+        ("DesignerEditResult", """{"edits":[{"range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false},"newText":"x"}],"select":[{"name":"Tabs","index":2,"panel":null}],"problem":"m"}"""),
+        ("DesignerHandlerParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"\u003CForm/\u003E","control":{"name":"Tabs","index":2,"panel":null},"event":"Click"}"""),
         ("DesignerHandlerResult", """{"uri":"file:///c:/workspace/Module1.bas","version":3,"position":{"line":3,"character":4},"edit":{"changes":{"file:///c:/workspace/Module1.bas":[{"range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false},"newText":"x"}]}},"problem":"m"}"""),
-        ("DesignerEditParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"<Form/>","action":{"kind":"order","moves":[],"className":null,"container":null,"page":null,"left":0,"top":0,"width":null,"height":null,"controls":[{"name":"Tabs","index":2}],"toFront":false,"property":null,"value":null,"font":null}}"""),
-        ("DesignerEditParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"<Form/>","action":{"kind":"upgrade","moves":[],"className":null,"container":null,"page":null,"left":0,"top":0,"width":null,"height":null,"controls":[],"toFront":false,"property":null,"value":null,"font":null}}"""),
-        ("DesignerEventsParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"<Form/>","control":{"name":"Tabs","index":2}}"""),
+        ("DesignerEditParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"\u003CForm/\u003E","action":{"kind":"order","moves":[],"className":null,"container":null,"page":null,"slot":null,"left":0,"top":0,"width":null,"height":null,"controls":[{"name":"Tabs","index":2,"panel":null}],"toFront":false,"property":null,"value":null,"font":null,"items":null,"direction":"unknown","arrangement":"unknown","elements":null}}"""),
+        ("DesignerEditParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"\u003CForm/\u003E","action":{"kind":"upgrade","moves":[],"className":null,"container":null,"page":null,"slot":null,"left":0,"top":0,"width":null,"height":null,"controls":[],"toFront":false,"property":null,"value":null,"font":null,"items":null,"direction":"unknown","arrangement":"unknown","elements":null}}"""),
+        ("DesignerEventsParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"\u003CForm/\u003E","control":{"name":"Tabs","index":2,"panel":null}}"""),
         ("DesignerEventsResult", """{"events":[{"name":"Click","description":"d","isDefault":true,"isHandled":true}],"problem":"m"}"""),
-        ("DesignerRenameParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"<Form/>","control":{"name":"Tabs","index":2},"newName":"Sheets"}"""),
-        ("DesignerRenameResult", """{"edit":{"documentChanges":[{"kind":"rename","edits":[],"oldUri":"file:///c:/workspace/Form1.xaml","newUri":"file:///c:/workspace/Form2.xaml","options":{"overwrite":false,"ignoreIfExists":true}},{"textDocument":{"uri":"file:///c:/workspace/Form2.xaml","version":3},"edits":[{"range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false},"newText":"x"}]}]},"select":{"name":"Sheets","index":2},"problem":"m"}"""),
+        ("DesignerRenameParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"\u003CForm/\u003E","control":{"name":"Tabs","index":2,"panel":null},"newName":"Sheets"}"""),
+        ("DesignerRenameResult", """{"edit":{"documentChanges":[{"kind":"rename","edits":[],"oldUri":"file:///c:/workspace/Form1.xaml","newUri":"file:///c:/workspace/Form2.xaml","options":{"overwrite":false,"ignoreIfExists":true}},{"textDocument":{"uri":"file:///c:/workspace/Form2.xaml","version":3},"edits":[{"range":{"start":{"line":1,"character":2},"end":{"line":3,"character":4},"isEmpty":false},"newText":"x"}]}]},"select":{"name":"Sheets","index":2,"panel":null},"problem":"m"}"""),
         ("DesignerNewFormParams", """{"folder":"file:///c:/workspace/","name":"Form2"}"""),
         ("DesignerNewFormResult", """{"name":"Form2","files":[{"uri":"file:///c:/workspace/Form2.xaml","text":"<Form/>"}],"open":"file:///c:/workspace/Form2.xaml","problem":"m"}"""),
         ("DesignerFilesParams", """{"created":["file:///c:/workspace/Form2.xaml"],"deleted":["file:///c:/workspace/Form1.xaml"]}"""),
         ("DesignerFilesResult", """{"problem":"m"}"""),
+        ("DesignerToolboxParams", """{"designerVersion":5}"""),
+        ("DesignerDropParams", """{"container":{"name":"Tabs","index":2,"panel":null},"page":1,"controls":[{"name":"Tabs","index":2,"panel":null}],"className":"Label","uri":"file:///c:/workspace/Form1.xaml","text":"\u003CForm/\u003E","scale":1,"pages":[],"isDark":true,"designerVersion":5}"""),
+        ("DesignerDropResult", """{"slots":[{"slot":1,"zone":{"left":0,"top":0,"width":3,"height":4},"isFree":true,"origin":{"left":1,"top":2},"place":[{"control":{"name":"Tabs","index":2,"panel":null},"left":1,"top":2,"width":3,"height":4.5}],"moves":[{"control":{"name":"Tabs","index":2,"panel":null},"left":1,"top":2,"width":3,"height":4.5}]}],"backdrop":{"width":30,"height":15,"scale":1.5,"png":"AQID"},"problem":"m"}"""),
+        ("DesignerCopyParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"\u003CForm/\u003E","controls":[{"name":"Tabs","index":2,"panel":null}]}"""),
+        ("DesignerCopyResult", """{"elements":"\u003CLabel/\u003E","problem":"m"}"""),
     ];
 
     private static IEnumerable<OmniSharpSerializer> PlatformSerializers() => [new LspSerializer(), new PullDiagnosticsLspSerializer()];
@@ -611,6 +638,8 @@ public sealed class RDCorePlatformJsonWireTests
         ("DesignerRename", "rdcore/designer/rename"),
         ("DesignerNewForm", "rdcore/designer/newForm"),
         ("DesignerFiles", "rdcore/designer/files"),
+        ("DesignerDrop", "rdcore/designer/drop"),
+        ("DesignerCopy", "rdcore/designer/copy"),
     ];
 
     [TestMethod]
@@ -648,6 +677,8 @@ public sealed class RDCorePlatformJsonWireTests
             typeof(RDCore.SDK.Workspace.Forms.FormControlClass),
             // a program's invocation result is what an in-process host gets back from a program machine: no message carries it.
             typeof(ProgramInvocationResult),
+            // a build's result is what rdc build --json writes to its standard output: no message carries it.
+            typeof(BuildResult), typeof(BuildError),
             // the arguments of the refactoring commands travel as the JSON of an LSP Command's arguments: RefactoringCommandArgumentsTests has them all.
             typeof(CommandLocation), typeof(RenameCommandArguments), typeof(ShowReferencesCommandArguments), typeof(GoToLocationCommandArguments),
         ];

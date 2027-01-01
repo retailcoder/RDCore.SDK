@@ -258,6 +258,13 @@ public record class DefineSymbolsResult
     public IReadOnlyList<string> CodeErrors { get; init; } = [];
 
     /// <summary>
+    /// The errors of <see cref="CodeErrors"/>, each with the code, the file and the range it has, if any, as
+    /// <see cref="BuildResult.Errors"/> reports them. Empty when there are none, and from a host that does not report places, whose errors are in
+    /// <see cref="CodeErrors"/> alone.
+    /// </summary>
+    public IReadOnlyList<BuildError> BuildErrors { get; init; } = [];
+
+    /// <summary>
     /// The number of already-defined symbols that were replaced, when
     /// <see cref="DefineSymbolsParams.Replace"/> was set.
     /// </summary>
