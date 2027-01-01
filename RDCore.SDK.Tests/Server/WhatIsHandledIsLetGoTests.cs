@@ -106,6 +106,8 @@ public sealed class WhatIsHandledIsLetGoTests
         private readonly Channel<Running> _started = Channel.CreateUnbounded<Running>();
         private int _running;
 
+        public IncomingDocumentChanges Incoming { get; } = new();
+
         public ChannelReader<Running> Started => _started.Reader;
 
         public T AddTo<T>(T options) where T : JsonRpcServerOptionsBase<T>
@@ -127,6 +129,13 @@ public sealed class WhatIsHandledIsLetGoTests
                     return new JObject();
                 }, new JsonRpcHandlerOptions { RequestProcessType = RequestProcessType.Serial });
             }
+
+            // a diagnostic pull of the workspace, as a server answers one.
+            options.OnJsonRequest("test/pull", (parameters, token) => Incoming.WhileWorkspaceDiagnosticsCurrentAsync<JToken>(token, async current =>
+            {
+                await HandleAsync(parameters, current);
+                return new JValue("pulled");
+            }), new JsonRpcHandlerOptions { RequestProcessType = RequestProcessType.Parallel });
 
             options.OnJsonNotification("test/note", HandleAsync, new JsonRpcHandlerOptions { RequestProcessType = RequestProcessType.Serial });
             return options;
@@ -218,7 +227,8 @@ public sealed class WhatIsHandledIsLetGoTests
             void Replace<T>(IDisposable subject, JsonRpcServerOptionsBase<T> options) where T : IJsonRpcHandlerRegistry<T>
             {
                 peer.Subject = subject;
-                RequestInvokerReplacement.Replace((IServiceProvider)subject, options.DefaultScheduler, logger ?? NullLogger.Instance, library);
+                RequestInvokerReplacement.Replace((IServiceProvider)subject, options.DefaultScheduler, logger ?? NullLogger.Instance, library,
+                    handlers.Incoming);
             }
         }
 
@@ -231,7 +241,16 @@ public sealed class WhatIsHandledIsLetGoTests
         public Task SendAsync(string id, RequestProcessType kind, string does, string name = "")
             => SendAsync($$$"""{"jsonrpc":"2.0","id":{{{id}}},"method":"test/{{{kind}}}","params":{"does":"{{{does}}}","name":"{{{name}}}"}}""");
 
-        public Task NotifyAsync() => SendAsync("""{"jsonrpc":"2.0","method":"test/note","params":{"does":"answers"}}""");
+        public Task NotifyAsync(string does = "answers", string name = "")
+            => SendAsync($$$"""{"jsonrpc":"2.0","method":"test/note","params":{"does":"{{{does}}}","name":"{{{name}}}"}}""");
+
+        public Task PullAsync(string id, string does)
+            => SendAsync($$$"""{"jsonrpc":"2.0","id":{{{id}}},"method":"test/pull","params":{"does":"{{{does}}}","name":"pull"}}""");
+
+        public async Task AssertPulledAsync(string id) => Assert.AreEqual("pulled", (string?)(await AnswerAsync(id))["result"]);
+
+        // ServerCancelled: the client is asked to pull again.
+        public async Task AssertPullEndedAsync(string id) => Assert.AreEqual(-32802, (int?)(await AnswerAsync(id))["error"]?["code"]);
 
         public Task CancelAsync(string id) => SendAsync($$$"""{"jsonrpc":"2.0","method":"$/cancelRequest","params":{"id":{{{id}}}}}""");
 
@@ -511,6 +530,110 @@ public sealed class WhatIsHandledIsLetGoTests
         Assert.AreEqual(-32800, (int?)(await peer.AnswerAsync("1"))["error"]?["code"]);
     }
 
+    // the pull is never told to end: only the message handled in order, which waits for it, ends it.
+    [TestMethod]
+    [DataRow("request")]
+    [DataRow("notification")]
+    public async Task AMessageInOrder_EndsTheWorkspacePullThatRuns_AndIsHandled(string message)
+    {
+        using var peer = await Peer.StartAsync();
+        await peer.PullAsync("1", "runs");
+        _ = await peer.StartedAsync();
+
+        await (message == "request" ? peer.SendAsync("2", RequestProcessType.Serial, "runs", "in order") : peer.NotifyAsync("runs", "in order"));
+
+        await peer.AssertPullEndedAsync("1");
+        var handled = await peer.StartedAsync();
+        Assert.AreEqual("in order", handled.Name);
+        handled.End.SetResult();
+        await peer.PullAsync("3", "answers");
+        await peer.AssertPulledAsync("3");
+    }
+
+    [TestMethod]
+    public async Task AMessageInParallel_LeavesTheWorkspacePullRunning()
+    {
+        using var peer = await Peer.StartAsync();
+        await peer.PullAsync("1", "runs");
+        var pull = await peer.StartedAsync();
+
+        Assert.IsNull((await peer.RequestAsync(RequestProcessType.Parallel, "answers"))["error"]);
+        Assert.IsFalse(pull.Token.IsCancellationRequested);
+
+        pull.End.SetResult();
+        await peer.AssertPulledAsync("1");
+    }
+
+    // a message in order that is never said to be handled would end every workspace pull after it, for good.
+    [TestMethod]
+    [DataRow("answers")]
+    [DataRow("waits")]
+    [DataRow("fails")]
+    public async Task AWorkspacePull_IsAnswered_AfterTheMessagesInOrderBeforeIt(string does)
+    {
+        using var peer = await Peer.StartAsync();
+
+        _ = await peer.RequestAsync(RequestProcessType.Serial, does);
+        await peer.NotifyAsync(does);
+        await peer.PullAsync("1", "answers");
+
+        await peer.AssertPulledAsync("1");
+    }
+
+    [TestMethod]
+    public async Task AWorkspacePull_IsAnswered_AfterARequestInOrderCancelledWhileItWaited()
+    {
+        using var peer = await Peer.StartAsync();
+        await peer.SendAsync("1", RequestProcessType.Serial, "runs");
+        var running = await peer.StartedAsync();
+        await peer.SendAsync("2", RequestProcessType.Serial, "answers");
+        await peer.CancelAsync("2");
+        await peer.AllIsReadAsync();
+        running.End.SetResult();
+        Assert.AreEqual(-32800, (int?)(await peer.AnswerAsync("2"))["error"]?["code"]);
+
+        await peer.PullAsync("3", "answers");
+
+        await peer.AssertPulledAsync("3");
+    }
+
+    // the empty message goes before the last of these.
+    [TestMethod]
+    public async Task AWorkspacePull_IsAnswered_AfterTheSchedulerLetGo()
+    {
+        using var peer = await Peer.StartAsync();
+        for (var sent = 0; sent <= KeptAtMost; sent++)
+        {
+            _ = await peer.RequestAsync(RequestProcessType.Serial, "answers");
+        }
+
+        await peer.PullAsync("1", "answers");
+
+        await peer.AssertPulledAsync("1");
+    }
+
+    // an edit, a save and a run on one another's heels, with the client pulling in between: every pull but the last has something waiting for it.
+    [TestMethod]
+    public async Task ABurstOfMessagesInOrder_EndsEachPullBeforeTheLast_AndTheLastIsAnswered()
+    {
+        using var peer = await Peer.StartAsync();
+        await peer.PullAsync("1", "runs");
+        _ = await peer.StartedAsync();
+
+        await peer.NotifyAsync();
+        await peer.PullAsync("2", "runs");
+        await peer.NotifyAsync();
+        await peer.PullAsync("3", "runs");
+        await peer.SendAsync("4", RequestProcessType.Serial, "answers");
+        await peer.PullAsync("5", "answers");
+
+        await peer.AssertPullEndedAsync("1");
+        await peer.AssertPullEndedAsync("2");
+        await peer.AssertPullEndedAsync("3");
+        Assert.IsNull((await peer.AnswerAsync("4"))["error"]);
+        await peer.AssertPulledAsync("5");
+    }
+
     // the replacement has the options of the server: whether a message handled in order abandons the requests that run in parallel.
     [TestMethod]
     [DataRow(false, null, "result")]
@@ -729,7 +852,7 @@ public sealed class WhatIsHandledIsLetGoTests
     [TestMethod]
     // an app on a pipe of its own, up and down.
     [TestCategory("Slow")]
-    public async Task AnRDCoreServer_OnARealPipe_LetsGoOfWhatIsHandled()
+    public async Task AnRDCoreServer_OnARealPipe_LetsGoOfWhatIsHandled_AndEndsAWorkspacePullForAMessageInOrder()
     {
         using var cap = new CancellationTokenSource(SafetyCap);
         // macOS: a pipe is a socket under $TMPDIR, and a socket path is at most 104 characters.
@@ -754,6 +877,11 @@ public sealed class WhatIsHandledIsLetGoTests
         var server = await UnlessTheAppFailsAsync(started.Task.WaitAsync(cap.Token));
 
         Assert.IsInstanceOfType<RDCoreRequestInvoker>(server.GetInvoker());
+        var pull = server.Services.GetRequiredService<IncomingDocumentChanges>()
+            .WhileWorkspaceDiagnosticsCurrentAsync(cap.Token, _ => new TaskCompletionSource<int>().Task);
+        await RawMessages.SendAsync(writer, """{"jsonrpc":"2.0","method":"$/setTrace","params":{"value":"off"}}""", cap.Token);
+        var ended = await Assert.ThrowsExactlyAsync<RpcErrorException>(() => pull.WaitAsync(cap.Token));
+        Assert.AreEqual(ErrorCodes.ServerCancelled, ended.Code);
         await state.ProcessTokenSource.CancelAsync();
         await running.WaitAsync(cap.Token);
 
