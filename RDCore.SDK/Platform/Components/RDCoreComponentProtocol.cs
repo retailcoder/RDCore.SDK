@@ -60,6 +60,11 @@ public static class RDCoreComponentProtocol
     public const string HostRunSessionExecute = "rdcore/host/runSession/execute";
 
     /// <summary>
+    /// Asks the environment host for the values of constant expressions in a run session.
+    /// </summary>
+    public const string HostRunSessionConstantValues = "rdcore/host/runSession/constantValues";
+
+    /// <summary>
     /// Asks the environment host to close a run session.
     /// </summary>
     public const string HostRunSessionClose = "rdcore/host/runSession/close";

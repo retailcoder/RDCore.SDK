@@ -2,6 +2,11 @@ using NSubstitute;
 using OmniSharp.Extensions.LanguageServer.Client;
 using RDCore.SDK.Extensibility;
 using RDCore.SDK.Extensibility.Diagnostics;
+using RDCore.SDK.Model;
+using RDCore.SDK.Model.AST.Abstract;
+using RDCore.SDK.Model.AST.Expressions;
+using RDCore.SDK.Model.Source;
+using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
@@ -54,6 +59,34 @@ public sealed class PlatformRequestsTests
             Arg.Is<RunExecuteParams>(run => run.SessionId == "7" && run.ModuleName == "Tests" && run.EntryPoint == "Test1" && run.Arguments == arguments
                 && run.Fakes == null),
             Arg.Any<CancellationToken>());
+    }
+
+    // the tree is polymorphic, a member access included: the answer to a request is the expressions as they were given.
+    [TestMethod]
+    public async Task ConstantExpressions_AreAskedOfTheirModuleInTheSession_AndAnsweredInOrder()
+    {
+        var at = new SourceLocation(new Uri("file:///ws/Tests.bas"), new SourceRange(1, 2, 1, 11));
+        SyntaxNodeId Id(params int[] lineage) => new("file:///ws/Tests.bas", [.. lineage]);
+        ExpressionNode[] expressions =
+        [
+            new MemberAccessExpressionNode(Id(1), at, new SimpleNameExpressionNode(Id(1, 0), at, "Color"), new SimpleNameExpressionNode(Id(1, 1), at, "Red")),
+            new VBBinaryOperatorExpressionNode(Tokens.MultiplicationOp, Id(2), at,
+                [new LiteralExpressionNode(Id(2, 0), at, new VBIntegerValue(2)), new LiteralExpressionNode(Id(2, 1), at, new VBIntegerValue(3))]),
+        ];
+        var answers = new[] { new RunConstantValue { Value = new RunValue("Long", "1") }, new RunConstantValue { ErrorNumber = 6 } };
+        RunConstantValuesParams? asked = null;
+        _requests.SendRequestAsync<RunConstantValuesParams, HostRunSessionConstantValuesResult>(
+                Arg.Do<RunConstantValuesParams>(request => asked = request), Arg.Any<CancellationToken>())
+            .Returns(new HostRunSessionConstantValuesResult { Values = answers });
+
+        await using var session = await RunProcedures.OpenAsync(_requests, Project, CancellationToken.None);
+        var values = await session.ConstantValuesAsync("Tests", expressions, "Long", CancellationToken.None);
+
+        CollectionAssert.AreEqual(answers, values.ToArray());
+        Assert.AreEqual(("7", "Tests", "Long"), (asked!.SessionId, asked.ModuleName, asked.DeclaredType));
+        Assert.AreEqual(PlatformJson.Serialize<IReadOnlyList<ExpressionNode>>(expressions),
+            PlatformJson.Serialize(asked.Expressions.Unwrap<IReadOnlyList<ExpressionNode>>()));
+        Assert.AreEqual("Red", ((MemberAccessExpressionNode)asked.Expressions.Unwrap<IReadOnlyList<ExpressionNode>>()[0]).Member.IdentifierName);
     }
 
     [TestMethod]

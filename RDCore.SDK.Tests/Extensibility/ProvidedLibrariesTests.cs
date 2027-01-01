@@ -77,8 +77,8 @@ public sealed class ProvidedLibrariesTests
     [TestMethod]
     public void TheServicesAnAssemblyUses_AreListedOnceEach_ByTheirNames()
         => CollectionAssert.AreEquivalent(
-            new[] { PlatformService.NameOf<RunProcedures>(), PlatformService.NameOf<StaticSemantics>() },
-            UsedPlatformServices.Reflect(AssemblyWith(Uses<RunProcedures>(), Uses<StaticSemantics>(), Uses<RunProcedures>())).ToArray());
+            new[] { PlatformService.NameOf<RunProcedures>(), PlatformService.NameOf<WorkspaceModules>() },
+            UsedPlatformServices.Reflect(AssemblyWith(Uses<RunProcedures>(), Uses<WorkspaceModules>(), Uses<RunProcedures>())).ToArray());
 
     [TestMethod]
     public void AnAssemblyThatUsesNoService_ListsNone()
