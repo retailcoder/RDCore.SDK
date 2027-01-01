@@ -258,8 +258,9 @@ public record class DefineSymbolsResult
     public IReadOnlyList<string> CodeErrors { get; init; } = [];
 
     /// <summary>
-    /// The errors of <see cref="CodeErrors"/>, each with the file and the range it is at, as <see cref="BuildResult.Errors"/> reports them. Empty when there
-    /// are none, and from a host that does not report places, whose errors are in <see cref="CodeErrors"/> alone.
+    /// The errors of <see cref="CodeErrors"/>, each with its code, and the file and the range it is at when it has them, as
+    /// <see cref="BuildResult.Errors"/> reports them. Empty when there are none, and from a host that does not report places, whose errors are in
+    /// <see cref="CodeErrors"/> alone.
     /// </summary>
     public IReadOnlyList<BuildError> BuildErrors { get; init; } = [];
 
