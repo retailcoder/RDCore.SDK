@@ -76,7 +76,8 @@ public sealed class RunProcedureSession : IAsyncDisposable
     /// <param name="module">The programmatic name of the module the expressions are written in.</param>
     /// <param name="expressions">The expressions.</param>
     /// <param name="declaredType">
-    /// The name of the intrinsic type each value is Let-coerced to, such as <c>Long</c>; <see langword="null"/> for the type of each expression.
+    /// The name of the intrinsic type each value is Let-coerced to, such as <c>Long</c>; <see langword="null"/> for the type of each expression. A name
+    /// that is not an intrinsic type's fails the request.
     /// </param>
     /// <param name="token">Cancels the request.</param>
     /// <returns>

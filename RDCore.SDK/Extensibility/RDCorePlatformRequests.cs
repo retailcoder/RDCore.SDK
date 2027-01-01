@@ -131,7 +131,7 @@ public record class RunConstantValuesParams : IRequest<HostRunSessionConstantVal
 
     /// <summary>
     /// The name of the intrinsic type each value is Let-coerced to (<strong>MS-VBAL §5.5.1.2</strong>), such as <c>Long</c>; <see langword="null"/> gives
-    /// each value the type of its expression.
+    /// each value the type of its expression. A name that is not an intrinsic type's fails the request.
     /// </summary>
     public string? DeclaredType { get; init; }
 }
