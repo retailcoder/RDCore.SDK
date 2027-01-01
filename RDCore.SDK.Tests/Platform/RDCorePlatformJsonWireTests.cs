@@ -65,14 +65,15 @@ public sealed class RDCorePlatformJsonWireTests
             ErrorLine = 3,
             ErrorCharacter = 4,
             ErrorModule = "Module1",
+            ErrorDocumentUri = Module,
             ErrorLineNumber = 100,
             ConditionError = "x",
-            StackTrace = [new ExecuteStackFrame("Main", 1, 2, [5, 6]) { Module = "Module1" }],
+            StackTrace = [new ExecuteStackFrame("Main", 1, 2, [5, 6]) { Module = "Module1", DocumentUri = Module }],
             ReturnValue = new RunValue("Long", "5"),
             ByRef = new Dictionary<string, RunValue> { ["total"] = new("Double", "7.5") },
             Dialogs = [new ExecuteDialog { Kind = ExecuteDialogKind.InputBox, Title = "Calc", Prompt = "Name?", Style = 4, Answered = true, Result = 6, Value = "Ada" }],
             WaitedOnUserMilliseconds = 700,
-            RefusedCalls = [new ExecuteRefusal { Call = "CreateObject", Reason = "automation is off", Module = "Module1", Line = 3, Character = 8 }],
+            RefusedCalls = [new ExecuteRefusal { Call = "CreateObject", Reason = "automation is off", Module = "Module1", DocumentUri = Module, Line = 3, Character = 8 }],
             StoppedAtTimeLimit = true,
         });
         yield return Same(new ExecuteResult
@@ -103,7 +104,7 @@ public sealed class RDCorePlatformJsonWireTests
         yield return Same(new SessionDebugGotoParams { Line = 4, Label = "Retry" });
         yield return Same(new SessionDebugEditStatusParams());
         yield return Same(new SessionDebugTerminateParams { Wipe = true });
-        yield return Same(new SessionDebugBreakpointsParams { ModuleName = "Module1", Breakpoints = [new SessionBreakpointLine { Line = 2, IsEnabled = false, Condition = "i > 3" }] });
+        yield return Same(new SessionDebugBreakpointsParams { ModuleName = "Module1", DocumentUri = Module, Breakpoints = [new SessionBreakpointLine { Line = 2, IsEnabled = false, Condition = "i > 3" }] });
         yield return Same(new SessionDebugErrorBreakParams { Mode = ErrorBreakMode.Unhandled });
         yield return Same(new SessionDebugStackParams());
         yield return Same(new SessionDebugVariablesParams { FrameId = 1, Scope = DebugVariableScope.Module, Reference = 9 });
@@ -125,7 +126,7 @@ public sealed class RDCorePlatformJsonWireTests
                 new DebugEdit { Name = "Module1.Other", ModuleUri = null, Range = null }),
         });
         yield return Same(new DebugBreakpointsResult { Breakpoints = [new DebugBreakpoint(2, true), new DebugBreakpoint(3, false, "Expected: expression")], Judged = true });
-        yield return Same(new DebugStackResult { Frames = [new DebugStackFrame(1, "Main", "Module1", 2, 3, [4], "ErrHandler") { BeginsAnEvent = true }, new DebugStackFrame(2, "Other", "Module1", 5, 6)] });
+        yield return Same(new DebugStackResult { Frames = [new DebugStackFrame(1, "Main", "Module1", 2, 3, [4], "ErrHandler") { BeginsAnEvent = true, DocumentUri = Module }, new DebugStackFrame(2, "Other", "Module1", 5, 6)] });
         yield return Same(new DebugVariablesResult { Variables = [new DebugVariable("i", "1", "Integer"), new DebugVariable("o", "Object", "Class1", 3)], NotListed = 2 });
         yield return Same(new DebugEvaluateResult { Success = true, Value = "2", Type = "Integer", Reference = 1, Error = "none", Output = ["x"], EndedTheProgram = true });
 
@@ -285,7 +286,7 @@ public sealed class RDCorePlatformJsonWireTests
             new FakeRow("VBA.Interaction.Shell", [], FakeInvocation.Every, new FakeAction(FakeActionKind.Raise, ErrorNumber: 53, ErrorDescription: "File not found")),
         ]));
         yield return Same(new FakesTableDelta(true, [new FakeRow("VBA.DateTime.Now", [new FakeArgumentMatcher(0, FakeMatch.Any)], FakeInvocation.Every, new FakeAction(FakeActionKind.PassThrough))], ["VBA.Interaction.MsgBox"]));
-        yield return Same(new FakeInvocationRecord("VBA.Interaction.MsgBox", 2, [new RunValue("String", "Save?"), new RunValue("Empty", null)], "Module1", "Main", 3, 4, true));
+        yield return Same(new FakeInvocationRecord("VBA.Interaction.MsgBox", 2, [new RunValue("String", "Save?"), new RunValue("Empty", null)], "Module1", "Main", 3, 4, true) { DocumentUri = Module });
 
         // the platform reads and writes the messages of a form designer, and says in its answer to initialize that it answers them, as JSON: WithJsonRequest.
         static (object, object) AsJson(object message) => (message, OmniSharpJson.ToToken(JsonSerializer.SerializeToElement(message, message.GetType(), RDCorePlatformJson.Options)));
@@ -293,7 +294,10 @@ public sealed class RDCorePlatformJsonWireTests
         var form = new Uri("file:///c:/workspace/Form1.xaml");
         var tabs = new DesignerControlName { Name = "Tabs", Index = 2 };
         yield return AsJson(new DesignerServerCapability { Version = DesignerServerCapability.Edits });
-        yield return AsJson(new DesignerShowParams { Uri = form, Text = "<Form/>", Scale = 1.5, Pages = [new DesignerPage { Control = tabs, Page = 1 }] });
+        yield return AsJson(new DesignerShowParams
+        {
+            Uri = form, Text = "<Form/>", Scale = 1.5, Pages = [new DesignerPage { Control = tabs, Page = 1 }], IsDark = true, DesignerVersion = DesignerServerCapability.Layout,
+        });
         yield return AsJson(new DesignerShowResult
         {
             Picture = new DesignerPicture { Width = 30, Height = 15, Scale = 1.5, Png = [1, 2, 3] },
@@ -301,19 +305,22 @@ public sealed class RDCorePlatformJsonWireTests
             [
                 new DesignerControl
                 {
-                    Control = tabs, ClassName = "MultiPage", Parent = new DesignerControlName { Name = "Box" }, Page = 3,
+                    Control = tabs, ClassName = "MultiPage", Parent = new DesignerControlName { Name = "Box", Panel = 1 }, Page = 3, Label = "First", Client = new DesignerBounds { Left = 1, Top = 1, Width = 2, Height = 2 },
                     Bounds = new DesignerBounds { Left = 1, Top = 2, Width = 3, Height = 4.5 }, Inside = new DesignerPoint { Left = 5, Top = 6.5 }, Range = Range,
                     IsShown = true, IsContainer = true, CanMove = true, CanResize = true, Pages = ["A", "B"], SelectedPage = 1, StandIn = "why", TabIndex = 4, IsTabStop = true,
+                    IsPanel = true, PlacesControls = true, Cells = [new DesignerBounds { Width = 5, Height = 6 }], Cell = 1, IsPlaced = true,
+                    Handles = [DesignerSide.Left, DesignerSide.Bottom], Tabs = [new DesignerBounds { Width = 7, Height = 8 }],
                 },
             ],
             Errors = [new DesignerError { Range = Range, Message = "wrong" }],
             Problem = "m",
+            IsOutsideProject = true,
             Upgrade = new DesignerUpgrade
             {
                 Notes = [new DesignerUpgradeNote { Uri = Module, Line = 7, Text = "check" }, new DesignerUpgradeNote { Text = "the whole form" }],
             },
         });
-        yield return AsJson(new DesignerPropertiesParams { Uri = form, Text = "<Form/>", Controls = [tabs], DesignerVersion = DesignerServerCapability.Format });
+        yield return AsJson(new DesignerPropertiesParams { Uri = form, Text = "<Form/>", Controls = [tabs], DesignerVersion = DesignerServerCapability.Format, IsDark = true });
         var font = new DesignerFont { Name = "Arial", Size = 8.25, Weight = 700, IsBold = true, IsItalic = true, IsUnderline = true, IsStrikethrough = true };
         yield return AsJson(new DesignerPropertiesResult
         {
@@ -322,7 +329,12 @@ public sealed class RDCorePlatformJsonWireTests
                 new DesignerProperty
                 {
                     Name = "Align", Category = "Layout", Description = "Where.", Value = "1", Display = "Top", IsDefault = true, Editor = DesignerEditor.YesNo,
-                    Choices = [new DesignerChoice { Value = "1", Label = "1 - Top" }], IsReadOnly = true,
+                    Choices = [new DesignerChoice { Value = "1", Label = "1 - Top", Color = "#FF0000" }], IsReadOnly = true,
+                    Items = new DesignerItems
+                    {
+                        Columns = [new DesignerProperty { Name = "Caption" }], MaxLevel = 2, Note = "n",
+                        Rows = [new DesignerItem { From = 0, Level = 1, Values = new Dictionary<string, string?> { ["Caption"] = "One", ["Tag"] = null } }],
+                    },
                 },
                 new DesignerProperty { Name = "Font", Value = "Arial", IsDefault = true, IsInherited = true, Editor = DesignerEditor.Font, Font = font },
                 new DesignerProperty { Name = "Anchor", Value = "Left, Top", Editor = DesignerEditor.Sides },
@@ -349,7 +361,7 @@ public sealed class RDCorePlatformJsonWireTests
             {
                 Kind = DesignerActionKind.Set, Moves = [new DesignerMove { Control = tabs, Left = 1, Top = 2, Width = 3, Height = 4.5 }], ClassName = "Label",
                 Container = tabs, Page = 1, Left = 1, Top = 2, Width = 3, Height = 4.5, Controls = [tabs], ToFront = true, Property = "Caption", Value = "x",
-                Font = font,
+                Font = font, Slot = 2, Items = [new DesignerItem { Level = 1 }], Direction = DesignerSide.Right, Arrangement = DesignerArrangement.Widths, Elements = "<Label/>",
             },
         });
         yield return AsJson(new DesignerEditResult { Edits = [new RefactorTextEdit { Range = Range, NewText = "x" }], Select = [tabs], Problem = "m" });
@@ -393,6 +405,16 @@ public sealed class RDCorePlatformJsonWireTests
         yield return AsJson(new DesignerNewFormResult { Name = "Form2", Files = [new DesignerNewFile { Uri = renamed, Text = "<Form/>" }], Open = renamed, Problem = "m" });
         yield return AsJson(new DesignerFilesParams { Created = [renamed], Deleted = [form] });
         yield return AsJson(new DesignerFilesResult { Problem = "m" });
+        yield return AsJson(new DesignerToolboxParams { DesignerVersion = DesignerServerCapability.Layout });
+        yield return AsJson(new DesignerDropParams { Uri = form, Text = "<Form/>", Container = tabs, Page = 1, Controls = [tabs], ClassName = "Label", DesignerVersion = DesignerServerCapability.Layout });
+        var move = new DesignerMove { Control = tabs, Left = 1, Top = 2, Width = 3, Height = 4.5 };
+        yield return AsJson(new DesignerDropResult
+        {
+            Slots = [new DesignerDropSlot { Slot = 1, Zone = new DesignerBounds { Width = 3, Height = 4 }, IsFree = true, Origin = new DesignerPoint { Left = 1, Top = 2 }, Place = [move], Moves = [move] }],
+            Backdrop = new DesignerPicture { Width = 30, Height = 15, Scale = 1.5, Png = [1, 2, 3] }, Problem = "m",
+        });
+        yield return AsJson(new DesignerCopyParams { Uri = form, Text = "<Form/>", Controls = [tabs] });
+        yield return AsJson(new DesignerCopyResult { Elements = "<Label/>", Problem = "m" });
     }
 
     /// <summary>
@@ -611,6 +633,8 @@ public sealed class RDCorePlatformJsonWireTests
         ("DesignerRename", "rdcore/designer/rename"),
         ("DesignerNewForm", "rdcore/designer/newForm"),
         ("DesignerFiles", "rdcore/designer/files"),
+        ("DesignerDrop", "rdcore/designer/drop"),
+        ("DesignerCopy", "rdcore/designer/copy"),
     ];
 
     [TestMethod]
@@ -648,6 +672,8 @@ public sealed class RDCorePlatformJsonWireTests
             typeof(RDCore.SDK.Workspace.Forms.FormControlClass),
             // a program's invocation result is what an in-process host gets back from a program machine: no message carries it.
             typeof(ProgramInvocationResult),
+            // a build's result is what rdc build --json writes to its standard output: no message carries it.
+            typeof(BuildResult), typeof(BuildError),
             // the arguments of the refactoring commands travel as the JSON of an LSP Command's arguments: RefactoringCommandArgumentsTests has them all.
             typeof(CommandLocation), typeof(RenameCommandArguments), typeof(ShowReferencesCommandArguments), typeof(GoToLocationCommandArguments),
         ];
