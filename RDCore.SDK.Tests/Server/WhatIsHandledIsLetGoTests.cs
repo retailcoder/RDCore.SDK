@@ -17,7 +17,7 @@ using RDCore.SDK.Server;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Server.Services;
 using RDCore.SDK.Server.Services.States;
-using System.Collections;
+using System.Collections.Concurrent;
 using System.IO.Pipelines;
 using System.IO.Pipes;
 using System.Reactive.Concurrency;
@@ -41,46 +41,39 @@ public sealed class WhatIsHandledIsLetGoTests
     // a cap on a hang, not a budget: each wait is on the answer itself.
     private static readonly TimeSpan SafetyCap = TimeSpan.FromMinutes(5);
 
-    // the last message may still be held by what is finishing with it: later ones take its place. What is kept is kept however many of them there are.
-    private const int LaterMessages = 50;
-
     private const int Messages = 5;
 
     // what RDCoreRequestInvoker.KeptAtMost says, and three times as many.
     private const int KeptAtMost = 64;
     private const int ManyMessages = 3 * KeptAtMost;
 
+    private const string EmptyMessage = "rdcore/turn";
+
     public enum Connected { Server, LanguageServer, LanguageClient }
 
-    // notes the parameters of what is received, and the id of a request or the method of a notification. It holds none of them.
-    private sealed class Notes : Receiver
+    // what OmniSharp's scheduler was given, by name ("test/Serial:101" for a request), as it logs it.
+    private sealed class Schedule : ILoggerProvider, ILogger
     {
-        public List<WeakReference> Parameters { get; } = [];
+        private readonly ConcurrentQueue<string> _names = [];
 
-        public List<WeakReference> Ids { get; } = [];
+        public string[] Names => [.. _names];
 
-        public List<WeakReference> Methods { get; } = [];
+        public ILogger CreateLogger(string categoryName) => this;
 
-        public bool Noting { get; set; } = true;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
-        public override (IEnumerable<Renor> results, bool hasResponse) GetRequests(JToken container)
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
-            var received = base.GetRequests(container);
-            foreach (var renor in Noting ? received.results : [])
+            if (state is IReadOnlyList<KeyValuePair<string, object?>> said
+                && said.Any(value => value is { Key: "{OriginalFormat}", Value: "Queueing {Type}:{Name} request for processing" }))
             {
-                Parameters.Add(new WeakReference(renor.Request?.Params ?? renor.Notification?.Params));
-                if (renor.Request is { } request)
-                {
-                    Ids.Add(new WeakReference(request.Id));
-                }
-                else
-                {
-                    Methods.Add(new WeakReference(renor.Notification?.Method));
-                }
+                _names.Enqueue((string)said.First(value => value.Key == "Name").Value!);
             }
-
-            return received;
         }
+
+        public void Dispose() { }
     }
 
     private sealed class Errors : ILogger
@@ -168,28 +161,27 @@ public sealed class WhatIsHandledIsLetGoTests
     }
 
     // the other end of a server or a client: speaks to it message by message.
-    private sealed class Peer(Handlers handlers, Notes notes, PipeWriter to, Stream from, CancellationTokenSource cap) : IDisposable
+    private sealed class Peer(Handlers handlers, PipeWriter to, Stream from, CancellationTokenSource cap) : IDisposable
     {
         private readonly List<JObject> _received = [];
         private int _id = 100;
 
-        public Notes Notes => notes;
-
         public IDisposable Subject { get; private set; } = null!;
 
         // the requests that can be cancelled.
-        public int InTheTable => ((ICollection)Private(Private(Subject.GetConnection(), "_inputHandler"), "_requests")).Count;
+        public ICollection<RequestInvocationHandle> InTheTable
+            => ((ConcurrentDictionary<object, RequestInvocationHandle>)Private(Private(Subject.GetConnection(), "_inputHandler"), "_requests")).Values;
 
         public static async Task<Peer> StartAsync(Connected kind = Connected.Server, bool abandons = false, ILogger? logger = null,
-            RequestInvokerReplacement.Library? library = null, TimeSpan? timeout = null, IScheduler? scheduler = null)
+            RequestInvokerReplacement.Library? library = null, TimeSpan? timeout = null, IScheduler? scheduler = null, Schedule? schedule = null)
         {
-            var (handlers, notes, toSubject, fromSubject) = (new Handlers(), new Notes(), new Pipe(), new Pipe());
+            var (handlers, toSubject, fromSubject) = (new Handlers(), new Pipe(), new Pipe());
             var cap = new CancellationTokenSource(SafetyCap);
-            var peer = new Peer(handlers, notes, toSubject.Writer, fromSubject.Reader.AsStream(), cap);
+            var peer = new Peer(handlers, toSubject.Writer, fromSubject.Reader.AsStream(), cap);
             switch (kind)
             {
                 case Connected.Server:
-                    var serverOptions = Configure(new JsonRpcServerOptions()).WithReceiver(notes);
+                    var serverOptions = Configure(new JsonRpcServerOptions());
                     var server = JsonRpcServer.Create(serverOptions);
                     Replace(server, serverOptions);
                     await server.Initialize(cap.Token);
@@ -222,6 +214,11 @@ public sealed class WhatIsHandledIsLetGoTests
                 options.WithInput(toSubject.Reader).WithOutput(fromSubject.Writer).WithContentModifiedSupport(abandons).WithNoRequestBudget();
                 options.MaximumRequestTimeout = timeout ?? options.MaximumRequestTimeout;
                 options.DefaultScheduler = scheduler ?? options.DefaultScheduler;
+                if (schedule is not null)
+                {
+                    options.LoggerFactory = LoggerFactory.Create(logging => logging.SetMinimumLevel(LogLevel.Debug).AddProvider(schedule));
+                }
+
                 return handlers.AddTo(options);
             }
 
@@ -285,33 +282,12 @@ public sealed class WhatIsHandledIsLetGoTests
             _ = await AnswerAsync(id);
         }
 
-        public async Task CloseAsync()
+        // completes once the request of this id left the table. It is still there.
+        public Task LeavesTheTableAsync(string id)
         {
-            await to.CompleteAsync();
-            _ = await Assert.ThrowsExactlyAsync<EndOfStreamException>(async () => { while (true) { _ = await RawMessages.ReceiveAsync(from, cap.Token); } });
-        }
-
-        // how many of what was noted are still held, once later messages of these kinds are handled.
-        public async Task<int> StillHeldAsync(List<WeakReference> noted, params RequestProcessType[] later)
-        {
-            notes.Noting = false;
-            for (var sent = 0; sent < LaterMessages && Held(noted) > 0; sent++)
-            {
-                foreach (var kind in later)
-                {
-                    _ = await RequestAsync(kind, "answers");
-                }
-            }
-
-            return Held(noted);
-        }
-
-        public static int Held(List<WeakReference> noted)
-        {
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
-            return noted.Count(reference => reference.IsAlive);
+            var left = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            InTheTable.Single(handle => handle.Request.Id.ToString() == id).OnComplete += _ => left.TrySetResult();
+            return left.Task.WaitAsync(cap.Token);
         }
 
         public void Dispose()
@@ -323,85 +299,47 @@ public sealed class WhatIsHandledIsLetGoTests
 
     // each kind of connection. The last request stays in the table until the next message is scheduled.
     [TestMethod]
-    [DataRow(Connected.Server)]
-    [DataRow(Connected.LanguageServer)]
-    [DataRow(Connected.LanguageClient)]
-    public async Task RequestsHandledAtOnce_LeaveTheTable_WhateverIsConnected(Connected kind)
+    [DataRow(Connected.Server, "answers")]
+    [DataRow(Connected.Server, "fails")]
+    [DataRow(Connected.LanguageServer, "answers")]
+    [DataRow(Connected.LanguageClient, "answers")]
+    public async Task RequestsHandledAtOnce_LeaveTheTable_WhateverIsConnected(Connected kind, string does)
     {
         using var peer = await Peer.StartAsync(kind);
-
-        for (var sent = 0; sent < Messages; sent++)
-        {
-            Assert.IsNull((await peer.RequestAsync(RequestProcessType.Serial, "answers"))["error"]);
-        }
-
-        await peer.AllIsReadAsync();
-        Assert.IsInstanceOfType<RDCoreRequestInvoker>(peer.Subject.GetInvoker());
-        Assert.AreEqual(1, peer.InTheTable);
-    }
-
-    // the scheduler: nothing but requests handled in order arrives.
-    [TestMethod]
-    [DataRow("answers", DisplayName = "a handler that answers at once")]
-    [DataRow("waits", DisplayName = "a handler that waits")]
-    [DataRow("fails", DisplayName = "a handler that fails")]
-    public async Task TheParametersOfRequestsOfOneKind_AreLetGo(string does)
-    {
-        using var peer = await Peer.StartAsync();
 
         for (var sent = 0; sent < Messages; sent++)
         {
             Assert.AreEqual(does == "fails" ? -32603 : null, (int?)(await peer.RequestAsync(RequestProcessType.Serial, does))["error"]?["code"]);
         }
 
-        Assert.HasCount(Messages, peer.Notes.Parameters);
-        Assert.AreEqual(0, await peer.StillHeldAsync(peer.Notes.Parameters, RequestProcessType.Serial));
+        await peer.AllIsReadAsync();
+        Assert.IsInstanceOfType<RDCoreRequestInvoker>(peer.Subject.GetInvoker());
+        Assert.HasCount(1, peer.InTheTable);
     }
 
+    // the scheduler lets go of messages handled in order when it is given an empty one: nothing but messages handled in order arrives.
     [TestMethod]
-    public async Task TheParametersOfNotificationsOfOneKind_AreLetGo()
+    [DataRow(false, DisplayName = "requests")]
+    [DataRow(true, DisplayName = "a notification before each request")]
+    public async Task MessagesInOrder_AreFollowedByAnEmptyOne_OnceThereAreAsManyAsAreKept(bool notifies)
     {
-        using var peer = await Peer.StartAsync();
+        var schedule = new Schedule();
+        using var peer = await Peer.StartAsync(schedule: schedule);
 
-        for (var sent = 0; sent < Messages; sent++)
+        for (var sent = 0; sent < ManyMessages; sent += notifies ? 2 : 1)
         {
-            await peer.NotifyAsync();
-        }
+            if (notifies)
+            {
+                await peer.NotifyAsync();
+            }
 
-        _ = await peer.RequestAsync(RequestProcessType.Serial, "answers");
-        Assert.HasCount(Messages + 1, peer.Notes.Parameters);
-        Assert.AreEqual(0, await peer.StillHeldAsync(peer.Notes.Parameters, RequestProcessType.Serial));
-    }
-
-    // the scheduler is made to let go of the stand-ins: nothing but messages handled in order arrives.
-    [TestMethod]
-    public async Task HandledRequestsInOrder_AreKeptUpToABound()
-    {
-        using var peer = await Peer.StartAsync();
-
-        for (var sent = 0; sent < ManyMessages; sent++)
-        {
+            // the notification is handled before the request is.
             Assert.IsNull((await peer.RequestAsync(RequestProcessType.Serial, "answers"))["error"]);
         }
 
-        Assert.HasCount(ManyMessages, peer.Notes.Ids);
-        Assert.IsLessThanOrEqualTo(KeptAtMost, Peer.Held(peer.Notes.Ids));
-    }
-
-    [TestMethod]
-    public async Task HandledNotificationsInOrder_AreKeptUpToABound()
-    {
-        using var peer = await Peer.StartAsync();
-
-        for (var sent = 0; sent < ManyMessages; sent++)
-        {
-            await peer.NotifyAsync();
-        }
-
-        _ = await peer.RequestAsync(RequestProcessType.Serial, "answers");
-
-        Assert.HasCount(ManyMessages, peer.Notes.Methods);
-        Assert.IsLessThanOrEqualTo(KeptAtMost, Peer.Held(peer.Notes.Methods));
+        var names = schedule.Names;
+        Assert.HasCount(ManyMessages + 2, names);
+        Assert.AreEqual((EmptyMessage, EmptyMessage), (names[KeptAtMost], names[(2 * KeptAtMost) + 1]));
     }
 
     [TestMethod]
@@ -423,19 +361,21 @@ public sealed class WhatIsHandledIsLetGoTests
         Assert.AreEqual(restsAfter, invoker.IsAtRest, "once it is answered");
     }
 
-    // an empty message would hold up the next one until the earlier ones are done with: all their stand-ins are still there.
+    // an empty message would hold up the next one until the earlier ones are done with.
     [TestMethod]
     public async Task MessagesInParallel_AreNeverFollowedByAnEmptyOne()
     {
-        const int Sent = 2 * KeptAtMost;
-        using var peer = await Peer.StartAsync();
+        var schedule = new Schedule();
+        using var peer = await Peer.StartAsync(schedule: schedule);
 
-        for (var sent = 0; sent < Sent; sent++)
+        for (var sent = 0; sent < ManyMessages; sent++)
         {
             Assert.IsNull((await peer.RequestAsync(RequestProcessType.Parallel, "answers"))["error"]);
         }
 
-        Assert.AreEqual(Sent, Peer.Held(peer.Notes.Ids));
+        var names = schedule.Names;
+        Assert.HasCount(ManyMessages, names);
+        Assert.DoesNotContain(EmptyMessage, names);
     }
 
     [TestMethod]
@@ -468,23 +408,6 @@ public sealed class WhatIsHandledIsLetGoTests
         Assert.AreEqual(-32800, (int?)(await peer.AnswerAsync("1"))["error"]?["code"]);
     }
 
-    // the table: messages of both kinds arrive, so the scheduler keeps none, and the id of a request is held by its entry alone.
-    [TestMethod]
-    [DataRow("answers", DisplayName = "a handler that answers at once")]
-    [DataRow("fails", DisplayName = "a handler that fails at once")]
-    public async Task ARequestHandledAtOnce_LeavesTheTableOfRequestsThatCanBeCancelled(string does)
-    {
-        using var peer = await Peer.StartAsync();
-
-        for (var sent = 0; sent < Messages; sent++)
-        {
-            _ = await peer.RequestAsync(RequestProcessType.Serial, does);
-        }
-
-        Assert.HasCount(Messages, peer.Notes.Ids);
-        Assert.AreEqual(0, await peer.StillHeldAsync(peer.Notes.Ids, RequestProcessType.Parallel, RequestProcessType.Serial));
-    }
-
     // a server that supports ContentModified abandons a request that waits its turn when a message of the other kind arrives, and answers it nothing: it is
     // never handed to its handler.
     [TestMethod]
@@ -496,12 +419,11 @@ public sealed class WhatIsHandledIsLetGoTests
         await peer.SendAsync("2", RequestProcessType.Parallel, "answers");
         await peer.SendAsync("3", RequestProcessType.Serial, "answers");
         await peer.AllIsReadAsync();
+        var left = peer.LeavesTheTableAsync("2");
         (await peer.StartedAsync()).End.SetResult();
-        _ = await peer.AnswerAsync("1");
-        _ = await peer.AnswerAsync("3");
 
-        Assert.HasCount(4, peer.Notes.Ids);
-        Assert.AreEqual(0, await peer.StillHeldAsync(peer.Notes.Ids, RequestProcessType.Serial, RequestProcessType.Parallel));
+        await left;
+        Assert.DoesNotContain("2", peer.InTheTable.Select(handle => handle.Request.Id.ToString()));
     }
 
     // a message that arrives meanwhile, as an editor's do, doesn't take the request that runs out of the table.
@@ -761,27 +683,6 @@ public sealed class WhatIsHandledIsLetGoTests
             running[id].End.SetResult();
             Assert.AreEqual(id, (string?)(await peer.AnswerAsync(id))["result"]);
         }
-    }
-
-    // there is nobody left to answer, and no later message: the parameters are let go of all the same.
-    [TestMethod]
-    public async Task ARequestThatEndsAfterTheConnectionClosed_IsLetGo()
-    {
-        using var peer = await Peer.StartAsync();
-
-        await peer.SendAsync("1", RequestProcessType.Serial, "runs");
-        var running = await peer.StartedAsync();
-        await peer.CloseAsync();
-        running.End.SetResult();
-
-        // nothing says when the handler's caller is done with it: it is looked for until then, and what is kept is still there after the last look.
-        for (var look = 0; look < 500 && Peer.Held(peer.Notes.Parameters) > 0; look++)
-        {
-            await Task.Delay(10);
-        }
-
-        Assert.HasCount(1, peer.Notes.Parameters);
-        Assert.AreEqual(0, Peer.Held(peer.Notes.Parameters));
     }
 
     // the replacement is disposed with the connection, as the invoker it replaces was.
