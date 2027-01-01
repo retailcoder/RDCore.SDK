@@ -4,8 +4,8 @@ using System.Text.Json;
 namespace RDCore.SDK.Server;
 
 /// <summary>
-/// Reads a client's messages as they pass, and says to <see cref="IncomingDocumentChanges"/> which of them change a document, and which files the client says
-/// changed: a stream that is the one it wraps, read for read.
+/// Reads a client's messages as they pass, and says to <see cref="IncomingDocumentChanges"/> which of them change or save a document, and which files the
+/// client says changed: a stream that is the one it wraps, read for read.
 /// </summary>
 /// <remarks>
 /// The messages are framed the way <strong>LSP 3.17</strong> §Base Protocol has it: a <c>Content-Length</c> header, an empty line, and that many bytes of
@@ -19,6 +19,9 @@ internal sealed class DocumentChangeTap(Stream inner, IncomingDocumentChanges ch
     private static readonly byte[] HeaderEnd = "\r\n\r\n"u8.ToArray();
     private static readonly byte[] DocumentNotification = "\"textDocument/did"u8.ToArray();
     private static readonly HashSet<string> Changes = ["textDocument/didOpen", "textDocument/didChange", "textDocument/didClose"];
+
+    // not one of the changes: each of those is waited for until its handler says it is applied, and a save has nothing to apply.
+    private const string Saved = "textDocument/didSave";
     private const string FilesChanged = "workspace/didChangeWatchedFiles";
     private static readonly byte[] FilesNotification = "\"workspace/didChangeWatchedFiles\""u8.ToArray();
 
@@ -109,7 +112,7 @@ internal sealed class DocumentChangeTap(Stream inner, IncomingDocumentChanges ch
         return -1;
     }
 
-    // a notification that changes a document says which, as it arrives; one that says files changed says which.
+    // a notification that changes or saves a document says which, as it arrives; one that says files changed says which.
     private void Seen(ReadOnlySpan<byte> body)
     {
         if (body.IndexOf(DocumentNotification) < 0 && body.IndexOf(FilesNotification) < 0)
@@ -129,12 +132,19 @@ internal sealed class DocumentChangeTap(Stream inner, IncomingDocumentChanges ch
                 return;
             }
 
-            if (Changes.Contains(name)
+            if ((name == Saved || Changes.Contains(name))
                 && parameters.TryGetProperty("textDocument", out var document) && document.ValueKind == JsonValueKind.Object
                 && document.TryGetProperty("uri", out var uri) && uri.GetString() is { } text
                 && IncomingDocumentChanges.DocumentOf(text) is { } documentUri)
             {
-                changes.Arrived(documentUri);
+                if (name == Saved)
+                {
+                    changes.SaveArrived(documentUri);
+                }
+                else
+                {
+                    changes.Arrived(documentUri);
+                }
             }
             else if (name == FilesChanged && parameters.TryGetProperty("changes", out var files) && files.ValueKind == JsonValueKind.Array)
             {

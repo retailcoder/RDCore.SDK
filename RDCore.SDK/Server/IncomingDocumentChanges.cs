@@ -24,6 +24,11 @@ namespace RDCore.SDK.Server;
 /// messages". The client asks again for the document as it is now. A change to another document changes nothing for it.
 /// </para>
 /// <para>
+/// A diagnostic pull ends for more than a change. A pull of the workspace ends as soon as any message handled in order arrives: a save, a run, the
+/// shutdown. The message would wait for every module to be checked, and so would what the client sends after it. A pull of a document ends when the
+/// document is saved (<c>textDocument/didSave</c>). Both are answered <c>ServerCancelled</c>, and the client pulls again.
+/// </para>
+/// <para>
 /// A change to a document's file that the client reports (<c>workspace/didChangeWatchedFiles</c>) is read by a server that serves file changes
 /// (<see cref="ServeFileChanges"/>) as the notification arrives, beside the requests that run. A request about the document waits until every such change that
 /// arrived before it is read (<see cref="WhenFileChangesReadAsync"/>), and is then made of the document as the file is.
@@ -38,8 +43,13 @@ public sealed class IncomingDocumentChanges
     private readonly object _gate = new();
     private readonly Dictionary<string, int> _unapplied = new(StringComparer.OrdinalIgnoreCase);
 
-    // what each running request is made of: one document, or every document of the workspace (null).
-    private readonly List<(string? Document, CancellationTokenSource Changed)> _watches = [];
+    // what each running request is made of, one document or every document of the workspace (null), and whether it is a diagnostic pull.
+    private readonly List<Watch> _watches = [];
+
+    private sealed record class Watch(string? Document, bool IsPull, CancellationTokenSource Changed);
+
+    // the messages handled in order that arrived and are not handled yet.
+    private int _inOrder;
 
     // the documents a handler applies a change to: every one, until the server says which.
     private volatile Func<Uri, bool> _serves = static _ => true;
@@ -95,15 +105,71 @@ public sealed class IncomingDocumentChanges
             changed = Watching(key);
         }
 
-        foreach (var source in changed)
+        CancelAll(changed);
+    }
+
+    /// <summary>
+    /// A document was saved, and the notification is waiting for its turn: the diagnostic pulls of the document that are running end, and so do those of the
+    /// workspace. A save changes no text, so no request that starts after it is out of date.
+    /// </summary>
+    /// <param name="document">The document that was saved.</param>
+    internal void SaveArrived(Uri document)
+    {
+        if (!_serves(document))
+        {
+            return;
+        }
+
+        CancellationTokenSource[] ended;
+        lock (_gate)
+        {
+            ended = Watching(Key(document), pullsOnly: true);
+        }
+
+        CancelAll(ended);
+    }
+
+    /// <summary>
+    /// A message handled in order has arrived, and waits for the requests that run: the diagnostic pulls of the workspace that are running end, and so does
+    /// each that starts before the message is handled (<see cref="InOrderHandled"/>).
+    /// </summary>
+    internal void InOrderArrived()
+    {
+        CancellationTokenSource[] ended;
+        lock (_gate)
+        {
+            _inOrder++;
+            ended = [.. _watches.Where(watch => watch.IsPull && watch.Document is null).Select(watch => watch.Changed)];
+        }
+
+        CancelAll(ended);
+    }
+
+    /// <summary>
+    /// A message handled in order has been handled, or never will be: said once for each that arrived (<see cref="InOrderArrived"/>).
+    /// </summary>
+    internal void InOrderHandled()
+    {
+        lock (_gate)
+        {
+            _inOrder--;
+        }
+    }
+
+    // outside the gate: what a cancelled request does next may come back here.
+    private static void CancelAll(CancellationTokenSource[] ended)
+    {
+        foreach (var source in ended)
         {
             source.Cancel();
         }
     }
 
     // the requests that run, made of the document: those about it, and those about every document.
-    private CancellationTokenSource[] Watching(string key)
-        => [.. _watches.Where(watch => watch.Document is null || string.Equals(watch.Document, key, StringComparison.OrdinalIgnoreCase)).Select(watch => watch.Changed)];
+    private CancellationTokenSource[] Watching(string key, bool pullsOnly = false)
+        => [.. _watches
+            .Where(watch => (watch.IsPull || !pullsOnly) && (watch.Document is null || string.Equals(watch.Document, key, StringComparison.OrdinalIgnoreCase)))
+            .Select(watch => watch.Changed)];
 
     /// <summary>
     /// Says that the server reads the changes to documents' files that its client reports (<c>workspace/didChangeWatchedFiles</c>), and says when each is read
@@ -148,10 +214,7 @@ public sealed class IncomingDocumentChanges
             changed = Watching(key);
         }
 
-        foreach (var source in changed)
-        {
-            source.Cancel();
-        }
+        CancelAll(changed);
     }
 
     /// <summary>
@@ -262,9 +325,9 @@ public sealed class IncomingDocumentChanges
 
     /// <summary>
     /// Answers a diagnostic pull of a document (<c>textDocument/diagnostic</c>) with what <paramref name="answer"/> makes of it, unless a change to the
-    /// document arrives first: then the pull stops, and is answered <c>ServerCancelled</c> (-32802) with <c>retriggerRequest: true</c>, so that the client
-    /// pulls again. <see cref="WhileCurrentAsync{T}"/> is the same for every other request, answered <c>ContentModified</c>. The answer is made once the
-    /// changes to the document's file that arrived are read (<see cref="WhenFileChangesReadAsync"/>).
+    /// document, or its save, arrives first: then the pull stops, and is answered <c>ServerCancelled</c> (-32802) with <c>retriggerRequest: true</c>, so
+    /// that the client pulls again. <see cref="WhileCurrentAsync{T}"/> is for every other request: a save doesn't end it, and it is answered
+    /// <c>ContentModified</c>. The answer is made once the changes to the document's file that arrived are read (<see cref="WhenFileChangesReadAsync"/>).
     /// </summary>
     /// <remarks>
     /// <strong>LSP 3.17</strong> §Document Diagnostics (<c>DiagnosticServerCancellationData</c>): a server cancels a pull that its state makes stale with
@@ -275,11 +338,12 @@ public sealed class IncomingDocumentChanges
     /// <typeparam name="T">What the pull answers.</typeparam>
     /// <param name="document">The document the pull is about.</param>
     /// <param name="token">The request's own token, which the client cancels.</param>
-    /// <param name="answer">Makes the answer, with a token that is cancelled when the client cancels the request or a change to the document arrives.</param>
+    /// <param name="answer">Makes the answer, with a token that is cancelled when the client cancels the request, or when a change to the document, or its save,
+    /// arrives.</param>
     /// <returns>The answer.</returns>
     /// <exception cref="RpcErrorException">
-    /// A change to the document arrived before the answer was made, or the answer failed <see cref="ErrorCodes.ContentModified"/>: the error is
-    /// <see cref="ErrorCodes.ServerCancelled"/>.
+    /// A change to the document, or its save, arrived before the answer was made, or the answer failed <see cref="ErrorCodes.ContentModified"/>: the error
+    /// is <see cref="ErrorCodes.ServerCancelled"/>.
     /// </exception>
     public Task<T> WhileDiagnosticsCurrentAsync<T>(Uri document, CancellationToken token, Func<CancellationToken, Task<T>> answer)
         => WatchAsync(Key(document), token, answer, retrigger: true);
@@ -304,28 +368,40 @@ public sealed class IncomingDocumentChanges
 
     /// <summary>
     /// Answers a diagnostic pull of the workspace (<c>workspace/diagnostic</c>) with what <paramref name="answer"/> makes of every document, unless a change
-    /// to any document arrives first: then the pull stops, and is answered <c>ServerCancelled</c> (-32802) with <c>retriggerRequest: true</c>, so that the
-    /// client pulls again. <see cref="WhileWorkspaceCurrentAsync{T}"/> is the same for every other request, answered <c>ContentModified</c>. The answer is
-    /// made once the changes to the documents' files that arrived are read (<see cref="WhenAllFileChangesReadAsync"/>).
+    /// to any document, or any message handled in order, arrives first: then the pull stops, and is answered <c>ServerCancelled</c> (-32802) with
+    /// <c>retriggerRequest: true</c>, so that the client pulls again. <see cref="WhileWorkspaceCurrentAsync{T}"/> is for every other request: only a change
+    /// ends it, and it is answered <c>ContentModified</c>. The answer is made once the changes to the documents' files that arrived are read
+    /// (<see cref="WhenAllFileChangesReadAsync"/>).
     /// </summary>
     /// <remarks>
+    /// <para>
     /// <strong>LSP 3.17</strong> §Workspace Diagnostics (<c>DiagnosticServerCancellationData</c>): see <see cref="WhileDiagnosticsCurrentAsync{T}"/>.
+    /// </para>
+    /// <para>
+    /// The handler of the pull must be handled in parallel, as OmniSharp's own <c>workspace/diagnostic</c> handler is. A pull handled in order is itself a
+    /// message handled in order, and always ends at once.
+    /// </para>
+    /// <para>
+    /// A server whose OmniSharp invoker is not RDCore's isn't told of the messages handled in order. A change or a save ends the pull there, and the other
+    /// messages wait for it.
+    /// </para>
     /// </remarks>
     /// <typeparam name="T">What the pull answers.</typeparam>
     /// <param name="token">The request's own token, which the client cancels.</param>
-    /// <param name="answer">Makes the answer, with a token that is cancelled when the client cancels the request or a change to any document arrives.</param>
+    /// <param name="answer">Makes the answer, with a token that is cancelled when the client cancels the request, or what ends the pull arrives.</param>
     /// <returns>The answer.</returns>
     /// <exception cref="RpcErrorException">
-    /// A change to a document arrived before the answer was made, or the answer failed <see cref="ErrorCodes.ContentModified"/>: the error is
-    /// <see cref="ErrorCodes.ServerCancelled"/>.
+    /// A change to a document, or a message handled in order, arrived before the answer was made, or the answer failed
+    /// <see cref="ErrorCodes.ContentModified"/>: the error is <see cref="ErrorCodes.ServerCancelled"/>.
     /// </exception>
     public Task<T> WhileWorkspaceDiagnosticsCurrentAsync<T>(CancellationToken token, Func<CancellationToken, Task<T>> answer)
         => WatchAsync(document: null, token, answer, retrigger: true);
 
     private async Task<T> WatchAsync<T>(string? document, CancellationToken token, Func<CancellationToken, Task<T>> answer, bool retrigger)
     {
-        using var changed = new CancellationTokenSource();
-        var watch = (document, changed);
+        // not disposed: what arrives cancels it outside the gate, perhaps once the request has ended. It has no timer and no wait handle to let go of.
+        var changed = new CancellationTokenSource();
+        var watch = new Watch(document, retrigger, changed);
         bool modified;
 
         // the changes to the files that arrived before the request are read first, and so are those that arrive while it waits for them.
@@ -340,7 +416,9 @@ public sealed class IncomingDocumentChanges
                 }
 
                 _watches.Add(watch);
-                modified = document is null ? _unapplied.Count > 0 : _unapplied.ContainsKey(document);
+
+                // what arrived in order before a pull was handled before the pull started: what is counted came after it, and waits for it.
+                modified = document is null ? _unapplied.Count > 0 || (retrigger && _inOrder > 0) : _unapplied.ContainsKey(document);
                 break;
             }
         }
@@ -390,8 +468,8 @@ public sealed class IncomingDocumentChanges
         => new(ErrorCodes.ServerCancelled, new DiagnosticServerCancellationData { RetriggerRequest = true }, ServerCancelledMessage);
 
     /// <summary>
-    /// Wraps the stream the server reads its client's messages from, so that a change to a document is known as it arrives (<see cref="Arrived"/>). What is
-    /// read is passed on unchanged.
+    /// Wraps the stream the server reads its client's messages from, so that a change to a document is known as it arrives (<see cref="Arrived"/>), and
+    /// so is a save. What is read is passed on unchanged.
     /// </summary>
     /// <param name="input">The stream the client's messages arrive on.</param>
     /// <returns>The stream to read them from.</returns>

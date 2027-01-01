@@ -179,7 +179,7 @@ public abstract class RDCoreServerApp(
             var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             ConfigureServer(serverOptions, opened.Task);
             var server = OmniSharpLanguageServer.Create(serverOptions, externalServiceProvider);
-            invoker = RequestInvokerReplacement.Replace(server, serverOptions.DefaultScheduler, logger);
+            invoker = RequestInvokerReplacement.Replace(server, serverOptions.DefaultScheduler, logger, changes: _incomingChanges);
 
             // the connection is open once Initialize returns its task, which waits for the client: what the client sent is read from here on.
             var initializing = server.Initialize(token);
