@@ -26,7 +26,8 @@ public static class ServerRequestScheduling
     /// </para>
     /// <para>
     /// The notification waits for the requests that run. A request that would make it wait long gives way to a change to its document instead, answered
-    /// <c>ContentModified</c> as the change arrives (<see cref="IncomingDocumentChanges.WhileCurrentAsync{T}"/>).
+    /// <c>ContentModified</c> as the change arrives (<see cref="IncomingDocumentChanges.WhileCurrentAsync{T}"/>). A diagnostic pull of the workspace gives way
+    /// to every message handled in order (<see cref="IncomingDocumentChanges.WhileWorkspaceDiagnosticsCurrentAsync{T}"/>).
     /// </para>
     /// <para>
     /// Nor is a request given up on because it runs long: it is answered whatever it takes (<see cref="WithNoRequestBudget{T}"/>).

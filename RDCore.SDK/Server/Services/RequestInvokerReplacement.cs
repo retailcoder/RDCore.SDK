@@ -60,8 +60,11 @@ internal static class RequestInvokerReplacement
     /// <param name="defaultScheduler">The default scheduler of its options, which OmniSharp gives its own invoker.</param>
     /// <param name="logger">Is told when the invoker is not replaced.</param>
     /// <param name="library">What is relied on; <see cref="Library.Known"/> unless a test says otherwise.</param>
+    /// <param name="changes">Is told of the messages handled in order, which end a diagnostic pull of the workspace; <see langword="null"/> for a connection
+    /// whose other end may send them to answer the pull itself.</param>
     /// <returns>The invoker, or <see langword="null"/> when it is not replaced.</returns>
-    public static RDCoreRequestInvoker? Replace(IServiceProvider created, IScheduler defaultScheduler, ILogger logger, Library? library = null)
+    public static RDCoreRequestInvoker? Replace(IServiceProvider created, IScheduler defaultScheduler, ILogger logger, Library? library = null,
+        IncomingDocumentChanges? changes = null)
     {
         library ??= Library.Known;
         RDCoreRequestInvoker? invoker = null;
@@ -89,7 +92,8 @@ internal static class RequestInvokerReplacement
                 created.GetRequiredService<IRequestProcessIdentifier>(),
                 created.GetRequiredService<RequestInvokerOptions>(),
                 created.GetRequiredService<ILoggerFactory>(),
-                defaultScheduler);
+                defaultScheduler,
+                changes);
 
             invokerField.SetValue(input, invoker);
             disposables.Add(invoker);
