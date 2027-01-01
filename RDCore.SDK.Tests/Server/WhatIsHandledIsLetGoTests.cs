@@ -60,7 +60,8 @@ public sealed class WhatIsHandledIsLetGoTests
 
         public ILogger CreateLogger(string categoryName) => this;
 
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        // never none: OmniSharp disposes it, and answers nothing when that fails.
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => this;
 
         public bool IsEnabled(LogLevel logLevel) => true;
 
