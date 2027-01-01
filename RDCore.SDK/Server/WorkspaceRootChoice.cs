@@ -1,5 +1,6 @@
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
 using System.Globalization;
@@ -61,7 +62,7 @@ public sealed record class WorkspaceRootChoice(string? Requested, string? Starte
     /// <param name="workspace">The workspace the server was started with, a path or a URI (<see cref="SdkWorkspaceOptions.WorkspaceUri"/>).</param>
     public static WorkspaceRootChoice Of(InitializeParams request, string? workspace) => new(
         FolderOf(request.RootUri) ?? FolderOf(request.WorkspaceFolders?.FirstOrDefault()?.Uri),
-        workspace is { Length: > 0 } && WorkspaceSettingsStore.FolderOf(workspace) is { } started ? FolderOf(DocumentUri.FromFileSystemPath(started)) : null);
+        workspace is { Length: > 0 } && WorkspaceSettingsStore.FolderOf(workspace) is { } started ? FolderOf(SymbolUri.FileSystemRootOf(started) ?? DocumentUri.FromFileSystemPath(started)) : null);
 
     // the folder as a file URI names it to every process of the platform: the language server's documents, and the modules the environment host composes, are
     // addressed by it. The folder the server was started on is written the same way, or the root a client that opens no folder gets would be another

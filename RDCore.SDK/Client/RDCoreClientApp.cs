@@ -13,6 +13,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Window;
 using RDCore.SDK.Client.Connection;
 using RDCore.SDK.Client.Progress;
 using RDCore.SDK.Extensibility;
+using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Server;
@@ -288,7 +289,7 @@ public abstract class RDCoreClientApp : IRDCoreClientApp
     internal static string? FolderOf(IFileSystem fileSystem, string? workspace)
         => workspace is not { Length: > 0 } ? null
             : fileSystem.Path.IsPathFullyQualified(workspace) || !Uri.TryCreate(workspace, UriKind.Absolute, out var uri) ? workspace
-            : uri.IsFile ? DocumentUri.From(uri).GetFileSystemPath()
+            : uri.IsFile ? (SymbolUri.FileSystemRootOf(uri.AbsoluteUri) ?? DocumentUri.From(uri)).GetFileSystemPath()
             : null;
 
     // the folder of the primary project of a workspace its .rdworkspace describes, when it is not the workspace folder the app was opened on: the rootUri the
@@ -306,7 +307,7 @@ public abstract class RDCoreClientApp : IRDCoreClientApp
             ? (DocumentUri.From(primary.Uri),
                 new Container<WorkspaceFolder>(workspace.Folders.Select(folder =>
                     new WorkspaceFolder { Uri = DocumentUri.From(folder.Uri), Name = folder.Name })))
-            : (workspaceUri, null);
+            : (SymbolUri.FileSystemRootOf(workspaceUri) ?? (DocumentUri)workspaceUri, null);
 
     /// <summary>
     /// Gets information about this LSP client application and its configuration.

@@ -49,6 +49,18 @@ public sealed class ClientWorkspaceFoldersTests
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Linux | OperatingSystems.OSX)]
+    [DataRow("/", DisplayName = "as a path")]
+    [DataRow("file:///", DisplayName = "as a URI")]
+    public void AClientOpenedOnTheRootOfTheFileSystem_SendsItAsTheRoot(string opened)
+    {
+        var (rootUri, _) = RDCoreClientApp.InitializeWorkspaceOf(null, opened);
+
+        Assert.AreEqual("file:///", rootUri.ToString());
+        Assert.AreEqual("/", RDCoreClientApp.FolderOf(new MockFileSystem(), opened));
+    }
+
+    [TestMethod]
     public void AWorkspaceWithNoFolderLoaded_LeavesTheServerOnTheFolderItWasOpenedOn()
     {
         var empty = new WorkspaceFolderList { Root = Root, WorkspaceFilePath = Path.Combine(Root, WorkspaceFile.FileName) };
