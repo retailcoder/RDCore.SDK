@@ -280,15 +280,16 @@ public sealed class SelfContainedRequestsTests
         _ = Assert.ThrowsExactly<NotSupportedException>(() => builder.WithSelfContainedJsonRequest(Draw, (_, _) => Task.FromResult<JsonElement?>(null)));
     }
 
+    // the answer is sent once the server has started, as all it sends.
     [TestMethod]
     public async Task ASelfContainedRequest_BeforeInitialize_IsAnsweredThatTheServerIsNotInitialized()
     {
         using var peer = new Peer();
 
         await peer.RequestAsync(10, Draw, "answers");
+        await peer.InitializeAsync();
         Assert.AreEqual(-32002, await peer.ErrorOfAsync(10));
 
-        await peer.InitializeAsync();
         await peer.RequestAsync(11, Draw, "answers");
         Assert.IsNotNull((await peer.AnswerToAsync(11))["result"]);
     }
