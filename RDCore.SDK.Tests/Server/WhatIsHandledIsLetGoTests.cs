@@ -22,6 +22,7 @@ using System.IO.Pipelines;
 using System.IO.Pipes;
 using System.Reactive.Concurrency;
 using System.Reflection;
+using System.Text.Json;
 using System.Threading.Channels;
 using OmniSharpLanguageServer = OmniSharp.Extensions.LanguageServer.Server.LanguageServer;
 using PipeOptions = System.IO.Pipes.PipeOptions;
@@ -837,24 +838,25 @@ public sealed class WhatIsHandledIsLetGoTests
     {
         public override CoreServerComponent PlatformComponent => CoreServerComponent.LanguageServer;
 
-        protected override void ConfigureHandlers(IRDCoreLSPHandlerConfigurationBuilder builder) { }
+        // a request is handled in parallel, a notification in order.
+        protected override void ConfigureHandlers(IRDCoreLSPHandlerConfigurationBuilder builder) => builder
+            .WithJsonRequest("test/asked", (_, _) => Task.FromResult<JsonElement?>(null))
+            .WithJsonNotification("test/told", (_, _) => Task.CompletedTask);
 
         protected override void RegisterServerCapabilities(ILanguageServer server, ClientCapabilities clientCapabilities) { }
 
         protected override void OnLanguageServerStarted(ILanguageServer server) => started.TrySetResult(server);
     }
 
-    [Method("test/asked")]
-    private sealed record class AskedParams : MediatR.IRequest<AskedResult>;
-
-    private sealed record class AskedResult;
+    // a cap on a hang, as SafetyCap is, for the row below: it takes about a second.
+    private static readonly TimeSpan RealPipeCap = TimeSpan.FromMinutes(1);
 
     [TestMethod]
     // an app on a pipe of its own, up and down.
     [TestCategory("Slow")]
     public async Task AnRDCoreServer_OnARealPipe_LetsGoOfWhatIsHandled_AndEndsAWorkspacePullForAMessageInOrder()
     {
-        using var cap = new CancellationTokenSource(SafetyCap);
+        using var cap = new CancellationTokenSource(RealPipeCap);
         // macOS: a pipe is a socket under $TMPDIR, and a socket path is at most 104 characters.
         var name = "rdc-let-" + Guid.NewGuid().ToString("N")[..12];
         var transport = Substitute.For<ILanguageServerProtocolTransportLayer>();
@@ -869,31 +871,57 @@ public sealed class WhatIsHandledIsLetGoTests
         await client.ConnectAsync(cap.Token);
         var writer = PipeWriter.Create(client);
         await RawMessages.SendAsync(writer, """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}""", cap.Token);
-        while ((int?)(await UnlessTheAppFailsAsync(RawMessages.ReceiveAsync(client, cap.Token)))["id"] != 1)
-        {
-        }
+        _ = await AwaitedAsync("the answer to initialize", AnswerAsync(1));
 
         await RawMessages.SendAsync(writer, """{"jsonrpc":"2.0","method":"initialized","params":{}}""", cap.Token);
-        var server = await UnlessTheAppFailsAsync(started.Task.WaitAsync(cap.Token));
+        var server = await AwaitedAsync("the start of the server", started.Task);
 
         Assert.IsInstanceOfType<RDCoreRequestInvoker>(server.GetInvoker());
+
+        // initialized is handled in order, and ends a pull itself. A request handled in parallel is answered once everything sent in order before it is handled.
+        await RawMessages.SendAsync(writer, """{"jsonrpc":"2.0","id":2,"method":"test/asked","params":{}}""", cap.Token);
+        _ = await AwaitedAsync("the answer that says initialized is handled", AnswerAsync(2));
         var pull = server.Services.GetRequiredService<IncomingDocumentChanges>()
-            .WhileWorkspaceDiagnosticsCurrentAsync(cap.Token, _ => new TaskCompletionSource<int>().Task);
-        await RawMessages.SendAsync(writer, """{"jsonrpc":"2.0","method":"$/setTrace","params":{"value":"off"}}""", cap.Token);
-        var ended = await Assert.ThrowsExactlyAsync<RpcErrorException>(() => pull.WaitAsync(cap.Token));
+            .WhileWorkspaceDiagnosticsCurrentAsync(CancellationToken.None, _ => new TaskCompletionSource<int>().Task);
+        Assert.IsFalse(pull.IsCompleted, "nothing in order is waiting, and the pull ended");
+
+        await RawMessages.SendAsync(writer, """{"jsonrpc":"2.0","method":"test/told","params":{}}""", cap.Token);
+        _ = await AwaitedAsync("the end of the pull", Task.WhenAny(pull));
+        var ended = await Assert.ThrowsExactlyAsync<RpcErrorException>(() => pull);
         Assert.AreEqual(ErrorCodes.ServerCancelled, ended.Code);
         await state.ProcessTokenSource.CancelAsync();
         await running.WaitAsync(cap.Token);
 
-        async Task<T> UnlessTheAppFailsAsync<T>(Task<T> awaited)
+        async Task<JObject> AnswerAsync(int id)
         {
-            if (await Task.WhenAny(awaited, running) == running)
+            while (true)
             {
-                await running;
-                Assert.Fail("the app ended before the server started");
+                // a request of the server's has an id of its own.
+                if (await RawMessages.ReceiveAsync(client, cap.Token) is var received && (int?)received["id"] == id && received["method"] is null)
+                {
+                    return received;
+                }
             }
+        }
 
-            return await awaited;
+        async Task<T> AwaitedAsync<T>(string what, Task<T> awaited)
+        {
+            try
+            {
+                if (await Task.WhenAny(awaited, running).WaitAsync(cap.Token) == running)
+                {
+                    await running;
+                    Assert.Fail($"the app ended before {what}");
+                }
+
+                return await awaited;
+            }
+            catch (OperationCanceledException) when (cap.IsCancellationRequested)
+            {
+                var invoker = started.Task.IsCompletedSuccessfully ? started.Task.Result.GetInvoker() as RDCoreRequestInvoker : null;
+                throw new AssertFailedException($"{what} did not come in {RealPipeCap}. The server is {state.State.GetType().Name}, and "
+                    + (invoker is null ? "is not started." : invoker.IsAtRest ? "handled every message it read." : "is still handling a message."));
+            }
         }
     }
 
