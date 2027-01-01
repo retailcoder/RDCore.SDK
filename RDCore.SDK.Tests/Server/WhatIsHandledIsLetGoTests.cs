@@ -316,6 +316,7 @@ public sealed class WhatIsHandledIsLetGoTests
         await peer.AllIsReadAsync();
         Assert.IsInstanceOfType<RDCoreRequestInvoker>(peer.Subject.GetInvoker());
         Assert.HasCount(1, peer.InTheTable);
+        Assert.IsNull(peer.InTheTable.Single().Request.Params);
     }
 
     // the scheduler lets go of messages handled in order when it is given an empty one: nothing but messages handled in order arrives.
