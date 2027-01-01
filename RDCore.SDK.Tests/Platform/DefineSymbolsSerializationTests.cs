@@ -137,6 +137,34 @@ public sealed class DefineSymbolsSerializationTests
         Assert.IsEmpty(read.DeadBranches);
     }
 
+    // an error of a module's code says its file, range and code; one that is in no file says neither.
+    [TestMethod]
+    public void TheBuildErrorsOfAReply_AreTheirFilesRangesCodesAndMessages_OnTheWire()
+    {
+        var result = new DefineSymbolsResult
+        {
+            BuildErrors =
+            [
+                new BuildError { File = "c:/workspace/Module1.bas", Range = new SourceRange(2, 4, 2, 9), Code = "VBC00013", Message = "Type mismatch" },
+                new BuildError { Message = "nowhere" },
+            ],
+        };
+
+        var read = Wire.RoundTrip(result);
+
+        CollectionAssert.AreEqual(result.BuildErrors.ToArray(), read.BuildErrors.ToArray());
+    }
+
+    // a host that says no places is read as one that reports none; its errors are the texts alone.
+    [TestMethod]
+    public void AReplyWithoutBuildErrors_HasNone()
+    {
+        var read = LspSerializer.Instance.DeserializeObject<DefineSymbolsResult>("""{"codeErrors":["wrong"]}""");
+
+        Assert.AreEqual("wrong", read.CodeErrors.Single(), "the reply was read");
+        Assert.IsEmpty(read.BuildErrors);
+    }
+
     [TestMethod]
     public void AModuleOfTheSessionsOwnProject_IsOfNoLibrary_ByDefault()
     {
