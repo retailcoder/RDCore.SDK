@@ -60,7 +60,8 @@ internal static class RequestInvokerReplacement
     /// <param name="defaultScheduler">The default scheduler of its options, which OmniSharp gives its own invoker.</param>
     /// <param name="logger">Is told when the invoker is not replaced.</param>
     /// <param name="library">What is relied on; <see cref="Library.Known"/> unless a test says otherwise.</param>
-    public static void Replace(IServiceProvider created, IScheduler defaultScheduler, ILogger logger, Library? library = null)
+    /// <returns>The invoker, or <see langword="null"/> when it is not replaced.</returns>
+    public static RDCoreRequestInvoker? Replace(IServiceProvider created, IScheduler defaultScheduler, ILogger logger, Library? library = null)
     {
         library ??= Library.Known;
         RDCoreRequestInvoker? invoker = null;
@@ -95,6 +96,7 @@ internal static class RequestInvokerReplacement
 
             // disposes it, too.
             _ = disposables.Remove(replaced);
+            return invoker;
         }
         catch (Exception exception)
         {
@@ -102,6 +104,7 @@ internal static class RequestInvokerReplacement
             invoker?.Dispose();
             logger.LogError(exception,
                 "❌ OmniSharp is not as RDCore knows it, and is left as it is: the messages it handles can stay in memory until the connection closes.");
+            return null;
         }
     }
 

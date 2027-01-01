@@ -20,6 +20,11 @@ namespace RDCore.SDK.Server;
 /// When the two are different folders (<see cref="Differs"/>), the workspace is the request's: its settings, and the workspace the server's own children are
 /// started on. The server says so in its log, and tells its user (<c>window/showMessage</c>, which LSP allows before <c>initialize</c> is answered).
 /// </para>
+/// <para>
+/// Each folder is the path of what its client wrote (on Windows, with the drive in lower case), without a separator at its end:
+/// only the root folder of a drive or of a file system (<c>C:\</c>, <c>/</c>) has one. Everything the platform addresses is addressed under this folder,
+/// and one folder is one text.
+/// </para>
 /// </remarks>
 /// <param name="Requested">The folder the request gives; <see langword="null"/> when it gives none, or a URI that is not a <c>file</c> URI.</param>
 /// <param name="Started">
@@ -62,5 +67,7 @@ public sealed record class WorkspaceRootChoice(string? Requested, string? Starte
     // addressed by it. The folder the server was started on is written the same way, or the root a client that opens no folder gets would be another
     // spelling of it (the case of the drive on Windows), and a module defined under it would not be the host's module of that name.
     private static string? FolderOf(DocumentUri? uri)
-        => uri is not null && string.Equals(uri.Scheme, Uri.UriSchemeFile, StringComparison.OrdinalIgnoreCase) ? uri.GetFileSystemPath() : null;
+        => uri is not null && string.Equals(uri.Scheme, Uri.UriSchemeFile, StringComparison.OrdinalIgnoreCase)
+            ? Path.TrimEndingDirectorySeparator(uri.GetFileSystemPath())
+            : null;
 }
