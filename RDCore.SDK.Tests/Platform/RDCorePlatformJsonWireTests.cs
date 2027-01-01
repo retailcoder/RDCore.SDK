@@ -406,7 +406,7 @@ public sealed class RDCorePlatformJsonWireTests
         yield return AsJson(new DesignerFilesParams { Created = [renamed], Deleted = [form] });
         yield return AsJson(new DesignerFilesResult { Problem = "m" });
         yield return AsJson(new DesignerToolboxParams { DesignerVersion = DesignerServerCapability.Layout });
-        yield return AsJson(new DesignerDropParams { Uri = form, Text = "<Form/>", Container = tabs, Page = 1, Controls = [tabs], ClassName = "Label", DesignerVersion = DesignerServerCapability.Layout });
+        yield return AsJson(new DesignerDropParams { Uri = form, Text = "<Form/>", Container = tabs, Page = 1, Controls = [tabs], ClassName = "Label", DesignerVersion = DesignerServerCapability.Layout, IsDark = true });
         var move = new DesignerMove { Control = tabs, Left = 1, Top = 2, Width = 3, Height = 4.5 };
         yield return AsJson(new DesignerDropResult
         {
@@ -511,7 +511,7 @@ public sealed class RDCorePlatformJsonWireTests
         ("DesignerFilesParams", """{"created":["file:///c:/workspace/Form2.xaml"],"deleted":["file:///c:/workspace/Form1.xaml"]}"""),
         ("DesignerFilesResult", """{"problem":"m"}"""),
         ("DesignerToolboxParams", """{"designerVersion":5}"""),
-        ("DesignerDropParams", """{"container":{"name":"Tabs","index":2,"panel":null},"page":1,"controls":[{"name":"Tabs","index":2,"panel":null}],"className":"Label","uri":"file:///c:/workspace/Form1.xaml","text":"\u003CForm/\u003E","scale":1,"pages":[],"isDark":false,"designerVersion":5}"""),
+        ("DesignerDropParams", """{"container":{"name":"Tabs","index":2,"panel":null},"page":1,"controls":[{"name":"Tabs","index":2,"panel":null}],"className":"Label","uri":"file:///c:/workspace/Form1.xaml","text":"\u003CForm/\u003E","scale":1,"pages":[],"isDark":true,"designerVersion":5}"""),
         ("DesignerDropResult", """{"slots":[{"slot":1,"zone":{"left":0,"top":0,"width":3,"height":4},"isFree":true,"origin":{"left":1,"top":2},"place":[{"control":{"name":"Tabs","index":2,"panel":null},"left":1,"top":2,"width":3,"height":4.5}],"moves":[{"control":{"name":"Tabs","index":2,"panel":null},"left":1,"top":2,"width":3,"height":4.5}]}],"backdrop":{"width":30,"height":15,"scale":1.5,"png":"AQID"},"problem":"m"}"""),
         ("DesignerCopyParams", """{"uri":"file:///c:/workspace/Form1.xaml","text":"\u003CForm/\u003E","controls":[{"name":"Tabs","index":2,"panel":null}]}"""),
         ("DesignerCopyResult", """{"elements":"\u003CLabel/\u003E","problem":"m"}"""),
