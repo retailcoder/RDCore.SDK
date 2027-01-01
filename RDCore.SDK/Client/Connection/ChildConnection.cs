@@ -387,7 +387,8 @@ public sealed class ChildConnection(
         try
         {
             var (client, lost) = Incarnation();
-            var result = await RequestsInFlight.AnsweredAsync(client.SendRequest(request, token), lost, method);
+            var result = await SentRequest.AnsweredAsync(
+                own => RequestsInFlight.AnsweredAsync(client.SendRequest(request, own), lost, method), token);
             logger.LogInformation("← {method} completed", method);
             return result;
         }

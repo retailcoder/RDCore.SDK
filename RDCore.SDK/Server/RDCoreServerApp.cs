@@ -98,7 +98,7 @@ public abstract class RDCoreServerApp(
     // the changes to documents the client has sent and the server has not applied yet, known as they arrive (HexIDE's findings desk #31).
     private readonly IncomingDocumentChanges _incomingChanges = new();
     public async Task<TResult> SendRequestAsync<TParams, TResult>(TParams request, CancellationToken token) where TParams : IRequest<TResult>
-        => await Server!.SendRequest(request, token);
+        => await Client.Connection.SentRequest.AnsweredAsync(own => Server!.SendRequest(request, own), token);
 
     public Task SendNotificationAsync<TParams>(TParams notification, CancellationToken token) where TParams : IRequest
     {
@@ -166,6 +166,7 @@ public abstract class RDCoreServerApp(
         var token = ServerStateProvider.ProcessTokenSource.Token;
         await BeforeRunAsync(args);
 
+        RDCoreRequestInvoker? invoker;
         try
         {
             _namedPipe = await CreateServerPipeAsync();
@@ -178,7 +179,7 @@ public abstract class RDCoreServerApp(
             var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             ConfigureServer(serverOptions, opened.Task);
             var server = OmniSharpLanguageServer.Create(serverOptions, externalServiceProvider);
-            RequestInvokerReplacement.Replace(server, serverOptions.DefaultScheduler, logger);
+            invoker = RequestInvokerReplacement.Replace(server, serverOptions.DefaultScheduler, logger);
 
             // the connection is open once Initialize returns its task, which waits for the client: what the client sent is read from here on.
             var initializing = server.Initialize(token);
@@ -192,6 +193,11 @@ public abstract class RDCoreServerApp(
             LogIfEnabled(LogLevel.Warning, TraceMessages.LanguageServerStoppedBeforeInitialize);
             return;
         }
+
+        // with OmniSharp's own invoker, nothing says whether a request runs.
+        using var idle = invoker is not null && IdleCollection.IsOnFor(PlatformComponent)
+            ? new IdleCollection(() => invoker.IsAtRest, () => GC.GetGCMemoryInfo(GCKind.Any).TotalCommittedBytes, () => GC.GetTotalAllocatedBytes(), CollectWhenIdle, TimeProvider.System)
+            : null;
 
         var shutdownTimeout = options.Value.Server.ShutdownTimeout;
         Task? stopping = null;
@@ -241,6 +247,14 @@ public abstract class RDCoreServerApp(
 
         Server.Dispose();
         LogIfEnabled(LogLevel.Information, TraceMessages.LanguageServerWaitForExitTaskCompleted);
+    }
+
+    private void CollectWhenIdle()
+    {
+        var (started, before) = (System.Diagnostics.Stopwatch.GetTimestamp(), GC.GetGCMemoryInfo(GCKind.Any).TotalCommittedBytes);
+        // compacts, and gives what is free back to the system; everything in the process waits meanwhile.
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        LogIfEnabled(LogLevel.Debug, $"The server is idle: its heap went from {before >> 20} MB to {GC.GetGCMemoryInfo(GCKind.Any).TotalCommittedBytes >> 20} MB in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms.");
     }
 
     /// <summary>
@@ -609,18 +623,18 @@ public abstract class RDCoreServerApp(
     }
 
     // the folder the client opened is the workspace when the server was started on another: the settings of the server are that folder's, and so is the
-    // workspace its children are started on, which they are once initialize is answered. Whether it moved; not when the two are one.
+    // workspace its children are started on, which they are once initialize is answered. Whether it moved; not when the two are one. Then too the workspace is
+    // written as the root is from now on: the children address their modules under the text they are given, and the server under the root.
     internal static bool TakeWorkspaceRoot(WorkspaceRootChoice root, SdkWorkspaceOptions workspace, Configuration.WorkspaceSettingsFolder? settings)
     {
-        if (!root.Differs)
+        if (root.Differs)
         {
-            return false;
+            // the settings first: a workspace's settings say nothing of which workspace it is, and the configuration names the one started on.
+            _ = settings?.MoveTo(root.Requested!);
         }
 
-        // the settings first: a workspace's settings say nothing of which workspace it is, and the configuration names the one started on.
-        _ = settings?.MoveTo(root.Requested!);
-        workspace.WorkspaceUri = root.Requested!;
-        return true;
+        workspace.WorkspaceUri = root.Root ?? workspace.WorkspaceUri;
+        return root.Differs;
     }
 
     // the language the client says the workspace is written in wins over the server's own setting (the command line a client started it with, or the

@@ -49,10 +49,13 @@ public sealed class OmniSharpPlatformChannel(ILanguageClient client, ILogger? lo
         _logger.LogInformation("→ {method} ({component})", method, peer);
         try
         {
-            var answer = parameters is { } json
-                ? client.SendRequest(method, ToToken(json)).Returning<JToken?>(token)
-                : client.SendRequest(method).Returning<JToken?>(token);
-            var result = lost is null ? await answer : await RequestsInFlight.AnsweredAsync(answer, lost, method);
+            var result = await SentRequest.AnsweredAsync(own =>
+            {
+                var answer = parameters is { } json
+                    ? client.SendRequest(method, ToToken(json)).Returning<JToken?>(own)
+                    : client.SendRequest(method).Returning<JToken?>(own);
+                return lost is null ? answer : RequestsInFlight.AnsweredAsync(answer, lost, method);
+            }, token);
             _logger.LogInformation("← {method} completed", method);
             return ToElement(result);
         }

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using OmniSharp.Extensions.JsonRpc;
 using OmniSharp.Extensions.JsonRpc.Server;
+using RDCore.SDK.Platform.Components;
 using System.Reactive.Concurrency;
 
 namespace RDCore.SDK.Server.Services;
@@ -57,11 +58,19 @@ internal sealed class RDCoreRequestInvoker : DefaultRequestInvoker
         _queue = queue;
     }
 
+    private volatile bool _ranAProgram;
+
+    /// <summary>
+    /// Whether no message is being handled or waits to be, and no request ever ran a program: one can wait in the debugger once its request is answered.
+    /// </summary>
+    public bool IsAtRest => !_ranAProgram && _queue.Unhandled == 0;
+
     // the last request scheduled. OmniSharp's one reader adds its handle to the table after InvokeRequest returns, and before it reads another message.
     private Handle? _last;
 
     public override RequestInvocationHandle InvokeRequest(IRequestDescriptor<IHandlerDescriptor?> descriptor, Request request)
     {
+        _ranAProgram |= request.Method is RDCoreComponentProtocol.HostExecute or RDCoreComponentProtocol.HostRunSessionExecute;
         LastIsInTheTable();
         TurnIfIdle(descriptor);
         var handle = new Handle(request);
@@ -152,10 +161,12 @@ internal sealed class RDCoreRequestInvoker : DefaultRequestInvoker
             return kind;
         }
 
+        public int Unhandled => Volatile.Read(ref _unhandled);
+
         public void Ended() => Interlocked.Decrement(ref _unhandled);
 
         public bool IsDue(IHandlerDescriptor arriving)
-            => _kind == RequestProcessType.Serial && _given >= KeptAtMost && Volatile.Read(ref _unhandled) == 0
+            => _kind == RequestProcessType.Serial && _given >= KeptAtMost && Unhandled == 0
                 // one handled in parallel replaces them itself.
                 && identifier.Identify(arriving) == RequestProcessType.Serial;
     }
