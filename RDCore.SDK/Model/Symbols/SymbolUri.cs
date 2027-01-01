@@ -113,12 +113,24 @@ public static class SymbolUri
     }
 
     // the root of a folder, written as its file URI, with no separator at its end: a Uri made of a path keeps the path as its text.
-    private static Uri FileRoot(string path) => new(new Uri(Path.TrimEndingDirectorySeparator(path)).AbsoluteUri);
+    private static Uri FileRoot(string path)
+    {
+        var folder = Path.TrimEndingDirectorySeparator(path);
+
+        // a Uri made of a path drops the white space at its end, which off Windows is part of a folder's name: it is escaped after the rest.
+        var name = OperatingSystem.IsWindows() ? folder : folder.TrimEnd();
+        return new(new Uri(name).AbsoluteUri + Uri.EscapeDataString(folder[name.Length..]));
+    }
+
+    // the root of a file system off Windows, given as its path or as its URI; null for anything else. OmniSharp reads past the end of it as a path or as a Uri
+    // (IndexOutOfRangeException), and reads it as the text of its URI: what makes a DocumentUri of a workspace's folder asks here first.
+    internal static DocumentUri? FileSystemRootOf(string folder)
+        => !OperatingSystem.IsWindows() && folder is "/" or "file:///" ? DocumentUri.From("file:///") : null;
 
     // the path a file URI is of, however it escapes it; DocumentUri writes a drive's letter in lowercase, and the root keeps it as the URI writes it.
     private static string FileSystemPathOf(Uri file)
     {
-        var path = DocumentUri.From(file).GetFileSystemPath();
+        var path = (FileSystemRootOf(file.AbsoluteUri) ?? DocumentUri.From(file)).GetFileSystemPath();
         return path is [_, ':', ..] && file.AbsolutePath.TrimStart('/') is [var drive, ..] ? drive + path[1..] : path;
     }
 

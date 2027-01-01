@@ -170,6 +170,13 @@ public sealed class WorkspaceRootChoiceTests
         Assert.AreEqual(OperatingSystem.IsWindows() ? @"c:\" : "/", WorkspaceRootChoice.Of(Request(whole), null).Root);
     }
 
+    [TestMethod]
+    [OSCondition(OperatingSystems.Linux | OperatingSystems.OSX)]
+    [DataRow("/", DisplayName = "as a path")]
+    [DataRow("file:///", DisplayName = "as a URI")]
+    public void AServerStartedOnTheRootOfTheFileSystem_HasItAsItsRoot(string started)
+        => Assert.AreEqual("/", WorkspaceRootChoice.Of(Request(), started).Root);
+
     // a short name of Windows is another text for the folder, which only the disk can tell: the documents of the client have it, and so must the root.
     [TestMethod]
     public void AShortName_IsLeftAsTheClientWroteIt()

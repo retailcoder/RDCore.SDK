@@ -246,6 +246,30 @@ public sealed class SymbolUriTests
         Assert.AreEqual(whole, SymbolUri.FolderOf(SymbolUri.Root(whole)));
     }
 
+    // "/" is the workspace of a client in a container, for example.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Linux | OperatingSystems.OSX)]
+    [DataRow("/", DisplayName = "as a path")]
+    [DataRow("file:///", DisplayName = "as a URI")]
+    public void TheRootOfTheFileSystem_IsARoot_AndHasItsFolder(string written)
+    {
+        Assert.AreEqual("file:///", SymbolUri.Root(written).AbsoluteUri);
+        Assert.AreEqual("/", SymbolUri.FolderOf(SymbolUri.Root(written)));
+        Assert.AreEqual("/", SymbolUri.FolderOf(new Uri("file:///")));
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Linux | OperatingSystems.OSX)]
+    [DataRow("file:///tmp/Work%20", "/tmp/Work ", DisplayName = "a folder")]
+    [DataRow("file:///%20", "/ ", DisplayName = "a folder of the root of the file system")]
+    public void ARootThatEndsInAnEscapedSpace_KeepsIt(string written, string folder)
+    {
+        var root = SymbolUri.Root(written);
+
+        Assert.AreEqual(written, root.AbsoluteUri);
+        Assert.AreEqual(folder, SymbolUri.FolderOf(root));
+    }
+
     [TestMethod]
     public void ARootOfAnotherScheme_IsTheSameRoot_AsItIsWritten()
     {
