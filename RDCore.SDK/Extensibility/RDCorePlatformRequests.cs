@@ -1,7 +1,5 @@
 using MediatR;
 using OmniSharp.Extensions.JsonRpc;
-using OmniSharp.Extensions.LanguageServer.Protocol;
-using RDCore.SDK.Model.Source;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 
@@ -33,9 +31,9 @@ public static class RDCorePlatformRequests
     public const string RunClose = "rdcore/run/close";
 
     /// <summary>
-    /// Asks whether a constant argument Let-coerces to the declared type of its parameter (<see cref="StaticSemantics"/>).
+    /// Asks for the values of constant expressions in a run session (<see cref="RunProcedures"/>).
     /// </summary>
-    public const string StaticLetCoercion = "rdcore/static/letCoercion";
+    public const string RunConstantValues = "rdcore/run/constantValues";
 }
 
 /// <summary>
@@ -106,76 +104,34 @@ public record class RunCloseParams : IRequest<HostRunSessionCloseResult>
 }
 
 /// <summary>
-/// Request for <c>rdcore/static/letCoercion</c>: whether the constant expression an argument is written with Let-coerces to the declared type of the
-/// parameter it is passed to (<strong>MS-VBAL §5.5.1.2</strong>), and with which error when it does not.
+/// Request for <c>rdcore/run/constantValues</c>: the values of constant expressions (<strong>MS-VBAL §5.6.16.1</strong>), as the code of a module of a run
+/// session's project gives them.
 /// </summary>
 /// <remarks>
-/// The language server reads the expression from its own syntax tree of the document, and resolves the parameter's declared type itself: the extension sends
-/// no text and names no type.
+/// The environment host evaluates them (<see cref="HostRunSessionConstantValuesParams"/>), and calls no procedure of the project to do so. An extension asks
+/// with <see cref="RunProcedureSession.ConstantValuesAsync"/>.
 /// </remarks>
-[Method(RDCorePlatformRequests.StaticLetCoercion, Direction.ServerToClient)]
-public record class StaticLetCoercionParams : IRequest<StaticLetCoercionResult>
+[Method(RDCorePlatformRequests.RunConstantValues, Direction.ServerToClient)]
+public record class RunConstantValuesParams : IRequest<HostRunSessionConstantValuesResult>
 {
     /// <summary>
-    /// The document the argument is written in.
+    /// The run session, as the answer to <see cref="RunOpenParams"/> named it.
     /// </summary>
-    public DocumentUri Uri { get; init; } = default!;
+    public string SessionId { get; init; } = string.Empty;
 
     /// <summary>
-    /// The name of the procedure of the document's module that declares the parameter.
+    /// The programmatic name of the module of the project that the expressions are written in: their names mean what they mean in its declarations section.
     /// </summary>
-    public string Procedure { get; init; } = string.Empty;
+    public string ModuleName { get; init; } = string.Empty;
 
     /// <summary>
-    /// The parameter, by its position in the procedure's declared parameters, counted from 0.
+    /// The expressions: a list of <see cref="Model.AST.Abstract.ExpressionNode"/>.
     /// </summary>
-    public int ParameterIndex { get; init; }
+    public PlatformJsonEnvelope Expressions { get; init; } = new();
 
     /// <summary>
-    /// Where the argument's expression is written in the document.
+    /// The name of the intrinsic type each value is Let-coerced to (<strong>MS-VBAL §5.5.1.2</strong>), such as <c>Long</c>; <see langword="null"/> gives
+    /// each value the type of its expression. A name that is not an intrinsic type's fails the request.
     /// </summary>
-    public SourceRange Argument { get; init; }
-}
-
-/// <summary>
-/// The answer to <see cref="StaticLetCoercionParams"/>.
-/// </summary>
-public record class StaticLetCoercionResult
-{
-    /// <summary>
-    /// Whether the expression Let-coerces to the parameter's declared type.
-    /// </summary>
-    public StaticLetCoercionOutcome Outcome { get; init; }
-
-    /// <summary>
-    /// The run-time error the coercion raises when it fails (6 Overflow, 13 Type mismatch); <see langword="null"/> otherwise.
-    /// </summary>
-    public int? ErrorNumber { get; init; }
-
-    /// <summary>
-    /// The coerced value when the expression coerces; <see langword="null"/> otherwise.
-    /// </summary>
-    public RunValue? Value { get; init; }
-}
-
-/// <summary>
-/// Whether a constant expression Let-coerces to a declared type (<see cref="StaticLetCoercionResult.Outcome"/>).
-/// </summary>
-public enum StaticLetCoercionOutcome
-{
-    /// <summary>
-    /// What the static semantics do not fold: an expression that is not constant, or a coercion they do not cover. The run is the check, and an extension
-    /// reports nothing of it.
-    /// </summary>
-    Unknown = 0,
-
-    /// <summary>
-    /// The expression Let-coerces to the declared type (<see cref="StaticLetCoercionResult.Value"/>).
-    /// </summary>
-    Coerces = 1,
-
-    /// <summary>
-    /// The coercion raises a run-time error (<see cref="StaticLetCoercionResult.ErrorNumber"/>).
-    /// </summary>
-    Fails = 2,
+    public string? DeclaredType { get; init; }
 }

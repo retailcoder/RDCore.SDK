@@ -1,5 +1,6 @@
 using MediatR;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server;
+using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 
@@ -66,6 +67,33 @@ public sealed class RunProcedureSession : IAsyncDisposable
     public Task<HostRunSessionExecuteResult> ExecuteAsync(string module, string procedure, IReadOnlyList<RunValue> arguments, CancellationToken token)
         => _requests.SendRequestAsync<RunExecuteParams, HostRunSessionExecuteResult>(
             new RunExecuteParams { SessionId = Id, ModuleName = module, EntryPoint = procedure, Arguments = arguments }, token);
+
+    /// <summary>
+    /// The values of constant expressions (<strong>MS-VBAL §5.6.16.1</strong>), such as an annotation's arguments
+    /// (<see cref="Annotations.AnnotationArgument.Expression"/>), as the code of a module of the session's project gives them
+    /// (<see cref="RunConstantValuesParams"/>).
+    /// </summary>
+    /// <param name="module">The programmatic name of the module the expressions are written in.</param>
+    /// <param name="expressions">The expressions.</param>
+    /// <param name="declaredType">
+    /// The name of the intrinsic type each value is Let-coerced to, such as <c>Long</c>; <see langword="null"/> for the type of each expression. A name
+    /// that is not an intrinsic type's fails the request.
+    /// </param>
+    /// <param name="token">Cancels the request.</param>
+    /// <returns>
+    /// One answer for each expression, in their order; none at all when the project does not run, or has no such module: the answer to a run
+    /// (<see cref="ExecuteAsync"/>) says why.
+    /// </returns>
+    public async Task<IReadOnlyList<RunConstantValue>> ConstantValuesAsync(
+        string module, IReadOnlyList<ExpressionNode> expressions, string? declaredType, CancellationToken token)
+        => (await _requests.SendRequestAsync<RunConstantValuesParams, HostRunSessionConstantValuesResult>(
+            new RunConstantValuesParams
+            {
+                SessionId = Id,
+                ModuleName = module,
+                Expressions = PlatformJsonEnvelope.Of(expressions),
+                DeclaredType = declaredType,
+            }, token)).Values;
 
     /// <summary>
     /// Closes the session (<see cref="RunCloseParams"/>), once, whatever its last run's outcome: the close is not cancelled with a cancelled run.
