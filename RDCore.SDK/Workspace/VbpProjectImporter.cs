@@ -166,8 +166,8 @@ public sealed record class VbpImport(RDCoreProject Project, IReadOnlyList<VbpImp
     /// class a module is (<see cref="RDCoreModule.Super"/>), the type library information of a reference (<see cref="RDCoreReference.TypeLibInfoPath"/>),
     /// the unit of <c>VB.Screen</c> (<see cref="RDCoreProject.ScreenUnit"/>), and what a newer format says that this platform does not know, of the
     /// project and of each of its entries (<see cref="ProjectFile.ExtensionData"/>): of a module or another file by its path, of a reference by its name.
-    /// A client that keeps a <c>.vbp</c> and a <c>.rdproj</c> in step imports the <c>.vbp</c> again after each change, and loses none of it. Its <see cref="ProjectFile.Version"/> is the format it
-    /// was written in, until the platform writes it (<see cref="ProjectFile.WithSchemaVersion"/>).
+    /// A client that keeps a <c>.vbp</c> and a <c>.rdproj</c> in step imports the <c>.vbp</c> again after each change, and loses none of it.
+    /// Its <see cref="ProjectFile.Version"/> is the format it was written in, until the platform writes it (<see cref="ProjectFile.WithSchemaVersion"/>).
     /// </para>
     /// </remarks>
     /// <param name="existing">The project file of the folder; <see langword="null"/> when it has none, or one that cannot be read.</param>
