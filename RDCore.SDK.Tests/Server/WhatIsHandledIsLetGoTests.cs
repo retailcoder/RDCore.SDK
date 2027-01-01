@@ -663,6 +663,8 @@ public sealed class WhatIsHandledIsLetGoTests
 
         await peer.SendAsync("1", RequestProcessType.Parallel, "runs");
         var running = await peer.StartedAsync();
+        // the handler says it started before OmniSharp has what cancels it: it has once it reads the next message.
+        await peer.AllIsReadAsync();
         clock.AdvanceBy(timeout - TimeSpan.FromTicks(1));
         Assert.IsFalse(running.Token.IsCancellationRequested);
         clock.AdvanceBy(TimeSpan.FromTicks(1));
