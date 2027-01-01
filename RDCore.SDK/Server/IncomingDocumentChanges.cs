@@ -26,7 +26,8 @@ namespace RDCore.SDK.Server;
 /// <para>
 /// A diagnostic pull ends for more than a change. A pull of the workspace ends as soon as any message handled in order arrives: a save, a run, the
 /// shutdown. The message would wait for every module to be checked, and so would what the client sends after it. A pull of a document ends when the
-/// document is saved (<c>textDocument/didSave</c>). Both are answered <c>ServerCancelled</c>, and the client pulls again.
+/// document is saved (<c>textDocument/didSave</c>). Both are answered <c>ServerCancelled</c> with <c>retriggerRequest: true</c>, which asks the client to
+/// pull again.
 /// </para>
 /// <para>
 /// A change to a document's file that the client reports (<c>workspace/didChangeWatchedFiles</c>) is read by a server that serves file changes
@@ -384,6 +385,10 @@ public sealed class IncomingDocumentChanges
     /// <para>
     /// A server whose OmniSharp invoker is not RDCore's isn't told of the messages handled in order. A change or a save ends the pull there, and the other
     /// messages wait for it.
+    /// </para>
+    /// <para>
+    /// The server sends nothing else to have the pull made again: a client that doesn't act on <c>retriggerRequest</c> keeps an incomplete list of
+    /// diagnostics. A server that serves such a client asks it with <c>workspace/diagnostic/refresh</c> when the pull ends <c>ServerCancelled</c>.
     /// </para>
     /// </remarks>
     /// <typeparam name="T">What the pull answers.</typeparam>
