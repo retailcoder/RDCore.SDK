@@ -271,11 +271,14 @@ public sealed record class FormDescriptor(
     /// The controls the form's class has a field for, one per name, in the order the designer persisted them.
     /// </summary>
     /// <remarks>
-    /// Every control is one, at any depth: the controls of a <c>Frame</c> and of a <c>MultiPage</c>'s pages are fields of the form, like the form's own
-    /// (<c>UserForm1.OptionButton1</c>). The pages of a <c>MultiPage</c> are not (MS-VBA: <c>UserForm1.Page1</c> is "Method or data member not found", and the
-    /// form's <c>Controls</c> collection does not have them; Excel-measured), and are reached through their <c>MultiPage</c> (<c>MultiPage1.Pages("Page1")</c>).
-    /// That is so of a UserForm and of an RDForms form. A page's name is one among its <c>MultiPage</c>'s pages: a control, or a page of another
-    /// <c>MultiPage</c>, can have it too. <see cref="AllControls"/> has the pages.
+    /// Every control has a field, at any depth: the controls of a <c>Frame</c> and of a <c>MultiPage</c>'s pages are fields of the form, like the form's own
+    /// (<c>UserForm1.OptionButton1</c>).
+    /// <para>
+    /// A page of a <c>MultiPage</c> has no field, on an RDForms form as on a UserForm: it is not a member of the form, and is reached through the <c>Pages</c>
+    /// of its <c>MultiPage</c> (<c>MultiPage1.Pages("Page1")</c>). In MS-VBA, <c>UserForm1.Page1</c> is "Method or data member not found", and the form's
+    /// <c>Controls</c> collection does not have the pages. A page's name is unique only among the pages of its <c>MultiPage</c>: a control, or a page of
+    /// another <c>MultiPage</c>, can have it too. <see cref="AllControls"/> includes the pages.
+    /// </para>
     /// The controls of a Visual Basic 6.0 control array share their name, which is the one field.
     /// </remarks>
     public IEnumerable<FormControlDescriptor> DeclaredControls()
