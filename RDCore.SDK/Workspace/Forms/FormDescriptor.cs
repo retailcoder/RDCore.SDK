@@ -274,10 +274,17 @@ public sealed record class FormDescriptor(
     /// Every control is one, at any depth: the controls of a <c>Frame</c> and of a <c>MultiPage</c>'s pages are fields of the form, like the form's own
     /// (<c>UserForm1.OptionButton1</c>). The pages of a <c>MultiPage</c> are not (MS-VBA: <c>UserForm1.Page1</c> is "Method or data member not found", and the
     /// form's <c>Controls</c> collection does not have them; Excel-measured), and are reached through their <c>MultiPage</c> (<c>MultiPage1.Pages("Page1")</c>).
+    /// That is so of a UserForm and of an RDForms form. A page's name is one among its <c>MultiPage</c>'s pages: a control, or a page of another
+    /// <c>MultiPage</c>, can have it too. <see cref="AllControls"/> has the pages.
     /// The controls of a Visual Basic 6.0 control array share their name, which is the one field.
     /// </remarks>
     public IEnumerable<FormControlDescriptor> DeclaredControls()
         => AllControls()
-            .Where(control => !(Kind == FormDesignerKind.MSForms && control.Class is { Library: FormDesigner.MSFormsLibrary, Name: "Page" }))
+            .Where(control => !IsPage(control.Class))
             .DistinctBy(control => control.Name, StringComparer.OrdinalIgnoreCase);
+
+    // a page of a MultiPage, of the library whose designer wrote the form: a class of another library, such as a UserControl named Page, is a control's.
+    private bool IsPage(FormControlClass controlClass)
+        => controlClass.Name == "Page"
+            && (Kind, controlClass.Library) is (FormDesignerKind.MSForms, FormDesigner.MSFormsLibrary) or (FormDesignerKind.RDForms, ProjectModuleKinds.RDFormsLibraryName);
 }

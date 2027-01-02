@@ -255,6 +255,38 @@ public sealed class RDFormsModuleTests
     public void AnRDFormsForm_KeepsVisualBasic6sFormModel_AsAVB6FormDoes(FormDesignerKind kind, bool model)
         => Assert.AreEqual(model, new FormDescriptor("Form1", kind, new FormControlClass(null, "Form"), new Dictionary<string, string>(), []).HasVisualBasic6FormModel);
 
+    // a control on a page has another page's name, and the two MultiPages each have a Page1.
+    [TestMethod]
+    [DataRow(FormDesignerKind.RDForms, "RDForms")]
+    [DataRow(FormDesignerKind.MSForms, "MSForms")]
+    public void AMultiPagesPages_AreNotDeclared_AndLeaveTheirNamesToTheControls(FormDesignerKind kind, string library)
+    {
+        FormControlDescriptor Control(string type, string name, params FormControlDescriptor[] children)
+            => new(name, new FormControlClass(library, type), null, null, children);
+        var form = new FormDescriptor("Form1", kind, new FormControlClass(library, "Form"), new Dictionary<string, string>(),
+        [
+            Control("MultiPage", "MultiPage1", Control("Page", "Page1"), Control("Page", "Text1", Control("TextBox", "Page1"))),
+            Control("MultiPage", "MultiPage2", Control("Page", "page1", Control("TextBox", "Text1"))),
+        ]);
+
+        CollectionAssert.AreEqual(new[] { "MultiPage MultiPage1", "TextBox Page1", "MultiPage MultiPage2", "TextBox Text1" },
+            form.DeclaredControls().Select(control => $"{control.Class.Name} {control.Name}").ToArray());
+        Assert.AreEqual(3, form.AllControls().Count(control => control.Class.Name == "Page"), "the form still has its pages");
+    }
+
+    [TestMethod]
+    [DataRow(FormDesignerKind.RDForms, "Project1")]
+    [DataRow(FormDesignerKind.RDForms, null)]
+    [DataRow(FormDesignerKind.VisualBasic6, "Project1")]
+    [DataRow(FormDesignerKind.VisualBasic6, null)]
+    public void AControlOfAnotherLibrarysClassNamedPage_IsDeclared(FormDesignerKind kind, string? library)
+    {
+        var form = new FormDescriptor("Form1", kind, new FormControlClass("RDForms", "Form"), new Dictionary<string, string>(),
+            [new FormControlDescriptor("Page1", new FormControlClass(library, "Page"), null, null, [])]);
+
+        Assert.AreEqual("Page1", form.DeclaredControls().Single().Name);
+    }
+
     [TestMethod]
     public void Register_TakesAReader() => Assert.ThrowsExactly<ArgumentNullException>(() => FormDesigner.Register(null!));
 
